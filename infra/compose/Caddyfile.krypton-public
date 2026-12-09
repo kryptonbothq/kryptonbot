@@ -1,0 +1,11 @@
+# Modified for the Krypton fork, October 2026: optional public dashboard listener.
+# Mounted only by docker-compose.krypton-public.yml. The outer ingress terminates TLS
+# and reaches guest :8080 through the QEMU forward; the private site is unchanged.
+import Caddyfile.krypton
+http://{$KRYPTON_PUBLIC_HOST}:8080 {
+	# Browsers see this through the HTTPS ingress; same policy as Caddyfile.prod.
+	header Strict-Transport-Security "max-age=31536000"
+	# Optional routes such as /memory/* (Caddyfile.krypton-memory); none are mounted by default.
+	import /etc/caddy/routes.d/*.caddy
+	import app
+}

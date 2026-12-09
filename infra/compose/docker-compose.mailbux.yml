@@ -1,0 +1,49 @@
+# Added for the Krypton fork, November 2026: the Mailbux gateway for self-hosters (Mailbux and the
+# Mailbux Management API are in the open-source edition).
+# Optional overlay on docker-compose.yml. Runbook: docs/krypton-mailbux.md.
+#
+#   krypton-mailbux-gateway   krypton-mailbux (internal, shared only with api and worker)
+#                             + krypton-mailbux-egress (outbound 443 to my.mailbux.com,
+#                               api.mailbux.com and dash.mailbux.com; no inbound)
+#
+# It holds no secret of its own: each member's mailbox login or management token arrives with each
+# call. The api and worker reach it by its service name.
+services:
+  krypton-mailbux-gateway:
+    image: ${KRYPTON_APP_IMAGE:?}
+    restart: unless-stopped
+    init: true
+    user: node
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    logging:
+      driver: local
+      options: {max-size: "10m", max-file: "5"}
+    command: [node, /app/infra/mailbux/server.mjs]
+    environment:
+      KRYPTON_API_INTERNAL_URL: http://api:3100
+    networks:
+      krypton-mailbux: {}
+      krypton-mailbux-egress: {}
+    pids_limit: 64
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 0.5
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:8792/healthz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+
+  # api checks a new app password or token through the gateway and takes attach calls from it;
+  # worker runs the bots' Mailbux tools.
+  api:
+    networks: [krypton-mailbux]
+  worker:
+    networks: [krypton-mailbux]
+
+networks:
+  krypton-mailbux:
+    internal: true
+  krypton-mailbux-egress: {}

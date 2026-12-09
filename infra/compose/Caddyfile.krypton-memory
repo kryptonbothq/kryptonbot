@@ -1,0 +1,7 @@
+# Modified for the Krypton fork, October 2026: built-in Supermemory deployment default.
+# Mounted only by docker-compose.krypton-memory.yml and imported by the public site.
+# memory-gate checks the Supermemory key before anything reaches the server.
+handle /memory/* {
+	uri strip_prefix /memory
+	reverse_proxy memory-gate:8787
+}

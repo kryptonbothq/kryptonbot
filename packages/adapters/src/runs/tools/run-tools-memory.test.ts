@@ -1,0 +1,468 @@
+// Modified for the Krypton fork, November 2026: application identity and runtime namespace.
+import { MemoryRevisionConflictError } from "@krypton/adapter-kit";
+import { HistoryReadInputSchema, HistorySearchInputSchema } from "@krypton/contracts";
+import { describe, expect, it, vi } from "vitest";
+import { RememberInputSchema } from "../../tools/builtin-conversation.tool-definition.js";
+import { memoryTools, withoutBlankFields } from "./run-tools-memory.js";
+import { PRIVATE_BOT_MEMORY_REFUSAL } from "./run-tools-memory.prompt.js";
+
+describe("history tool arguments", () => {
+  it("treats blank and null optional fields as not given", () => {
+    expect(
+      HistorySearchInputSchema.parse(
+        withoutBlankFields({ queries: ["Aurora"], botId: "", before: " ", query: null }),
+      ),
+    ).toEqual({ queries: ["Aurora"] });
+    expect(
+      HistoryReadInputSchema.parse(
+        withoutBlankFields({
+          messageId: "cmw3l7emsa1sfb5bml8d0doe0",
+          linkedRunId: "",
+          threadId: "",
+        }),
+      ),
+    ).toEqual({ messageId: "cmw3l7emsa1sfb5bml8d0doe0" });
+  });
+});
+
+it.each(["isolated", "shared"])(
+  "applies outside-input protections to explicit recall in %s scope",
+  async (scope) => {
+    const response = { ok: true, value: [{ memory: "A shared preference", score: 1 }] };
+    const ctx = {
+      runId: "run-1",
+      bot: { id: "bot-1" },
+      thread: { historyCompactedUpToSeq: null },
+      context: {},
+      state: { tainted: false },
+      memory: { scope, semantic: { recall: vi.fn(async () => response) } },
+      deps: { prisma: { run: { updateMany: vi.fn(async () => ({ count: 1 })) } } },
+    };
+    expect(
+      await memoryTools.recall_memory!(ctx as never, { args: { query: "preference" } } as never),
+    ).toEqual(response);
+    expect(ctx.state.tainted).toBe(true);
+  },
+);
+
+it.each(["Provider-generated context", ""])(
+  "records reflection exposure only for a nonempty answer: %j",
+  async (text) => {
+    const ctx = {
+      runId: "run-1",
+      bot: { id: "bot-1" },
+      context: {},
+      state: { tainted: false },
+      memory: {
+        scope: "isolated",
+        semantic: { reflect: vi.fn(async () => ({ ok: true, value: text })) },
+      },
+      deps: { prisma: { run: { updateMany: vi.fn(async () => ({ count: 1 })) } } },
+    };
+    await memoryTools.reflect_memory!(ctx as never, { args: { query: "Question" } } as never);
+    expect(ctx.state.tainted).toBe(Boolean(text));
+  },
+);
+
+describe("deleting a shared memory document", () => {
+  const del = (path: string, documents: Array<{ id: string; path: string }>, removed = true) => {
+    const memory = {
+      read: vi.fn(async () => ({ documents })),
+      remove: vi.fn(async () => ({ removed })),
+    };
+    const ctx = { context: { spaceId: "space-1" }, deps: { memory } };
+    const result = memoryTools.delete_shared_memory!(
+      ctx as never,
+      { args: { path }, finish: (value: unknown) => value } as never,
+    );
+    return { memory, result };
+  };
+
+  it("removes exactly the document it read", async () => {
+    const { memory, result } = del(" team.md ", [{ id: "doc-1", path: "team.md" }]);
+    await expect(result).resolves.toEqual({ ok: true, path: "team.md" });
+    expect(memory.read).toHaveBeenCalledWith(
+      { scope: "user", path: "team.md" },
+      { spaceId: "space-1" },
+    );
+    expect(memory.remove).toHaveBeenCalledWith(
+      { id: "doc-1", scope: "user", path: "team.md" },
+      { spaceId: "space-1" },
+    );
+  });
+
+  it("keeps the index document, which is edited instead", async () => {
+    const { memory, result } = del("MEMORY.md", [{ id: "doc-1", path: "MEMORY.md" }]);
+    await expect(result).resolves.toEqual({
+      error: "MEMORY.md cannot be deleted; edit its content instead.",
+    });
+    expect(memory.remove).not.toHaveBeenCalled();
+  });
+
+  it("says when no document has that name", async () => {
+    const { memory, result } = del("gone.md", []);
+    await expect(result).resolves.toEqual({ error: "No shared memory document named gone.md." });
+    expect(memory.remove).not.toHaveBeenCalled();
+  });
+
+  it("says when the document was deleted before it was removed", async () => {
+    const { result } = del("team.md", [{ id: "doc-1", path: "team.md" }], false);
+    await expect(result).resolves.toEqual({
+      error: "team.md was already deleted.",
+    });
+  });
+});
+
+describe("remembering in another private memory document", () => {
+  const remember = (args: Record<string, unknown>, documents: unknown[]) => {
+    const memory = {
+      read: vi.fn(async () => ({ documents })),
+      commit: vi.fn(async () => ({})),
+    };
+    const ctx = {
+      runId: "run-1",
+      run: { userId: "user-1" },
+      bot: { id: "bot-1" },
+      thread: { id: "thread-1" },
+      context: {},
+      deps: {
+        memory,
+        now: () => new Date("2026-03-05T23:30:00Z"),
+        prisma: { user: { findUnique: async () => ({ timezone: "Pacific/Auckland" }) } },
+      },
+    };
+    const result = memoryTools.remember!(
+      ctx as never,
+      { args, finish: (value: unknown) => value } as never,
+    );
+    return { memory, result };
+  };
+
+  it("edits one entry and leaves the rest of the document", async () => {
+    const { memory, result } = remember(
+      {
+        path: "USER.md",
+        operations: [
+          { action: "replace", old_text: "Lives in Paris", content: "- Lives in Berlin" },
+        ],
+      },
+      [{ path: "USER.md", content: "# User\n- Lives in Paris\n- Likes tea\n", revision: 3 }],
+    );
+    await expect(result).resolves.toEqual({ ok: true });
+    expect(memory.read).toHaveBeenCalledWith({ scope: "bot", botId: "bot-1", path: "USER.md" }, {});
+    expect(memory.commit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        path: "USER.md",
+        content: "# User\n- Lives in Berlin (saved 2026-03-06)\n- Likes tea\n",
+        expectedRevision: 3,
+      }),
+      {},
+    );
+  });
+
+  it("edits the Space's shared memory again after a concurrent save", async () => {
+    const { memory, result } = remember(
+      { shared: true, operations: [{ action: "add", content: "Invoices go to Dana." }] },
+      [{ path: "MEMORY.md", content: "# Team\n", revision: 2 }],
+    );
+    memory.commit.mockRejectedValueOnce(new MemoryRevisionConflictError());
+    await expect(result).resolves.toEqual({ ok: true });
+    expect(memory.read).toHaveBeenCalledWith({ scope: "user", path: "MEMORY.md" }, {});
+    expect(memory.commit).toHaveBeenCalledTimes(2);
+    expect(memory.commit).toHaveBeenLastCalledWith(
+      {
+        scope: "user",
+        path: "MEMORY.md",
+        content: "# Team\nInvoices go to Dana. (saved 2026-03-06)\n",
+        expectedRevision: 2,
+        sourceRunId: "run-1",
+        sourceThreadId: "thread-1",
+      },
+      {},
+    );
+  });
+
+  it("says an added fact was already saved instead of reporting a plain success", async () => {
+    const { memory, result } = remember(
+      { operations: [{ action: "add", content: "Invoices go to Dana." }] },
+      [{ path: "MEMORY.md", content: "Invoices go to Dana. (saved 2026-02-01)\n", revision: 4 }],
+    );
+    await expect(result).resolves.toEqual({
+      ok: true,
+      alreadySaved: ["Invoices go to Dana."],
+      note: expect.stringContaining("already had"),
+    });
+    expect(memory.commit).not.toHaveBeenCalled();
+  });
+
+  it("stamps a temporary entry with its end", async () => {
+    const { memory, result } = remember(
+      {
+        operations: [
+          { action: "add", content: "No visits to the flat.", until: "2026-03-19" },
+          {
+            action: "add",
+            content: "Quote 7 days for delivery.",
+            until: "the courier backlog clears",
+          },
+        ],
+      },
+      [{ path: "MEMORY.md", content: "", revision: 1 }],
+    );
+    await expect(result).resolves.toEqual({ ok: true });
+    expect(memory.commit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        content:
+          "No visits to the flat. (saved 2026-03-06, ends 2026-03-19)\nQuote 7 days for delivery. (saved 2026-03-06, ends when the courier backlog clears)\n",
+      }),
+      {},
+    );
+  });
+});
+
+describe("remembering for a private bot outside a private chat", () => {
+  const remember = (runUserId: string, options: { role?: string; shared?: boolean } = {}) => {
+    const memory = {
+      read: vi.fn(async () => ({ documents: [{ path: "MEMORY.md", content: "", revision: 1 }] })),
+      commit: vi.fn(async () => ({})),
+    };
+    const ctx = {
+      runId: "run-1",
+      run: { spaceId: "space-1", userId: runUserId },
+      bot: { id: "bot-1", userId: "creator", conversationMode: "private" },
+      thread: { id: "group-thread" },
+      privateMemberUserId: null,
+      context: {},
+      deps: {
+        memory,
+        now: () => new Date("2026-03-05T12:00:00Z"),
+        prisma: {
+          user: { findUnique: async () => null },
+          spaceMember: {
+            findUnique: async () => (options.role ? { role: options.role } : null),
+          },
+        },
+      },
+    };
+    const result = memoryTools.remember!(
+      ctx as never,
+      {
+        args: {
+          ...(options.shared ? { shared: true } : {}),
+          operations: [{ action: "add", content: "Invoices go to Dana." }],
+        },
+        finish: (value: unknown) => value,
+      } as never,
+    );
+    return { memory, result };
+  };
+
+  it("refuses a group member who may not edit the bot's memory", async () => {
+    const { memory, result } = remember("member");
+    await expect(result).resolves.toEqual({ error: PRIVATE_BOT_MEMORY_REFUSAL });
+    expect(memory.commit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { userId: "creator", role: undefined },
+    { userId: "owner", role: "owner" },
+  ])("saves to the bot's memory for $userId", async ({ userId, role }) => {
+    const { memory, result } = remember(userId, { role });
+    await expect(result).resolves.toEqual({ ok: true });
+    expect(memory.commit).toHaveBeenCalledWith(
+      expect.objectContaining({ scope: "bot", botId: "bot-1" }),
+      {},
+    );
+  });
+
+  it("still lets a member save to the Space's shared memory", async () => {
+    const { memory, result } = remember("member", { role: "member", shared: true });
+    await expect(result).resolves.toEqual({ ok: true });
+    expect(memory.commit).toHaveBeenCalledWith(expect.objectContaining({ scope: "user" }), {});
+  });
+});
+
+describe("remember arguments", () => {
+  const issues = (operation: Record<string, unknown>) =>
+    RememberInputSchema.safeParse({ operations: [operation] }).error?.issues.map((issue) => ({
+      path: issue.path.join("."),
+      message: issue.message,
+    }));
+  const replaceNeedsContent =
+    "replace needs content, the entry's new text. Use remove to drop an entry.";
+
+  it("requires content for replace and names the field", () => {
+    for (const content of [undefined, ""]) {
+      expect(issues({ action: "replace", old_text: "Lives in Paris", content })).toEqual([
+        { path: "operations.0.content", message: replaceNeedsContent },
+      ]);
+    }
+  });
+
+  it("accepts each action with the fields it needs", () => {
+    for (const operation of [
+      { action: "add", content: "Works at Combient.", until: "2026-03-19" },
+      { action: "replace", old_text: "Paris", content: "Lives in Berlin." },
+      { action: "remove", old_text: "Likes tea" },
+    ]) {
+      expect(issues(operation)).toBeUndefined();
+    }
+  });
+
+  it("still requires content for add and old_text for replace and remove", () => {
+    expect(issues({ action: "add" })).toEqual([
+      { path: "operations.0.content", message: "add needs content." },
+    ]);
+    expect(issues({ action: "replace", content: "x" })).toEqual([
+      { path: "operations.0.old_text", message: "replace needs old_text, the entry to change." },
+    ]);
+    expect(issues({ action: "remove" })).toEqual([
+      { path: "operations.0.old_text", message: "remove needs old_text, the entry to change." },
+    ]);
+  });
+
+  it("returns the error as the tool result without saving", async () => {
+    const memory = { read: vi.fn(), commit: vi.fn() };
+    const result = await memoryTools.remember!(
+      { deps: { memory } } as never,
+      {
+        args: { operations: [{ action: "replace", old_text: "Lives in Paris" }] },
+        finish: (value: unknown) => value,
+      } as never,
+    );
+    expect(result).toEqual({ error: `operations.0.content: ${replaceNeedsContent}` });
+    expect(memory.read).not.toHaveBeenCalled();
+  });
+});
+
+describe("suggesting a team learning from a private chat", () => {
+  const suggest = (
+    content: unknown,
+    options: {
+      privateMemberUserId?: string | null;
+      pending?: Array<{ content: string }>;
+      secrets?: string[];
+    } = {},
+  ) => {
+    const create = vi.fn(async ({ data }: { data: { content: string } }) => ({
+      id: "suggestion-1",
+      ...data,
+    }));
+    const publishSpaceChange = vi.fn(async () => undefined);
+    const ctx = {
+      runId: "run-1",
+      bot: { id: "bot-1" },
+      thread: { id: "thread-1" },
+      run: { spaceId: "space-1" },
+      secrets: options.secrets ?? [],
+      privateMemberUserId:
+        options.privateMemberUserId === undefined ? "member-1" : options.privateMemberUserId,
+      deps: {
+        prisma: {
+          $transaction: async (work: (tx: unknown) => unknown) =>
+            work({
+              $queryRaw: vi.fn(async () => []),
+              memorySuggestion: { findMany: vi.fn(async () => options.pending ?? []), create },
+            }),
+        },
+        events: { publishSpaceChange },
+      },
+    };
+    const result = memoryTools.suggest_team_learning!(
+      ctx as never,
+      { args: { content }, finish: (value: unknown) => value } as never,
+    );
+    return { create, publishSpaceChange, result };
+  };
+
+  it("records a pending suggestion from the chat's member and its run", async () => {
+    const { create, publishSpaceChange, result } = suggest("  Deploys go out on Tuesdays. ");
+    expect(await result).toEqual({ ok: true, note: expect.stringContaining("Tell the member") });
+    expect(create).toHaveBeenCalledWith({
+      data: {
+        spaceId: "space-1",
+        botId: "bot-1",
+        proposerUserId: "member-1",
+        content: "Deploys go out on Tuesdays.",
+        sourceRunId: "run-1",
+        sourceThreadId: "thread-1",
+        status: "pending",
+      },
+      select: expect.any(Object),
+    });
+    expect(publishSpaceChange).toHaveBeenCalledWith("space-1", "memory");
+  });
+
+  it("refuses a draft carrying a protected value, before any reviewer sees it", async () => {
+    const { create, result } = suggest("The staging token is sk-fixture-secret-123.", {
+      secrets: ["sk-fixture-secret-123"],
+    });
+    expect(await result).toEqual({ error: expect.stringContaining("cannot contain credentials") });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("refuses outside a private chat, where remember already reaches the team", async () => {
+    const { create, result } = suggest("Deploys go out on Tuesdays.", {
+      privateMemberUserId: null,
+    });
+    expect(await result).toEqual({ error: expect.stringContaining("only for private chats") });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("does not record the same pending learning twice", async () => {
+    const { create, result } = suggest("Deploys go out on Tuesdays.", {
+      pending: [{ content: "Deploys go out on Tuesdays." }],
+    });
+    expect(await result).toEqual({ ok: true, note: expect.stringContaining("already waiting") });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("refuses once the member has many suggestions waiting", async () => {
+    const { create, result } = suggest("Deploys go out on Tuesdays.", {
+      pending: Array.from({ length: 10 }, (_, index) => ({ content: `Fact ${index}.` })),
+    });
+    expect(await result).toEqual({ error: expect.stringContaining("waiting for review") });
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it.each([[""], ["   "], [42], ["x".repeat(1_001)]])("refuses content %#", async (content) => {
+    const { create, result } = suggest(content);
+    expect(await result).toEqual({ error: expect.any(String) });
+    expect(create).not.toHaveBeenCalled();
+  });
+});
+
+describe("shared memory from a private chat", () => {
+  const remember = (role: "owner" | "member") => {
+    const commit = vi.fn();
+    const ctx = {
+      runId: "run-1",
+      bot: { id: "bot-1" },
+      thread: { id: "thread-1" },
+      run: { spaceId: "space-1", userId: "member-1" },
+      context: {},
+      privateMemberUserId: "member-1",
+      deps: {
+        prisma: {
+          user: { findUnique: vi.fn(async () => null) },
+          spaceMember: { findUnique: vi.fn(async () => ({ role })) },
+        },
+        memory: { read: vi.fn(async () => ({ documents: [] })), commit },
+      },
+    };
+    const result = memoryTools.remember!(
+      ctx as never,
+      {
+        args: { shared: true, operations: [{ action: "add", content: "Team fact." }] },
+        finish: (value: unknown) => value,
+      } as never,
+    );
+    return { commit, result };
+  };
+
+  it("points a member who is not an owner to a suggestion instead of writing", async () => {
+    const { commit, result } = remember("member");
+    expect(await result).toEqual({ error: expect.stringContaining("suggest_team_learning") });
+    expect(commit).not.toHaveBeenCalled();
+  });
+});

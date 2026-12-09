@@ -1,0 +1,27 @@
+{
+  "name": "@krypton/memory",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "check": "tsrs --noEmit -p tsconfig.json",
+    "test": "vitest run --root ../.. packages/memory/src"
+  },
+  "dependencies": {
+    "@krypton/adapter-kit": "workspace:*",
+    "@krypton/db": "workspace:*"
+  },
+  "devDependencies": {
+    "@krypton/core": "workspace:*",
+    "typescript": "7.0.2",
+    "vitest": "5.1.0"
+  },
+  "x-krypton-modified": "Modified for the Krypton fork, October 2026: application identity and runtime namespace."
+}

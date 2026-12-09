@@ -1,0 +1,85 @@
+.deepsec/
+node_modules
+__pycache__/
+*.py[cod]
+.turbo
+dist
+build
+coverage
+.playwright-report
+.playwright-cli
+test-results
+playwright-report
+*.tsbuildinfo
+.env
+.env.local
+.env.*.local
+data
+apps/**/data
+.tmp
+.DS_Store
+apps/web/dist
+apps/desktop/dist
+apps/desktop/out
+apps/desktop/e2e/screenshots
+apps/mobile/.expo
+apps/mobile/dist
+apps/mobile/android
+apps/mobile/ios
+# Store and push credentials stay out of git; EAS holds them (docs/mobile-release.md).
+apps/mobile/credentials/
+apps/mobile/credentials.json
+*.p8
+google-services.json
+GoogleService-Info.plist
+packages/db/src/generated
+infra/sandboxes/supervisor/dist
+*.log
+.vercel
+.cache
+artifacts
+!apps/mobile/lib/artifacts
+!packages/contracts/src/artifacts
+!packages/db/src/artifacts
+backups
+test-report
+verify-report
+.astro
+.deploy.lock
+.last-deployed-revision
+design/
+PRODUCT_PLAN.md
+
+# Lingui compiled catalogs — the Vite plugin and Metro compile .po at build time
+packages/i18n/locales/**/*.mjs
+packages/i18n/locales/**/*.js
+# Every string in the source, extracted before each production build
+packages/i18n/locales/messages.pot
+apps/web/scripts/msgids.json
+playwright-report-www
+# Krypton fork: a pnpm store created inside the checkout (container installs) is never source.
+.pnpm-store/
+# Krypton fork: never commit secrets or signing keys (the repository is public).
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.secret
+*.secrets
+service-account*.json
+*-service-account.json
+google-services.json
+GoogleService-Info.plist
+
+# Downloaded embedded computer screen SDK files
+apps/web/public/computer-screen/*.js
+apps/web/public/computer-screen/sdk/
+
+# Private marketing pages, cloned in by apps/www/scripts/clone-marketing.sh
+apps/www/src/marketing/

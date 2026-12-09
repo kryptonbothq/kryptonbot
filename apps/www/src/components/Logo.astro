@@ -1,0 +1,21 @@
+---
+// Modified for the Krypton fork, October 2026: application identity and runtime namespace.
+type Props = {
+  href?: string;
+  label?: string;
+};
+
+const { href = "/", label = "Krypton home" } = Astro.props as Props;
+---
+
+<a class="brand-lockup" href={href} aria-label={label}>
+  <img
+    class="brand-lockup__mark"
+    src="/brand/krypton-mark.png"
+    width="36"
+    height="36"
+    alt=""
+    aria-hidden="true"
+  />
+  <span class="brand-lockup__word">Krypton</span>
+</a>

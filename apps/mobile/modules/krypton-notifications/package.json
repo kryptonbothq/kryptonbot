@@ -1,0 +1,6 @@
+{
+  "name": "krypton-notifications",
+  "version": "0.1.0",
+  "private": true,
+  "x-krypton-modified": "Modified for the Krypton fork, October 2026: application identity and runtime namespace."
+}

@@ -1,0 +1,10 @@
+# Modified for the Krypton fork, October 2026: application identity and runtime namespace.
+[Desktop Entry]
+Type=Application
+Name=Krypton Browser
+Comment=Chromium with Krypton container flags and profile isolation
+Exec=/usr/local/bin/krypton-browser %U
+Terminal=false
+Categories=Network;WebBrowser;
+MimeType=x-scheme-handler/http;x-scheme-handler/https;text/html;
+StartupNotify=false

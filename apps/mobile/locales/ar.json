@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "يستخدم Krypton الكاميرا لتتمكن من إرفاق صور برسالة إلى بوت.",
+    "NSPhotoLibraryUsageDescription": "يستخدم Krypton مكتبة الصور لتتمكن من إرفاق صور برسالة إلى بوت.",
+    "NSPhotoLibraryAddUsageDescription": "يحفظ Krypton في مكتبة الصور الصور ومقاطع الفيديو التي تنزّلها من المُخرَجات.",
+    "NSLocalNetworkUsageDescription": "يتصل Krypton بخادم Krypton مستضاف ذاتيًا على شبكتك المحلية.",
+    "NSMicrophoneUsageDescription": "يستخدم Krypton الميكروفون للمكالمات الصوتية مع بوتاتك.",
+    "NSSpeechRecognitionUsageDescription": "يحوّل Krypton كلامك إلى رسائل أثناء المكالمات الصوتية.",
+    "NSFaceIDUsageDescription": "اسمح لـ Krypton باستخدام Face ID."
+  }
+}

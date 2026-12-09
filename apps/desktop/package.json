@@ -1,0 +1,199 @@
+{
+  "name": "@krypton/desktop",
+  "productName": "Krypton",
+  "version": "0.3.8",
+  "author": {
+    "name": "Krypton"
+  },
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "dist/launch.js",
+  "scripts": {
+    "dev": "pnpm build && electron .",
+    "build": "node scripts/build.mjs && node scripts/copy-static.mjs && node scripts/build-speech.mjs",
+    "pack": "pnpm --filter @krypton/web build && pnpm build && electron-builder --mac --win --linux",
+    "pack:dir": "pnpm --filter @krypton/web build && pnpm build && electron-builder --dir",
+    "check": "tsrs --noEmit -p tsconfig.json && tsrs --noEmit -p tsconfig.jsdom.json && tsrs --noEmit -p e2e/tsconfig.json && tsrs --noEmit -p scripts/tsconfig.json",
+    "test": "vitest run --root ../.. apps/desktop/src",
+    "test:e2e": "pnpm build && playwright test --config e2e/playwright.config.ts",
+    "release": "pnpm --filter @krypton/web build && pnpm build && electron-builder --publish never"
+  },
+  "dependencies": {
+    "@sentry/electron": "8.3.0",
+    "electron-updater": "6.8.12",
+    "koffi": "3.3.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.64.1",
+    "@krypton/adapters": "workspace:*",
+    "@krypton/contracts": "workspace:*",
+    "@krypton/core": "workspace:*",
+    "@krypton/logging": "workspace:*",
+    "@krypton/ui-tokens": "workspace:*",
+    "electron": "45.2.3",
+    "electron-builder": "26.18.1",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2",
+    "vitest": "5.1.0",
+    "yaml": "2.9.1"
+  },
+  "build": {
+    "appId": "dev.krypton.desktop",
+    "protocols": [
+      {
+        "name": "Krypton",
+        "schemes": [
+          "krypton"
+        ]
+      }
+    ],
+    "directories": {
+      "output": "out",
+      "buildResources": "assets"
+    },
+    "files": [
+      "dist/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../../LICENSE",
+        "to": "LICENSE"
+      },
+      {
+        "from": "../../NOTICE",
+        "to": "NOTICE"
+      },
+      {
+        "from": "assets/icon.ico",
+        "to": "tray.ico"
+      },
+      {
+        "from": "assets/icon.png",
+        "to": "tray.png"
+      },
+      {
+        "from": "../web/dist",
+        "to": "web"
+      },
+      {
+        "from": "assets/app-icons",
+        "to": "app-icons"
+      },
+      {
+        "from": "../../infra/compose/docker-compose.images.yml",
+        "to": "stack/docker-compose.images.yml"
+      },
+      {
+        "from": "../../infra/compose/.env.images.example",
+        "to": "stack/.env.images.example"
+      }
+    ],
+    "extraMetadata": {
+      "name": "krypton",
+      "main": "dist/launch.js"
+    },
+    "mac": {
+      "icon": "../../packages/ui-tokens/assets/Krypton.icon",
+      "category": "public.app-category.productivity",
+      "x64ArchFiles": "{**/node_modules/@koromix/koffi-darwin-*/darwin_*/koffi.node,**/node_modules/@oxc-parser/binding-darwin-*/parser.darwin-*.node}",
+      "entitlements": "assets/entitlements.mac.plist",
+      "entitlementsInherit": "assets/entitlements.mac.plist",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Krypton uses the microphone for dictation and voice calls with your bots.",
+        "NSSpeechRecognitionUsageDescription": "Krypton turns what you say into text for dictation and voice calls with your bots."
+      },
+      "extraResources": [
+        {
+          "from": "build/speech/krypton-speech",
+          "to": "speech/krypton-speech"
+        },
+        {
+          "from": "assets/es.lproj",
+          "to": "es.lproj"
+        },
+        {
+          "from": "assets/pl.lproj",
+          "to": "pl.lproj"
+        },
+        {
+          "from": "build/server-bundle.json",
+          "to": "server-bundle.json"
+        }
+      ],
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "notarize": true
+    },
+    "dmg": {
+      "title": "${productName}",
+      "iconSize": 100,
+      "window": {
+        "width": 660,
+        "height": 400
+      },
+      "contents": [
+        {
+          "x": 170,
+          "y": 175,
+          "type": "file"
+        },
+        {
+          "x": 490,
+          "y": 175,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    },
+    "nsis": {
+      "artifactName": "${productName}-Setup-${version}.${ext}"
+    },
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": [
+        "nsis"
+      ],
+      "verifyUpdateCodeSignature": true
+    },
+    "linux": {
+      "executableName": "krypton",
+      "icon": "assets/icon.png",
+      "target": [
+        "AppImage"
+      ]
+    },
+    "snapcraft": {
+      "base": "core24",
+      "core24": {
+        "useLXD": true,
+        "confinement": "strict",
+        "grade": "stable",
+        "summary": "Your team of AI bots",
+        "description": "Krypton gives you AI bots that each do a job for you. Use the model you choose, or connect to your own server.",
+        "plugs": [
+          "home",
+          "network",
+          "network-bind",
+          "audio-playback",
+          "audio-record",
+          "password-manager-service",
+          "browser-support"
+        ],
+        "environment": {
+          "KRYPTON_DISABLE_AUTO_UPDATE": "1"
+        }
+      }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "krypton-bot",
+        "repo": "kryptonbot"
+      }
+    ]
+  },
+  "x-krypton-modified": "Modified for the Krypton fork, October 2026: application identity and runtime namespace."
+}

@@ -1,0 +1,9 @@
+# Modified for the Krypton fork, October 2026: application identity and runtime namespace.
+blank_issues_enabled: true
+contact_links:
+  - name: Security vulnerabilities
+    url: https://github.com/kryptonbothq/kryptonbot/blob/main/SECURITY.md
+    about: Report security issues privately to your deployment operator or authorized maintainers.
+  - name: User support
+    url: https://github.com/kryptonbothq/kryptonbot/blob/main/docs/self-host.md
+    about: Questions about using Krypton or self-hosting help.

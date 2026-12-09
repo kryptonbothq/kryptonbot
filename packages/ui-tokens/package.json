@@ -1,0 +1,24 @@
+{
+  "name": "@krypton/ui-tokens",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./layout": "./src/layout.ts",
+    "./icons": "./src/icons.ts",
+    "./css": "./src/tokens.css"
+  },
+  "scripts": {
+    "check": "tsrs --noEmit -p tsconfig.json",
+    "test": "vitest run --root ../.. packages/ui-tokens/src",
+    "generate": "tsx src/generate-css.ts",
+    "export:app-icons": "node scripts/export-app-icons.ts"
+  },
+  "devDependencies": {
+    "sharp": "0.35.5",
+    "typescript": "7.0.2",
+    "vitest": "5.1.0"
+  },
+  "x-krypton-modified": "Modified for the Krypton fork, October 2026: application identity and runtime namespace."
+}

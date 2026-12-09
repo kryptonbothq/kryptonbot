@@ -1,0 +1,123 @@
+# Modified for the Krypton fork, October 2026: built-in Supermemory deployment default.
+# Optional overlay, added by infra/vm/launcher.py when launcher.json has "memory": "supermemory".
+# Supermemory v0.0.8 accepts keyless requests whose Host header is localhost, so its only
+# callers (api, worker, memory-gate) share a dedicated internal network; bot computers never join it.
+# The owner bootstrap connects it natively (Settings -> Memory -> Supermemory -> Local).
+services:
+  supermemory:
+    image: ${KRYPTON_SUPERMEMORY_IMAGE:?}
+    restart: "no"
+    init: true
+    # Part of the storage unlock key together with the image's fixed machine-id. Never change.
+    hostname: krypton-supermemory
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp:size=256m"]
+    logging:
+      driver: local
+      options: {max-size: "10m", max-file: "3"}
+    pids_limit: 256
+    mem_limit: 3g
+    memswap_limit: 3g
+    environment:
+      # Krypton saves finished memories (/v4/memories) and searches them; it never ingests
+      # documents, so no LLM is needed. This unreachable endpoint keeps every call local.
+      OPENAI_BASE_URL: http://127.0.0.1:9/v1
+      OPENAI_API_KEY: unused
+      OPENAI_MODEL: unused
+      SUPERMEMORY_EMBEDDING_RAM_LIMIT: 1gb
+    volumes: ["supermemory-data:/data", "supermemory-key:/run/krypton-memory"]
+    # memory-egress only downloads the local embedding model on first boot.
+    networks: [memory, memory-egress]
+    healthcheck:
+      test: [CMD, bash, -c, "test -s /run/krypton-memory/api-key && exec 3<>/dev/tcp/127.0.0.1/6767"]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+  # The only route in from outside: checks the key before anything reaches Supermemory and
+  # serves its REST API plus an MCP endpoint at <public origin>/memory/ (infra/memory/gate).
+  memory-gate:
+    image: ${KRYPTON_APP_IMAGE:?}
+    restart: "no"
+    init: true
+    user: node
+    command: [node, /app/infra/memory/gate/gate.mjs]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    logging:
+      driver: local
+      options: {max-size: "10m", max-file: "3"}
+    pids_limit: 64
+    mem_limit: 256m
+    environment:
+      SUPERMEMORY_URL: http://supermemory:6767
+      SUPERMEMORY_API_KEY_FILE: /run/krypton-memory/api-key
+      # Optional: krypton:workspace:<spaceId> so outside saves reach bots with Shared memory.
+      MEMORY_DEFAULT_CONTAINER: ${KRYPTON_MEMORY_DEFAULT_CONTAINER:-krypton:owner}
+    volumes: ["supermemory-key:/run/krypton-memory:ro"]
+    networks: [memory, memory-edge]
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:8787/healthz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+  caddy:
+    volumes: ["./Caddyfile.krypton-memory:/etc/caddy/routes.d/memory.caddy:ro"]
+    networks: [memory-edge]
+  # The app's native Supermemory "Local" mode only accepts a loopback URL. These relays share the
+  # api and worker network namespaces and forward their localhost:6767 to the server, so
+  # Settings -> Memory -> Supermemory -> Local -> http://localhost:6767 works unchanged.
+  memory-relay-api: &memory-relay
+    image: ${KRYPTON_APP_IMAGE:?}
+    restart: "no"
+    init: true
+    user: node
+    network_mode: "service:api"
+    command:
+      - node
+      - -e
+      - >-
+        const net = require("node:net");
+        net.createServer((client) => {
+          const server = net.connect(6767, "supermemory");
+          client.on("error", () => server.destroy());
+          server.on("error", () => client.destroy());
+          client.pipe(server).pipe(client);
+        }).listen(6767, "127.0.0.1");
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    logging:
+      driver: local
+      options: {max-size: "1m", max-file: "2"}
+    pids_limit: 32
+    mem_limit: 128m
+  memory-relay-worker:
+    <<: *memory-relay
+    network_mode: "service:worker"
+  # The relay's exact URL is the one private memory endpoint allowed while
+  # MCP_ALLOW_PRIVATE_ENDPOINT stays off, and only with the generated key: the store holds
+  # every Space's memories and trusts localhost callers without one.
+  api:
+    networks: [memory]
+    environment: &bundled-memory
+      KRYPTON_BUNDLED_MEMORY_ENDPOINT: http://localhost:6767
+      KRYPTON_BUNDLED_MEMORY_KEY_FILE: /run/krypton-memory/api-key
+    volumes: ["supermemory-key:/run/krypton-memory:ro"]
+  worker:
+    networks: [memory]
+    environment: *bundled-memory
+    volumes: ["supermemory-key:/run/krypton-memory:ro"]
+
+volumes:
+  supermemory-data:
+  supermemory-key:
+networks:
+  memory:
+    internal: true
+  # Caddy reaches only memory-gate, never Supermemory itself.
+  memory-edge:
+    internal: true
+  memory-egress:

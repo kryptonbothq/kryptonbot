@@ -1,0 +1,44 @@
+# Modified for the Krypton fork, October 2026: operator SSH gate.
+# Optional overlay, added by infra/vm/launcher.py when launcher.json names an "ops_dir".
+# ops-gate gives the owner's bots SSH to the servers in <ops_dir>/ssh_config through the app's
+# remote MCP support (http://ops-gate:8788/mcp plus the Bearer token in <ops_dir>/token). The SSH
+# key stays in this container; only api and worker share its network, never bot computers.
+services:
+  ops-gate:
+    image: ${KRYPTON_APP_IMAGE:?}
+    restart: "no"
+    init: true
+    user: node
+    command: [node, /app/infra/ops/gate/ops-gate.mjs]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp:size=64m"]
+    logging:
+      driver: local
+      options: {max-size: "10m", max-file: "3"}
+    pids_limit: 256
+    mem_limit: 512m
+    environment:
+      HOME: /tmp
+      OPS_DIR: /ops
+      OPS_AUDIT_DIR: /var/log/ops-gate
+    volumes:
+      - ${KRYPTON_OPS_DIR:?}:/ops:ro
+      - ${KRYPTON_OPS_DIR:?}/audit:/var/log/ops-gate
+    networks: [ops, ops-egress]
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:8788/healthz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+  api:
+    networks: [ops]
+  worker:
+    networks: [ops]
+
+networks:
+  ops:
+    internal: true
+  # SSH out to the managed servers.
+  ops-egress:

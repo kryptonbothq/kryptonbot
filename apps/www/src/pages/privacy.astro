@@ -1,0 +1,22 @@
+---
+// Modified for the Krypton fork, October 2026: application identity and runtime namespace.
+import Footer from "../components/Footer.astro";
+import Header from "../components/Header.astro";
+import { githubStarsLabel } from "../github";
+import BaseLayout from "../layouts/BaseLayout.astro";
+
+const starsLabel = await githubStarsLabel();
+---
+
+<BaseLayout title="Privacy · Krypton" description="Privacy for your Krypton deployment.">
+  <div class="container">
+    <Header starsLabel={starsLabel} />
+    <main id="main" class="privacy-copy">
+      <h1>Privacy</h1>
+      <p>Your deployment operator controls this Krypton instance and its data. Contact the operator for the applicable privacy policy, retention rules, support and deletion requests.</p>
+      <p>Krypton stores account information, messages, bot instructions, memories, files and connection credentials needed to operate the service. Connected model and integration providers receive information when you use those connections; their own terms apply.</p>
+      <p>Use <strong>Account</strong> to delete your account and associated personal Space data. Your operator manages shared data, backups and any additional retention requirements.</p>
+    </main>
+    <Footer />
+  </div>
+</BaseLayout>

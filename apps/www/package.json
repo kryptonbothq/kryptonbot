@@ -1,0 +1,36 @@
+{
+  "name": "@krypton/www",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check": "astro check",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@astrojs/react": "7.1.4",
+    "@astrojs/sitemap": "3.7.4",
+    "@krypton/core": "workspace:*",
+    "@krypton/ui-web": "workspace:*",
+    "@vercel/functions": "3.11.0",
+    "astro": "7.4.7",
+    "posthog-js": "1.445.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.12",
+    "@playwright/test": "1.64.1",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "6.0.3"
+  },
+  "x-krypton-modified": "Modified for the Krypton fork, October 2026: application identity and runtime namespace."
+}

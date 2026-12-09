@@ -1,0 +1,49 @@
+# See ../../self-host-kubernetes.md before applying.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: krypton-controller
+  labels:
+    krypton.example/phase: foundation
+  namespace: krypton
+automountServiceAccountToken: true
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: krypton-computers
+  labels:
+    krypton.example/phase: foundation
+  namespace: krypton-sandboxes
+rules:
+  - apiGroups:
+      - ""
+    resources:
+      - pods
+    verbs:
+      - create
+      - get
+      - delete
+  - apiGroups:
+      - ""
+    resources:
+      - pods/exec
+    verbs:
+      - create
+      - get
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: krypton-computers
+  labels:
+    krypton.example/phase: foundation
+  namespace: krypton-sandboxes
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: krypton-computers
+subjects:
+  - kind: ServiceAccount
+    name: krypton-controller
+    namespace: krypton

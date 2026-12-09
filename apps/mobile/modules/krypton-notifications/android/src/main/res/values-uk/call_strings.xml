@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="krypton_call_channel">Виклик</string>
+  <string name="krypton_call_title">Виклик у Krypton</string>
+  <string name="krypton_call_text">Мікрофон увімкнено</string>
+  <string name="krypton_call_answer">Відповісти</string>
+  <string name="krypton_call_decline">Відхилити</string>
+</resources>

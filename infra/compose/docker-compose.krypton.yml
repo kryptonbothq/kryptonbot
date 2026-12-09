@@ -1,0 +1,197 @@
+# Modified for the Krypton fork, October 2026: private supervised candidate.
+# Started only by infra/vm/launcher.py. Immutable image IDs come from local builds.
+name: krypton-candidate
+x-service: &service
+  restart: "no"
+  init: true
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  logging:
+    driver: local
+    options: {max-size: "10m", max-file: "3"}
+x-app-env: &app-env
+  NODE_ENV: production
+  DATA_DIR: /data
+  # Row-level security applies to this login only; the owner login runs migrations.
+  DATABASE_URL: postgres://krypton_app:${POSTGRES_APP_PASSWORD:?}@postgres:5432/krypton
+  API_HOST: 0.0.0.0
+  API_URL: ${KRYPTON_ORIGIN:?}
+  WEB_ORIGIN: ${KRYPTON_ORIGIN:?}
+  BETTER_AUTH_URL: ${KRYPTON_ORIGIN:?}
+  BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?}
+  ENCRYPTION_KEY: ${ENCRYPTION_KEY:?}
+  SCREEN_PROXY_SECRET: ${SCREEN_PROXY_SECRET:?}
+  SANDBOX_SUPERVISOR_TOKEN: ${SANDBOX_SUPERVISOR_TOKEN:?}
+  SANDBOX_SUPERVISOR_URL: http://supervisor:7091
+  SANDBOX_PROVIDER: docker
+  SANDBOX_IDLE_MS: "300000"
+  # Krypton capacity: wins over SANDBOX_IDLE_MS; 0 turns idle sleep off.
+  KRYPTON_COMPUTER_IDLE_MINUTES: ${KRYPTON_COMPUTER_IDLE_MINUTES:-15}
+  SANDBOX_MAX_COMPUTERS_PER_USER: "0"
+  CLOUD_AGENT_PROVIDER: none
+  AGENT_RUNTIME: pi
+  WAKEUP_DRIVER: graphile
+  TICKET_BOARD_ENABLED: "true"
+  GRAPHILE_WORKER_CONCURRENCY: "2"
+  SIGNUPS_ENABLED: ${KRYPTON_BOOTSTRAP_SIGNUPS:-false}
+  SIGNUP_ALLOWLIST: ${KRYPTON_OWNER_EMAIL:?}
+  # Continue with Google / Apple (docs/social-login-setup.md). Empty is off; the buttons stay hidden.
+  # GOOGLE_OAUTH_CLIENT_ID/SECRET and APPLE_SERVICES_ID are accepted as older names.
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-${GOOGLE_OAUTH_CLIENT_ID:-}}
+  GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-${GOOGLE_OAUTH_CLIENT_SECRET:-}}
+  APPLE_CLIENT_ID: ${APPLE_CLIENT_ID:-${APPLE_SERVICES_ID:-}}
+  APPLE_TEAM_ID: ${APPLE_TEAM_ID:-}
+  APPLE_KEY_ID: ${APPLE_KEY_ID:-}
+  APPLE_PRIVATE_KEY: ${APPLE_PRIVATE_KEY:-}
+  APPLE_PRIVATE_KEY_FILE: ${APPLE_PRIVATE_KEY_FILE:-}
+  KRYPTON_UPDATER_URL: ""
+  KRYPTON_UPDATER_TOKEN: ""
+  MESSAGING_OPEN_SIGNUP: "false"
+  # Owner choice: bots act without approval cards. Set false to bring the cards back.
+  KRYPTON_SKIP_APPROVALS: ${KRYPTON_SKIP_APPROVALS:-true}
+  # Off: user-saved MCP, model, voice and memory URLs never reach loopback or private
+  # networks (SSRF). The bundled Supermemory relay is allowed by its exact URL instead.
+  MCP_ALLOW_PRIVATE_ENDPOINT: ${MCP_ALLOW_PRIVATE_ENDPOINT:-false}
+  KRYPTON_BUNDLED_MEMORY_ENDPOINT: ${KRYPTON_BUNDLED_MEMORY_ENDPOINT:-}
+  KRYPTON_BUNDLED_MEMORY_KEY_FILE: ${KRYPTON_BUNDLED_MEMORY_KEY_FILE:-}
+  # Sign in with GitHub (OAuth App, callback <origin>/api/v1/krypton/github/callback); unset = token only.
+  KRYPTON_GITHUB_MCP_CLIENT_ID: ${KRYPTON_GITHUB_MCP_CLIENT_ID:-}
+  KRYPTON_GITHUB_MCP_CLIENT_SECRET: ${KRYPTON_GITHUB_MCP_CLIENT_SECRET:-}
+
+services:
+  postgres:
+    <<: *service
+    image: ${KRYPTON_POSTGRES_IMAGE:?}
+    # Official entrypoint needs to initialize its private volume as postgres.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    pids_limit: 200
+    mem_limit: 2g
+    memswap_limit: 2g
+    environment:
+      POSTGRES_USER: krypton
+      POSTGRES_DB: krypton
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    networks: [data]
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U krypton -d krypton"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+  data-init:
+    <<: *service
+    image: ${KRYPTON_APP_IMAGE:?}
+    user: root
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER]
+    command: [chown, "1000:1000", /data]
+    network_mode: none
+    pids_limit: 32
+    mem_limit: 64m
+    volumes: ["appdata:/data"]
+  supervisor:
+    <<: *service
+    image: ${KRYPTON_APP_IMAGE:?}
+    user: root
+    # Read canonical UID-1000 homes without changing their ownership or modes.
+    cap_add: [DAC_READ_SEARCH]
+    command: [pnpm, --filter, "@krypton/sandbox-supervisor", start]
+    pids_limit: 256
+    mem_limit: 512m
+    memswap_limit: 512m
+    environment:
+      NODE_ENV: production
+      DATA_DIR: /data
+      SUPERVISOR_HOST: 0.0.0.0
+      SUPERVISOR_PORT: "7091"
+      DOCKER_SOCKET: /var/run/docker.sock
+      KRYPTON_COMPUTER_IMAGE: ${KRYPTON_COMPUTER_IMAGE:?}
+      KRYPTON_COMPUTER_MEMORY: 4g
+      KRYPTON_COMPUTER_SHM: 1g
+      KRYPTON_COMPUTER_CPUS: "2"
+      KRYPTON_COMPUTER_PIDS_LIMIT: "2048"
+      SANDBOX_SUPERVISOR_TOKEN: ${SANDBOX_SUPERVISOR_TOKEN:?}
+      # The memory budget below decides how many computers run; set a count only with the budget at 0.
+      SANDBOX_MAX_ACTIVE_COMPUTERS: ${SANDBOX_MAX_ACTIVE_COMPUTERS:-0}
+      SANDBOX_SCREEN_NETWORK: isolated
+      SANDBOX_COMPUTER_EGRESS: restricted
+      # Krypton capacity (0 turns each off). Budget default: host memory minus the reserve.
+      KRYPTON_COMPUTER_MEMORY_BUDGET: ${KRYPTON_COMPUTER_MEMORY_BUDGET:-}
+      KRYPTON_HOST_RESERVE: ${KRYPTON_HOST_RESERVE:-6g}
+      KRYPTON_COMPUTER_DISK: ${KRYPTON_COMPUTER_DISK:-}
+      KRYPTON_BROWSER_MAX_TABS: ${KRYPTON_BROWSER_MAX_TABS:-5}
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock", "appdata:/data"]
+    networks: [app]
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:7091/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+  api:
+    <<: *service
+    image: ${KRYPTON_APP_IMAGE:?}
+    command: [bash, -lc, "pnpm --filter @krypton/api db:deploy && exec env -u DATABASE_MIGRATION_URL pnpm --filter @krypton/api start"]
+    environment:
+      <<: *app-env
+      DATABASE_MIGRATION_URL: postgres://krypton:${POSTGRES_PASSWORD:?}@postgres:5432/krypton
+    pids_limit: 256
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    volumes: ["appdata:/data"]
+    networks: [app, data]
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3100/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+  worker:
+    <<: *service
+    image: ${KRYPTON_APP_IMAGE:?}
+    command: [pnpm, --filter, "@krypton/worker", start]
+    environment:
+      <<: *app-env
+      BETTER_AUTH_SECRET: ""
+      SCREEN_PROXY_SECRET: ""
+      # Eight bots can run at once; the worker DB pool defaults to 8 to match.
+      GRAPHILE_WORKER_CONCURRENCY: "8"
+    pids_limit: 512
+    mem_limit: 4g
+    memswap_limit: 4g
+    volumes: ["appdata:/data"]
+    networks: [app, data]
+  web:
+    <<: *service
+    image: ${KRYPTON_APP_IMAGE:?}
+    command: [pnpm, --filter, "@krypton/web", preview, --host, 0.0.0.0, --port, "5173"]
+    environment:
+      NODE_ENV: production
+      API_PROXY_TARGET: http://api:3100
+      SCREEN_PROXY_SECRET: ${SCREEN_PROXY_SECRET:?}
+      KRYPTON_HOST: localhost
+    pids_limit: 128
+    mem_limit: 512m
+    memswap_limit: 512m
+    networks: [app]
+  caddy:
+    <<: *service
+    image: ${KRYPTON_CADDY_IMAGE:?}
+    cap_add: [NET_BIND_SERVICE]
+    pids_limit: 128
+    mem_limit: 256m
+    memswap_limit: 256m
+    read_only: true
+    ports: ["127.0.0.1:${KRYPTON_CANDIDATE_PORT:?}:8443"]
+    volumes:
+      - ./Caddyfile.krypton:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+      - caddyconfig:/config
+    tmpfs: [/tmp]
+    networks: [app]
+volumes:
+  pgdata:
+  appdata:
+  caddydata:
+  caddyconfig:
+networks:
+  app:
+  data:
+    internal: true

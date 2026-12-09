@@ -1,0 +1,120 @@
+// Modified for the Krypton fork, November 2026: Delete account opens the Krypton deletion dialog.
+import { canDeleteOrganization } from "@krypton/core";
+import {
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@krypton/ui-web";
+import { Trans, useLingui } from "@lingui/react/macro";
+import { CircleUserRound } from "lucide-react";
+import { useState } from "react";
+import { authClient } from "../../lib/auth/auth";
+import { useQueryUserId } from "../../lib/query/query";
+import { switchOrganization, useOrganizations } from "../../lib/spaces/organizations";
+import {
+  DeleteOrganizationDialog,
+  removeOrganization,
+} from "../../pages/settings/OrganizationSettingsPanel";
+import { KryptonDeleteAccountDialog } from "../KryptonDeleteAccount"; // Krypton fork hook
+
+/**
+ * The way out before the app opens (plan choice, onboarding): switch organization, delete an
+ * unwanted one, log out or delete the account, without reaching settings.
+ */
+export function AccountMenu({
+  disabled,
+  signingOut,
+  onLogOut,
+}: {
+  disabled?: boolean;
+  signingOut: boolean;
+  onLogOut: () => void;
+}) {
+  const { t } = useLingui();
+  const email = authClient.useSession().data?.user.email;
+  const userId = useQueryUserId();
+  const { organizations, activeOrganizationId } = useOrganizations();
+  const [deleting, setDeleting] = useState(false);
+  const [deletingOrganization, setDeletingOrganization] = useState(false);
+  const active = organizations.find((organization) => organization.id === activeOrganizationId);
+  const deletableOrganization =
+    active && canDeleteOrganization(organizations, active) ? active : null;
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          aria-label={t`Account`}
+          data-testid="account-menu"
+          disabled={disabled || signingOut}
+          render={
+            <Button
+              variant="ghost"
+              size="icon"
+              className="app-no-drag fixed top-[calc(1rem+var(--titlebar-height))] right-6 text-muted-foreground"
+            />
+          }
+        >
+          <CircleUserRound />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-auto min-w-48">
+          {email ? (
+            <>
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>{email}</DropdownMenuLabel>
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+            </>
+          ) : null}
+          {organizations.length > 1 ? (
+            <>
+              <DropdownMenuRadioGroup
+                value={activeOrganizationId}
+                onValueChange={(id) => {
+                  const organization = organizations.find((candidate) => candidate.id === id);
+                  if (organization && id !== activeOrganizationId)
+                    void switchOrganization(userId, organization);
+                }}
+              >
+                {organizations.map((organization) => (
+                  <DropdownMenuRadioItem key={organization.id} value={organization.id}>
+                    <span className="min-w-0 truncate">{organization.name}</span>
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+              <DropdownMenuSeparator />
+            </>
+          ) : null}
+          {deletableOrganization ? (
+            <DropdownMenuItem onClick={() => setDeletingOrganization(true)}>
+              <Trans>Delete organization</Trans>
+            </DropdownMenuItem>
+          ) : null}
+          <DropdownMenuItem onClick={onLogOut}>
+            <Trans>Log out</Trans>
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => setDeleting(true)}>
+            <Trans>Delete account</Trans>
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {/* Mounted only while open, so each opening starts clean at step 1. */}
+      {deleting ? (
+        <KryptonDeleteAccountDialog open onOpenChange={setDeleting} email={email} />
+      ) : null}
+      {deletingOrganization && deletableOrganization ? (
+        <DeleteOrganizationDialog
+          organization={deletableOrganization}
+          onCancel={() => setDeletingOrganization(false)}
+          onConfirm={() => removeOrganization(deletableOrganization)}
+        />
+      ) : null}
+    </>
+  );
+}

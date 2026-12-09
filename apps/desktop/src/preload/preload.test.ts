@@ -1,0 +1,453 @@
+// Modified for the Krypton fork, October 2026: application identity and runtime namespace.
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
+import type { KryptonDesktop, KryptonSetup } from "@krypton/contracts";
+import { describe, expect, it, vi } from "vitest";
+
+function runPreload(
+  file: string,
+  ipc: { invoke?: unknown; on?: unknown; off?: unknown; send?: unknown; sendSync?: unknown } = {},
+  globals: Record<string, unknown> = {},
+  platform = "linux",
+  argv: string[] = [],
+  env: Record<string, string> = {},
+) {
+  const invoke =
+    (ipc.invoke as ReturnType<typeof vi.fn>) ?? vi.fn(async (channel: string) => ({ channel }));
+  const on = (ipc.on as ReturnType<typeof vi.fn>) ?? vi.fn();
+  const off = (ipc.off as ReturnType<typeof vi.fn>) ?? vi.fn();
+  const send = (ipc.send as ReturnType<typeof vi.fn>) ?? vi.fn();
+  const sendSync = (ipc.sendSync as ReturnType<typeof vi.fn>) ?? vi.fn(() => null);
+  const exposeInMainWorld = vi.fn();
+  const pageListeners = new Map<string, (event: { button: number }) => void>();
+  const history = { back: vi.fn(), forward: vi.fn() };
+  const source = readFileSync(path.join(import.meta.dirname, file), "utf8");
+
+  vm.runInNewContext(source, {
+    ...globals,
+    process: { platform, argv, env },
+    history,
+    window: (globals.window as object | undefined) ?? {
+      addEventListener: (type: string, listener: (event: { button: number }) => void) =>
+        pageListeners.set(type, listener),
+    },
+    require(moduleName: string) {
+      if (moduleName !== "electron") throw new Error(`Unexpected preload import: ${moduleName}`);
+      return {
+        contextBridge: { exposeInMainWorld },
+        ipcRenderer: { invoke, on, off, send, sendSync },
+      };
+    },
+  });
+
+  return { invoke, on, off, send, sendSync, exposeInMainWorld, pageListeners, history };
+}
+
+describe("desktop preload bridge", () => {
+  // Krypton fork: native caption buttons come from the title bar overlay, so the preload never
+  // advertises a native frame and the web keeps its overlay spacing on every platform.
+  it.each(["win32", "darwin", "linux"])("does not advertise a native frame (%s)", (platform) => {
+    const { exposeInMainWorld } = runPreload("preload.cjs", {}, {}, platform);
+    const [, bridge] = exposeInMainWorld.mock.calls[0] as [string, KryptonDesktop];
+    expect(bridge.nativeWindowFrame).toBeUndefined();
+  });
+
+  it("exposes the scoped desktop bridges", async () => {
+    const { invoke, send, exposeInMainWorld } = runPreload("preload.cjs");
+
+    expect(exposeInMainWorld).toHaveBeenCalledTimes(1);
+    const [globalName, bridge] = exposeInMainWorld.mock.calls[0] as [string, KryptonDesktop];
+    expect(globalName).toBe("kryptonDesktop");
+    expect(bridge.platform).toBe("linux");
+    expect(Object.keys(bridge).sort()).toEqual([
+      "app",
+      "appIcon",
+      "badge",
+      "clipboard",
+      "computer",
+      "device",
+      "locale",
+      "mcpBrowser",
+      "menu",
+      "monitoring",
+      "notifications",
+      "oauth",
+      "passkeys",
+      "platform",
+      "server",
+      "settings",
+      "update",
+      "window",
+    ]);
+    expect(Object.keys(bridge.window).sort()).toEqual([
+      "close",
+      "focus",
+      "minimize",
+      "state",
+      "toggleMaximize",
+    ]);
+    expect(Object.keys(bridge.update).sort()).toEqual(["check", "download", "install", "state"]);
+
+    bridge.app?.ready();
+    expect(send).toHaveBeenCalledWith("desktop.app.ready");
+
+    await bridge.appIcon!.get();
+    await bridge.appIcon!.set("default");
+    expect(invoke).toHaveBeenCalledWith("desktop.appIcon.set", "default");
+
+    expect(Object.keys(bridge.badge!)).toEqual(["set"]);
+    await bridge.badge!.set(7);
+    expect(invoke).toHaveBeenCalledWith("desktop.badge.set", 7);
+
+    expect(Object.keys(bridge.clipboard!)).toEqual(["writeText"]);
+    await bridge.clipboard!.writeText("example");
+    expect(invoke).toHaveBeenCalledWith("desktop.clipboard.write", "example");
+
+    await bridge.device?.state();
+    await bridge.device?.setAllowed(true);
+    expect(invoke).toHaveBeenCalledWith("desktop.device.setAllowed", true);
+    await bridge.locale?.set("es-CL");
+    expect(invoke).toHaveBeenCalledWith("desktop.locale.set", "es-CL");
+    await bridge.oauth.open?.("https://provider.example.com/authorize");
+    await bridge.oauth.cancel?.("https://provider.example.com/authorize");
+    await bridge.monitoring?.enabled();
+    await bridge.passkeys?.rpIds();
+    await bridge.window.close();
+    await bridge.window.minimize();
+    await bridge.window.toggleMaximize();
+    await bridge.window.state();
+    await bridge.window.focus?.();
+    await bridge.update.state();
+    await bridge.update.check();
+    await bridge.update.download();
+    await bridge.update.install();
+    await bridge.server!.change();
+    expect(invoke.mock.calls.map(([channel]) => channel)).toEqual([
+      "desktop.appIcon.get",
+      "desktop.appIcon.set",
+      "desktop.badge.set",
+      "desktop.clipboard.write",
+      "desktop.device.state",
+      "desktop.device.setAllowed",
+      "desktop.locale.set",
+      "desktop.oauth.open",
+      "desktop.oauth.cancel",
+      "desktop.monitoring.enabled",
+      "desktop.passkeys.rpIds",
+      "desktop.window.close",
+      "desktop.window.minimize",
+      "desktop.window.toggleMaximize",
+      "desktop.window.state",
+      "desktop.window.focus",
+      "desktop.update.state",
+      "desktop.update.check",
+      "desktop.update.download",
+      "desktop.update.install",
+      "desktop.server.change",
+    ]);
+  });
+
+  it("forwards captured MCP codes without leaking the IPC event to the renderer", async () => {
+    const listeners = new Map<string, (event: unknown, callback: unknown) => void>();
+    const on = vi.fn((channel: string, handler: (event: unknown, callback: unknown) => void) => {
+      listeners.set(channel, handler);
+    });
+    const off = vi.fn();
+    const { invoke, exposeInMainWorld } = runPreload("preload.cjs", { on, off });
+    const [, bridge] = exposeInMainWorld.mock.calls[0] as [string, KryptonDesktop];
+    const browser = bridge.mcpBrowser!;
+
+    await browser.clear("clx123abc");
+    expect(invoke).toHaveBeenCalledWith("desktop.mcpBrowser.clear", "clx123abc");
+
+    const received: unknown[] = [];
+    const unsubscribe = browser.onOAuthCallback((callback) => received.push(callback));
+    expect(on).toHaveBeenCalledWith("desktop.mcpBrowser.callback", expect.any(Function));
+    listeners.get("desktop.mcpBrowser.callback")?.(
+      { sender: "ipc-event" },
+      { serverId: "clx123abc", code: "mcp_123", state: "s" },
+    );
+    expect(received).toEqual([{ serverId: "clx123abc", code: "mcp_123", state: "s" }]);
+
+    unsubscribe();
+    expect(off).toHaveBeenCalledWith("desktop.mcpBrowser.callback", expect.any(Function));
+  });
+
+  it("forwards captured codes without leaking the IPC event to the renderer", () => {
+    const listeners = new Map<string, (event: unknown, callback: unknown) => void>();
+    const on = vi.fn((channel: string, handler: (event: unknown, callback: unknown) => void) => {
+      listeners.set(channel, handler);
+    });
+    const off = vi.fn();
+    const { exposeInMainWorld } = runPreload("preload.cjs", { on, off });
+
+    const [, bridge] = exposeInMainWorld.mock.calls[0] as [string, KryptonDesktop];
+    const received: unknown[] = [];
+    const unsubscribe = bridge.oauth.onCallback((callback) => received.push(callback));
+
+    expect(on).toHaveBeenCalledWith("desktop.oauth.callback", expect.any(Function));
+    listeners.get("desktop.oauth.callback")?.(
+      { sender: "ipc-event" },
+      { code: "ac_123", state: "verifier_456" },
+    );
+    expect(received).toEqual([{ code: "ac_123", state: "verifier_456" }]);
+
+    unsubscribe();
+    expect(off).toHaveBeenCalledWith("desktop.oauth.callback", expect.any(Function));
+  });
+
+  it("shows notifications through main and delivers clicked chat paths, pending one first", async () => {
+    const listeners: Array<(event: unknown, path: unknown) => void> = [];
+    // The preload also listens for Settings signals on load, so keep only this channel's handler.
+    const on = vi.fn((channel: string, handler: (event: unknown, path: unknown) => void) => {
+      if (channel === "desktop.notifications.open") listeners.push(handler);
+    });
+    const off = vi.fn();
+    const invoke = vi.fn(async (channel: string) =>
+      channel === "desktop.notifications.takePending" ? "/app/bot_cold" : true,
+    );
+    const { exposeInMainWorld } = runPreload("preload.cjs", { on, off, invoke });
+    const [, bridge] = exposeInMainWorld.mock.calls[0] as [string, KryptonDesktop];
+    const notice = { title: "Ada", body: "done", tag: "thr_1", path: "/app/bot_1" };
+    await expect(bridge.notifications?.show(notice)).resolves.toBe(true);
+    expect(invoke).toHaveBeenCalledWith("desktop.notifications.show", notice);
+
+    const opened: string[] = [];
+    const unsubscribe = bridge.notifications?.onOpen((path) => opened.push(path));
+    await Promise.resolve();
+    expect(on).toHaveBeenCalledWith("desktop.notifications.open", expect.any(Function));
+    listeners[0]?.({ sender: "ipc-event" }, "/app/g/grp_1");
+    expect(opened).toEqual(["/app/bot_cold", "/app/g/grp_1"]);
+    unsubscribe?.();
+    expect(off).toHaveBeenCalledWith("desktop.notifications.open", expect.any(Function));
+  });
+
+  it("delivers Settings signals before and after the page subscribes without passing the IPC event", () => {
+    const on = vi.fn<(channel: string, handler: (event: unknown) => void) => void>();
+    const { exposeInMainWorld } = runPreload("preload.cjs", { on });
+    const [, bridge] = exposeInMainWorld.mock.calls[0] as [string, KryptonDesktop];
+    const signal = on.mock.calls.find(([channel]) => channel === "desktop.settings.open")![1];
+
+    signal({ sender: "ipc-event" });
+    const opened = vi.fn();
+    const unsubscribe = bridge.settings!.onOpen(opened);
+    expect(opened.mock.calls).toEqual([[]]);
+
+    signal({ sender: "ipc-event" });
+    expect(opened.mock.calls).toEqual([[], []]);
+    unsubscribe();
+    signal({ sender: "ipc-event" });
+    expect(opened).toHaveBeenCalledTimes(2);
+  });
+
+  it("forwards menu commands without leaking the IPC event", () => {
+    const listeners = new Map<string, (event: unknown, command: unknown) => void>();
+    const on = vi.fn((channel: string, handler: (event: unknown, command: unknown) => void) => {
+      listeners.set(channel, handler);
+    });
+    const off = vi.fn();
+    const { exposeInMainWorld } = runPreload("preload.cjs", { on, off });
+    const [, bridge] = exposeInMainWorld.mock.calls[0] as [string, KryptonDesktop];
+
+    const received: unknown[] = [];
+    const unsubscribe = bridge.menu!.onCommand((command) => received.push(command));
+
+    expect(on).toHaveBeenCalledWith("desktop.menu.command", expect.any(Function));
+    listeners.get("desktop.menu.command")?.({ sender: "ipc" }, "search");
+    expect(received).toEqual(["search"]);
+
+    unsubscribe();
+    expect(off).toHaveBeenCalledWith("desktop.menu.command", expect.any(Function));
+  });
+
+  it.each(["win32", "linux"])("offers system speech only on macOS (%s)", (platform) => {
+    const { exposeInMainWorld } = runPreload("preload.cjs", {}, {}, platform);
+    const [, bridge] = exposeInMainWorld.mock.calls[0] as [string, KryptonDesktop];
+    expect(bridge.speech).toBeUndefined();
+  });
+
+  it("offers installing pages as apps only to a window main started for it", async () => {
+    const plain = runPreload("preload.cjs", {}, {}, "darwin");
+    expect((plain.exposeInMainWorld.mock.calls[0] as [string, KryptonDesktop])[1].pageApps).toBe(
+      undefined,
+    );
+    const { invoke, exposeInMainWorld } = runPreload("preload.cjs", {}, {}, "darwin", [
+      "--krypton-page-apps",
+    ]);
+    const [, bridge] = exposeInMainWorld.mock.calls[0] as [string, KryptonDesktop];
+    await bridge.pageApps!.open("app-1");
+    expect(invoke).toHaveBeenCalledWith("desktop.pageApps.open", "app-1");
+  });
+
+  it("bridges macOS system speech without leaking the IPC event", async () => {
+    const listeners = new Map<string, (event: unknown, payload: unknown) => void>();
+    const on = vi.fn((channel: string, handler: (event: unknown, payload: unknown) => void) => {
+      listeners.set(channel, handler);
+    });
+    const off = vi.fn();
+    const { invoke, exposeInMainWorld } = runPreload("preload.cjs", { on, off }, {}, "darwin");
+    const [, bridge] = exposeInMainWorld.mock.calls[0] as [string, KryptonDesktop];
+    const speech = bridge.speech!;
+
+    await speech.start("es-CL", 3);
+    await speech.stop(3);
+    await speech.abort(3);
+    expect(invoke.mock.calls).toEqual([
+      ["desktop.speech.start", "es-CL", 3],
+      ["desktop.speech.stop", 3],
+      ["desktop.speech.abort", 3],
+    ]);
+
+    const received: unknown[] = [];
+    const unsubscribe = speech.onEvent((event) => received.push(event));
+    expect(on).toHaveBeenCalledWith("desktop.speech.event", expect.any(Function));
+    listeners.get("desktop.speech.event")?.({ sender: "ipc-event" }, { session: 3, type: "end" });
+    expect(received).toEqual([{ session: 3, type: "end" }]);
+    unsubscribe();
+    expect(off).toHaveBeenCalledWith("desktop.speech.event", expect.any(Function));
+  });
+});
+
+describe("title bar theme sync", () => {
+  function fakePage(theme: string | undefined) {
+    let ready: (() => void) | undefined;
+    let mutated: (() => void) | undefined;
+    const root = { dataset: { theme } as { theme?: string } };
+    const globals = {
+      window: {
+        addEventListener: (type: string, listener: () => void) => {
+          if (type === "DOMContentLoaded") ready = listener;
+        },
+      },
+      document: { documentElement: root },
+      MutationObserver: class {
+        constructor(callback: () => void) {
+          mutated = callback;
+        }
+        observe() {}
+      },
+    };
+    return { root, globals, ready: () => ready?.(), mutate: () => mutated?.() };
+  }
+
+  it("reports the page theme once loaded and again only when it changes", () => {
+    const page = fakePage("light");
+    const { send } = runPreload("preload.cjs", {}, page.globals, "win32");
+    expect(send).not.toHaveBeenCalled();
+
+    page.ready();
+    expect(send).toHaveBeenLastCalledWith("desktop.window.theme", "light");
+
+    page.mutate();
+    expect(send).toHaveBeenCalledTimes(1);
+
+    page.root.dataset.theme = "dark";
+    page.mutate();
+    expect(send).toHaveBeenLastCalledWith("desktop.window.theme", "dark");
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("treats a page without a theme as dark, the window's default", () => {
+    const page = fakePage(undefined);
+    const { send } = runPreload("preload.cjs", {}, page.globals, "linux");
+    page.ready();
+    expect(send).toHaveBeenCalledWith("desktop.window.theme", "dark");
+  });
+
+  it("leaves macOS alone because it has no title bar overlay", () => {
+    const page = fakePage("light");
+    const { send } = runPreload("preload.cjs", {}, page.globals, "darwin");
+    page.ready();
+    expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe("mouse side buttons", () => {
+  it("step through history on macOS, where no app command reports them", () => {
+    const { pageListeners, history } = runPreload("preload.cjs", {}, {}, "darwin");
+    const mouseup = pageListeners.get("mouseup")!;
+    mouseup({ button: 3 });
+    expect(history.back).toHaveBeenCalledTimes(1);
+    mouseup({ button: 4 });
+    expect(history.forward).toHaveBeenCalledTimes(1);
+    mouseup({ button: 1 });
+    expect(history.back).toHaveBeenCalledTimes(1);
+    expect(history.forward).toHaveBeenCalledTimes(1);
+  });
+
+  it("are left to the main process elsewhere", () => {
+    expect(runPreload("preload.cjs", {}, {}, "win32").pageListeners.has("mouseup")).toBe(false);
+  });
+});
+
+describe("setup preload bridge", () => {
+  it("offers This computer everywhere but a Snap", () => {
+    const bridgeFor = (env: Record<string, string>) =>
+      runPreload("setup-preload.cjs", {}, {}, "linux", [], env).exposeInMainWorld.mock
+        .calls[0]?.[1] as KryptonSetup;
+    expect(bridgeFor({}).thisComputer).toBe(true);
+    expect(bridgeFor({ SNAP: "/snap/krypton/1" }).thisComputer).toBe(false);
+  });
+
+  it("exposes only the first-run setup operations", async () => {
+    const { invoke, on, exposeInMainWorld } = runPreload("setup-preload.cjs");
+
+    expect(exposeInMainWorld).toHaveBeenCalledTimes(1);
+    const [globalName, bridge] = exposeInMainWorld.mock.calls[0] as [string, KryptonSetup];
+    expect(globalName).toBe("kryptonSetup");
+    expect(bridge.platform).toBe("linux");
+    expect(Object.keys(bridge).sort()).toEqual([
+      "locale",
+      "openLink",
+      "platform",
+      "quit",
+      "save",
+      "stack",
+      "state",
+      "test",
+      "thisComputer",
+    ]);
+    expect(Object.keys(bridge.stack).sort()).toEqual(["onChange", "start", "state"]);
+
+    await bridge.state();
+    await bridge.test("http://127.0.0.1:5173");
+    await bridge.save({ mode: "new", serverUrl: "http://127.0.0.1:5173" });
+    await bridge.quit();
+    await bridge.openLink("docker-download");
+    await bridge.stack.state();
+    await bridge.stack.start();
+    expect(invoke.mock.calls.map(([channel]) => channel)).toEqual([
+      "desktop.setup.state",
+      "desktop.setup.test",
+      "desktop.setup.save",
+      "desktop.setup.quit",
+      "desktop.setup.openLink",
+      "desktop.setup.stack.state",
+      "desktop.setup.stack.start",
+    ]);
+    expect(invoke).toHaveBeenCalledWith("desktop.setup.openLink", "docker-download");
+
+    const listener = vi.fn();
+    bridge.stack.onChange(listener);
+    const [channel, handler] = on.mock.calls.at(-1) as [string, (...args: unknown[]) => void];
+    expect(channel).toBe("desktop.setup.stack.changed");
+    handler({}, { phase: "pulling" });
+    expect(listener).toHaveBeenCalledWith({ phase: "pulling" });
+  });
+
+  it("hands the page its language before the page runs, English when main refuses", () => {
+    const locale = { lang: "es", dir: "ltr", messages: { Continue: "Continuar" } };
+    const sendSync = vi.fn(() => locale);
+    const [, bridge] = runPreload("setup-preload.cjs", { sendSync }).exposeInMainWorld.mock
+      .calls[0] as [string, KryptonSetup];
+    expect(sendSync).toHaveBeenCalledWith("desktop.setup.locale");
+    expect(bridge.locale).toEqual(locale);
+
+    const [, refused] = runPreload("setup-preload.cjs").exposeInMainWorld.mock.calls[0] as [
+      string,
+      KryptonSetup,
+    ];
+    expect(refused.locale).toEqual({ lang: "en", dir: "ltr", messages: {} });
+  });
+});

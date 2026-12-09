@@ -1,0 +1,11 @@
+[Unit]
+Description=Notify operators when a production backup fails
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/krypton-host-alert backup-failure "Nightly backup failed. Inspect krypton-backup.service on the server."
+StateDirectory=krypton/alerts
+StateDirectoryMode=0700
+ProtectSystem=strict
+ReadWritePaths=/var/lib/krypton/alerts
+PrivateTmp=true

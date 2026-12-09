@@ -1,0 +1,6 @@
+[Default Applications]
+x-scheme-handler/http=krypton-browser.desktop
+x-scheme-handler/https=krypton-browser.desktop
+text/html=krypton-browser.desktop
+x-scheme-handler/about=krypton-browser.desktop
+x-scheme-handler/unknown=krypton-browser.desktop

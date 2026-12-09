@@ -1,0 +1,48 @@
+# Krypton fork, October 2026: throwaway stack for the computer capacity end-to-end check.
+# Run: pnpm exec tsx packages/testkit/src/cli/krypton-capacity-e2e.ts (it starts and removes it).
+name: kcap-e2e
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: krypton
+      POSTGRES_PASSWORD: krypton-e2e
+      POSTGRES_DB: krypton
+    ports: ["127.0.0.1:${KCAP_PG_PORT:-15432}:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U krypton -d krypton"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+  data-init:
+    image: ${KCAP_COMPUTER_IMAGE:?}
+    user: "0:0"
+    entrypoint: ["sh", "-c", "mkdir -p /data/homes && chown 1000:1000 /data/homes"]
+    volumes: ["data:/data"]
+  supervisor:
+    image: ${KCAP_SUPERVISOR_IMAGE:?}
+    depends_on:
+      data-init:
+        condition: service_completed_successfully
+    environment:
+      DATA_DIR: /data
+      SUPERVISOR_HOST: 0.0.0.0
+      SUPERVISOR_PORT: "7091"
+      DOCKER_SOCKET: /var/run/docker.sock
+      KRYPTON_COMPUTER_IMAGE: ${KCAP_COMPUTER_IMAGE:?}
+      KRYPTON_COMPUTER_MEMORY: ${KRYPTON_COMPUTER_MEMORY:-2g}
+      KRYPTON_COMPUTER_CPUS: "2"
+      SANDBOX_SUPERVISOR_TOKEN: kcap-e2e-supervisor-token-32-characters
+      SANDBOX_MAX_ACTIVE_COMPUTERS: "0"
+      # internal: computers join this project network, so no per-bot networks are created
+      # (hosts with many projects run out of Docker address pools otherwise).
+      SANDBOX_SCREEN_NETWORK: internal
+      SANDBOX_COMPUTER_EGRESS: open
+      KRYPTON_COMPUTER_MEMORY_BUDGET: ${KRYPTON_COMPUTER_MEMORY_BUDGET:-0}
+      KRYPTON_COMPUTER_DISK: ${KRYPTON_COMPUTER_DISK:-}
+      KRYPTON_BROWSER_MAX_TABS: ${KRYPTON_BROWSER_MAX_TABS:-5}
+      LOG_LEVEL: warn
+    ports: ["127.0.0.1:${KCAP_SUPERVISOR_PORT:-17091}:7091"]
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock", "data:/data"]
+volumes:
+  data:

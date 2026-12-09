@@ -1,0 +1,209 @@
+import type { Actor } from "@krypton/contracts";
+import { RunActivityRowSchema } from "@krypton/contracts";
+import type { PrismaClient } from "@krypton/db";
+import { describe, expect, it, vi } from "vitest";
+import { activityNotificationsEnabled, activityPreview, listSpaceRuns } from "./runs.js";
+
+describe("run activity copy", () => {
+  it.each([
+    [
+      "request",
+      "Maya",
+      "Please check the release workflow.",
+      "Maya asked: Please check the release workflow.",
+      "request",
+    ],
+    ["result", "Maya", "Ready", "Update from Maya: Ready", "update"],
+    ["status", "Maya", "Ready", "Update from Maya: Ready", "update"],
+    ["fyi", "Maya", "Ready", "Update from Maya: Ready", "update"],
+    ["request", "  ", " first\n second ", "Another agent asked: first second", "request"],
+    ["result", "  ", " first\n second ", "Update from Another agent: first second", "update"],
+    ["request", " Maya ", " \n ", "Maya asked", "request"],
+    ["result", " Maya ", "", "Update from Maya", "update"],
+    ["request", "", "", "Another agent asked", "request"],
+    ["result", "", "", "Update from Another agent", "update"],
+  ])(
+    "preserves the legacy label for %s from '%s' with text '%s'",
+    (intent, fromBotName, text, legacy, kind) => {
+      expect(
+        activityPreview({
+          trigger: "bot_message",
+          prompt: "[bot] private internal routing envelope",
+          sourceBlocks: [
+            { kind: "bot_message_received", fromBotId: "peer", fromBotName, text, intent },
+          ],
+        }),
+      ).toEqual({
+        promptSnippet: legacy,
+        agentMessage: {
+          fromBotName: fromBotName.trim(),
+          kind,
+          text: text.replace(/\s+/g, " ").trim(),
+        },
+      });
+    },
+  );
+
+  it.each(["created", "call_end"])("shows no prompt for a %s run", (trigger) => {
+    expect(
+      activityPreview({ trigger, prompt: "You were just created. Call ask_user right away." }),
+    ).toEqual({ promptSnippet: "", agentMessage: null });
+  });
+
+  it("caps the whole legacy label and the structured text independently", () => {
+    expect(activityPreview({ trigger: "user", prompt: " hello\n world " })).toEqual({
+      promptSnippet: "hello world",
+      agentMessage: null,
+    });
+    const preview = activityPreview({
+      trigger: "bot_message",
+      prompt: "internal",
+      sourceBlocks: [
+        {
+          kind: "bot_message_received",
+          fromBotId: "peer",
+          fromBotName: "Peer",
+          intent: "request",
+          text: "x".repeat(130),
+        },
+      ],
+    });
+    expect(preview).toEqual({
+      promptSnippet: `Peer asked: ${"x".repeat(107)}…`,
+      agentMessage: { fromBotName: "Peer", kind: "request", text: `${"x".repeat(119)}…` },
+    });
+    expect(activityPreview({ trigger: "user", prompt: "x".repeat(130) }).promptSnippet).toBe(
+      `${"x".repeat(119)}…`,
+    );
+  });
+
+  it("keeps surrogate pairs intact at the activity preview boundary", () => {
+    const emoji = "\u{1f600}";
+    const preview = (prompt: string) => activityPreview({ trigger: "user", prompt }).promptSnippet;
+    expect(preview("a".repeat(118) + emoji)).toBe("a".repeat(118) + emoji);
+    expect(preview("a".repeat(118) + emoji + "x")).toBe("a".repeat(118) + "\u2026");
+    expect(preview("a".repeat(117) + emoji + "xx")).toBe("a".repeat(117) + emoji + "\u2026");
+  });
+
+  it("keeps structured agent message text intact at the same boundary", () => {
+    const text = "a".repeat(118) + "\u{1f600}x";
+    const preview = activityPreview({
+      trigger: "bot_message",
+      prompt: "internal",
+      sourceBlocks: [
+        {
+          kind: "bot_message_received",
+          fromBotId: "peer",
+          fromBotName: "Peer",
+          text,
+          intent: "request",
+        },
+      ],
+    });
+    expect(preview.agentMessage).toEqual({
+      fromBotName: "Peer",
+      kind: "request",
+      text: "a".repeat(118) + "\u2026",
+    });
+  });
+
+  it.each([
+    undefined,
+    null,
+    [],
+    [{ kind: "invalid" }],
+    [{ kind: "text", text: "not a peer message" }],
+  ])("fails closed when an agent message has no valid structured source: %j", (sourceBlocks) => {
+    expect(
+      activityPreview({
+        trigger: "bot_message",
+        prompt: "[bot] private internal routing envelope",
+        sourceBlocks,
+      }),
+    ).toEqual({ promptSnippet: "Message from another agent", agentMessage: { kind: "unknown" } });
+  });
+});
+
+describe("run activity notification preference", () => {
+  it("silences only direct messages", () => {
+    expect(activityNotificationsEnabled(null, false)).toBe(false);
+    expect(activityNotificationsEnabled("group-1", false)).toBe(true);
+  });
+});
+
+it("hides opaque sender names in Activity previews", () => {
+  expect(
+    activityPreview({
+      trigger: "bot_message",
+      prompt: "internal",
+      sourceBlocks: [
+        {
+          kind: "bot_message_received",
+          fromBotId: "peer",
+          fromBotName: "__TestTok1__",
+          text: "Ready",
+          intent: "result",
+        },
+      ],
+    }),
+  ).toEqual({
+    promptSnippet: "Update from Another agent: Ready",
+    agentMessage: { fromBotName: "", kind: "update", text: "Ready" },
+  });
+});
+
+describe("listSpaceRuns", () => {
+  const actor: Actor = {
+    userId: "user-1",
+    spaceId: "space-1",
+    email: "user@krypton.test",
+    isDeploymentOwner: false,
+  };
+  const at = new Date("2026-10-28T10:00:00Z");
+  const run = (id: string, groupId: string | null) => ({
+    id,
+    botId: "bot-1",
+    threadId: `thread-${id}`,
+    status: "waiting_input",
+    trigger: "bot_message",
+    completedAt: null,
+    updatedAt: at,
+    bot: { name: "Chief", archivedAt: null, notifyOnFinish: true },
+    task: { prompt: "internal" },
+    sourceMessage: null,
+    thread: { groupId, group: groupId ? { name: "Team" } : null },
+  });
+
+  it("links each run to its latest bot message, read only inside the actor's space", async () => {
+    const findMany = vi.fn().mockResolvedValue([run("run-1", null), run("run-2", "group-1")]);
+    const queryRaw = vi
+      .fn()
+      .mockResolvedValue([{ id: "question-1", runId: "run-1", threadId: "thread-run-1" }]);
+    const prisma = { run: { findMany }, $queryRaw: queryRaw } as unknown as PrismaClient;
+
+    const rows = await listSpaceRuns(prisma, actor, "active");
+
+    expect(rows.map((row) => RunActivityRowSchema.parse(row).messageId)).toEqual([
+      "question-1",
+      null,
+    ]);
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ spaceId: "space-1" }),
+      }),
+    );
+    const sql = queryRaw.mock.calls[0]?.[0] as { values: unknown[]; strings: string[] };
+    expect(sql.values).toEqual(["run-1", "run-2", "space-1", "space-1"]);
+    expect(sql.strings.join("?")).toContain(`m.role = 'bot'`);
+  });
+
+  it("skips the message lookup when nothing is listed", async () => {
+    const queryRaw = vi.fn();
+    const prisma = {
+      run: { findMany: vi.fn().mockResolvedValue([]) },
+      $queryRaw: queryRaw,
+    } as unknown as PrismaClient;
+    expect(await listSpaceRuns(prisma, actor, "active")).toEqual([]);
+    expect(queryRaw).not.toHaveBeenCalled();
+  });
+});

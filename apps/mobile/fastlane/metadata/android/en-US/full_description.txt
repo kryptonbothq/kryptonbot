@@ -1,0 +1,24 @@
+Krypton Bot is your team of AI agents, in your pocket.
+
+Each bot can work on its own Linux computer with a browser, a terminal and files. Hand it a task, such as researching a topic, filling in a web form or tidying a spreadsheet, and it does the clicking and typing for you. Krypton Bot keeps you in the loop from your phone.
+
+WHAT YOU CAN DO
+• Chat with your bots one to one, or put several bots in a group thread.
+• Call a bot and talk it through a task hands-free.
+• Watch a bot's computer screen live, and step in when you want to.
+• Approve or decline actions when a bot asks before it does something.
+• Get a push notification when a bot finishes, replies or needs you.
+• Attach photos and files, and open the documents and pages your bots make.
+• Set up routines so bots run recurring work on a schedule.
+• Switch between spaces for different projects or teams.
+
+BUILT FOR TRUST
+• Your content is encrypted at rest.
+• Bring your own AI model key, or use the models your account offers.
+• Sign in with a password or a passkey.
+• Delete your account from the app at any time.
+
+OPEN SOURCE
+Krypton Bot is free, open-source software under the Apache-2.0 license. Use Krypton Cloud at krypton.bot, or connect the app to your own self-hosted Krypton Bot server.
+
+An account on Krypton Cloud or on a self-hosted server is required. Some features, such as cloud computers, depend on your account's plan.

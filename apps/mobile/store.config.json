@@ -1,0 +1,32 @@
+{
+  "configVersion": 0,
+  "apple": {
+    "copyright": "2026 Krypton Bot",
+    "categories": ["PRODUCTIVITY", "BUSINESS"],
+    "info": {
+      "en-US": {
+        "title": "Krypton Bot: AI Agents",
+        "subtitle": "AI agents with real computers",
+        "promoText": "Give a bot a task and watch it work on its own computer. Get a notification when it is done or needs your OK.",
+        "description": "Krypton Bot is your team of AI agents, in your pocket.\n\nEach bot can work on its own Linux computer with a browser, a terminal and files. Hand it a task, such as researching a topic, filling in a web form or tidying a spreadsheet, and it does the clicking and typing for you. Krypton Bot keeps you in the loop from your phone.\n\nWHAT YOU CAN DO\n• Chat with your bots one to one, or put several bots in a group thread.\n• Call a bot and talk it through a task hands-free.\n• Watch a bot's computer screen live, and step in when you want to.\n• Approve or decline actions when a bot asks before it does something.\n• Get a push notification when a bot finishes, replies or needs you.\n• Attach photos and files, and open the documents and pages your bots make.\n• Set up routines so bots run recurring work on a schedule.\n• Switch between spaces for different projects or teams.\n\nBUILT FOR TRUST\n• Your content is encrypted at rest.\n• Bring your own AI model key, or use the models your account offers.\n• Sign in with a password or a passkey.\n• Delete your account from the app at any time.\n\nOPEN SOURCE\nKrypton Bot is free, open-source software under the Apache-2.0 license. Use Krypton Cloud at krypton.bot, or connect the app to your own self-hosted Krypton Bot server.\n\nAn account on Krypton Cloud or on a self-hosted server is required. Some features, such as cloud computers, depend on your account's plan.",
+        "keywords": [
+          "assistant",
+          "automation",
+          "computer use",
+          "chatbot",
+          "browser",
+          "workflow",
+          "voice",
+          "llm",
+          "research",
+          "tasks",
+          "productivity"
+        ],
+        "releaseNotes": "Welcome to Krypton Bot for iPhone. Chat and call your AI agents, watch their computers live, approve their actions and get notified when work is done.",
+        "marketingUrl": "https://krypton.bot",
+        "supportUrl": "https://krypton.bot/support",
+        "privacyPolicyUrl": "https://krypton.bot/privacy"
+      }
+    }
+  }
+}

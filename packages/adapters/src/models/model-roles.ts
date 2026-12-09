@@ -1,0 +1,325 @@
+import type { AgentRunRequest, SecretStore } from "@krypton/adapter-kit";
+import type {
+  ModelRole,
+  ModelRoleChoice,
+  ModelRoleSettings,
+  SettingsScope,
+} from "@krypton/contracts";
+import { backupChoiceKey, modelRoleConnectionId, usableModelId } from "@krypton/contracts";
+import type { PrismaClient } from "@krypton/db";
+import {
+  appliedModelRole,
+  failoverModelCredentials,
+  holdsUnspentCreditGrant,
+  organizationForMember,
+  organizationModelConnectionIn,
+  runAsSystem,
+} from "@krypton/db";
+import { resolveAutoReviewChecker } from "../approvals/auto-review.js";
+import {
+  approvedModelCreditOffering,
+  cheapestModelCreditOffering,
+  modelCreditOfferings,
+} from "../model-credits/offerings.js";
+import type { SavedDeploymentModel } from "./deployment-model.js";
+import { adminDeploymentModel } from "./deployment-model.js";
+import type { ModelChoice, ModelCredential } from "./model-selection.js";
+import { findConnectedModelCredential } from "./model-selection.js";
+
+export const ORGANIZATION_MODEL_CONNECTION_PREFIX = "organization:";
+
+/**
+ * A run's backups with the same model and effort on the other connections of its provider first,
+ * in the member's order, so a usage or rate limit on one connection moves to the next before
+ * any other model. A connection whose kind is unknown (unreadable secret) is skipped.
+ * Krypton fork: the order is the member's Providers priority whatever the kind: a subscription
+ * hands over to the next key or subscription below it. Failover only goes to connections ranked
+ * below the active one (owner ruling), never to one above it, including after a bot pin: the
+ * pinned connection starts the run and only the ones under it back it up.
+ */
+export function withSameProviderFallbacks<
+  C extends {
+    id: string;
+    provider: string;
+    priority?: number;
+    updatedAt: Date;
+    createdAt: Date;
+    kind: string | undefined;
+  },
+>(
+  backups: readonly ModelRoleChoice[],
+  active: {
+    provider: string;
+    modelId: string;
+    thinkingLevel: string | null | undefined;
+    credentialId: string;
+  },
+  connections: readonly C[],
+  /** Whether a sibling provider of the same vendor serves the active model. */
+  servesModel?: (provider: string) => boolean,
+): ModelRoleChoice[] {
+  const sameProvider = failoverModelCredentials({
+    provider: active.provider,
+    activeCredentialId: active.credentialId,
+    credentials: connections,
+    servesModel,
+  })
+    .filter((entry) => entry.kind !== undefined)
+    .map(
+      (connection): ModelRoleChoice => ({
+        provider: connection.provider ?? active.provider,
+        modelId: active.modelId,
+        thinkingLevel: (active.thinkingLevel ?? null) as ModelRoleChoice["thinkingLevel"],
+        credentialId: connection.id,
+      }),
+    );
+  const choiceKey = (choice: ModelRoleChoice) =>
+    `${choice.provider}\0${choice.modelId}\0${choice.credentialId}`;
+  const taken = new Set(sameProvider.map(choiceKey));
+  return [
+    ...sameProvider,
+    ...backups.filter((backup) => !(backup.credentialId && taken.has(choiceKey(backup)))),
+  ];
+}
+
+/** The deployment's configuration that stands in for a member who chose nothing. */
+export type DeploymentModelDefaults = {
+  /** The default saved for everyone, ahead of the environment's while it applies. */
+  settings?: SavedDeploymentModel | null;
+  /** The environment's model, when the deployment can run it. */
+  deployment?: { provider: string; model: string } | null;
+  env?: NodeJS.ProcessEnv;
+  includedApproval?: boolean;
+  /** The member's own-key organization still has its one-time credit grant to spend. */
+  unspentCreditGrant?: boolean;
+};
+
+/** What runs for a purpose without a member's choice, in the same shape as one. */
+export function deploymentModelRole(
+  role: ModelRole,
+  defaults: DeploymentModelDefaults,
+): ModelRoleSettings {
+  if (role === "approval") {
+    const checker = resolveAutoReviewChecker(defaults.env, defaults.includedApproval);
+    return {
+      primary: checker ? { provider: checker.provider, modelId: checker.model } : null,
+      backups: [],
+    };
+  }
+  // No computer model means the main model works the screen itself.
+  if (role === "computer") return { primary: null, backups: [] };
+  // So the grant pays for many replies rather than a few expensive ones. Without offerings the
+  // deployment's one model is the only one there is.
+  const cheapest = defaults.unspentCreditGrant
+    ? cheapestModelCreditOffering(defaults.env)
+    : undefined;
+  if (cheapest)
+    return { primary: { provider: cheapest.provider, modelId: cheapest.modelId }, backups: [] };
+  const admin = adminDeploymentModel(defaults.settings, defaults.env);
+  const provider =
+    admin?.provider ?? defaults.settings?.defaultModelProvider ?? defaults.deployment?.provider;
+  const modelId =
+    admin?.modelId ??
+    usableModelId(defaults.settings?.defaultModelId) ??
+    usableModelId(defaults.deployment?.model);
+  const offerings = modelCreditOfferings(defaults.env);
+  if (
+    offerings &&
+    !offerings.offerings.some((entry) => entry.provider === provider && entry.modelId === modelId)
+  ) {
+    const fallback = offerings.offerings.find((entry) => entry.id === offerings.defaultOfferingId);
+    return {
+      primary: fallback ? { provider: fallback.provider, modelId: fallback.modelId } : null,
+      backups: [],
+    };
+  }
+  return {
+    primary: provider && modelId ? { provider, modelId } : null,
+    backups: [],
+  };
+}
+
+export type EffectiveModelRole = ModelRoleSettings & {
+  /** Whose model leads: the member's own, the deployment's, or nobody's. */
+  primarySource: "member" | "deployment" | null;
+};
+
+/** The member's ordered models for a purpose, with the deployment's filling what they left empty. */
+export async function effectiveModelRole(
+  prisma: Pick<
+    PrismaClient,
+    "spaceModelRoleChoice" | "userModelRoleChoice" | "spaceSettingOverride"
+  >,
+  scope: { userId: string; spaceId: string },
+  role: ModelRole,
+  defaults: DeploymentModelDefaults,
+  requested?: SettingsScope,
+): Promise<EffectiveModelRole> {
+  const own = await appliedModelRole(prisma, scope, role, requested);
+  if (own.primary) return { ...own, primarySource: "member" };
+  const deployment = deploymentModelRole(role, defaults);
+  return {
+    primary: deployment.primary,
+    backups: own.backups.length ? own.backups : deployment.backups,
+    primarySource: deployment.primary ? "deployment" : null,
+  };
+}
+
+/** Whether the member's own-key organization still has some of its one-time credit grant. */
+export async function memberHoldsUnspentCreditGrant(
+  prisma: PrismaClient,
+  scope: { userId: string; spaceId: string },
+): Promise<boolean> {
+  // Only a choice among offerings depends on the grant, so without them nothing is read.
+  if (!modelCreditOfferings()) return false;
+  const membership = await organizationForMember(prisma, scope);
+  if (!membership) return false;
+  return holdsUnspentCreditGrant(prisma, membership.organizationId);
+}
+
+export type MemberMainModel = ModelRoleChoice & {
+  /** The connection that serves it; null when only the deployment can. */
+  credential: ModelCredential;
+  organizationConnectionId?: string;
+};
+
+export async function selectedOrganizationModelConnection(
+  prisma: PrismaClient,
+  scope: { userId: string; spaceId: string },
+  connectionId: string,
+  provider: string,
+  modelId: string,
+) {
+  if (!connectionId.startsWith(ORGANIZATION_MODEL_CONNECTION_PREFIX)) return null;
+  const id = connectionId.slice(ORGANIZATION_MODEL_CONNECTION_PREFIX.length);
+  return runAsSystem("authorize the selected organization model", () =>
+    prisma.organizationModelConnection.findFirst({
+      where: { id, provider, modelId, ...organizationModelConnectionIn(scope, id) },
+      select: { ciphertext: true, secretId: true, supportsImages: true },
+    }),
+  );
+}
+
+/** The member's explicit organization selection, before checking connection access. */
+export async function memberOrganizationMainModel(
+  prisma: PrismaClient,
+  scope: { userId: string; spaceId: string },
+): Promise<MemberMainModel | null> {
+  const organization = await prisma.spaceMember.findUnique({
+    where: { spaceId_userId: { spaceId: scope.spaceId, userId: scope.userId } },
+    select: {
+      organizationModelConnectionId: true,
+      organizationModelProvider: true,
+      organizationModelId: true,
+    },
+  });
+  if (
+    organization?.organizationModelConnectionId &&
+    organization.organizationModelProvider &&
+    organization.organizationModelId
+  ) {
+    return {
+      provider: organization.organizationModelProvider,
+      modelId: organization.organizationModelId,
+      credential: null,
+      organizationConnectionId: organization.organizationModelConnectionId,
+    };
+  }
+  return null;
+}
+
+/** The member's main model and the connection that serves it, resolved as validation does. */
+export async function resolveMemberMainModel(
+  deps: { prisma: PrismaClient; secretStore: Pick<SecretStore, "load"> },
+  scope: { userId: string; spaceId: string },
+): Promise<MemberMainModel | null> {
+  const organization = await memberOrganizationMainModel(deps.prisma, scope);
+  if (organization) return organization;
+  const { primary } = await appliedModelRole(deps.prisma, scope, "main");
+  if (!primary) return null;
+  const credential = primary.creditOfferingId
+    ? null
+    : await findConnectedModelCredential(
+        deps.prisma,
+        deps.secretStore,
+        scope,
+        primary.provider,
+        primary.modelId,
+        { credentialId: primary.credentialId },
+      );
+  return { ...primary, credential };
+}
+
+/** Select configuration without loading secrets or applying a runtime-specific fallback. */
+export function selectConfiguredModel(input: {
+  /** The bot's or the run's own model; null follows the main model. */
+  override: ModelChoice | null;
+  hostedProvider?: string;
+  overrideCredential: ModelCredential;
+  main: MemberMainModel | null;
+  defaults: DeploymentModelDefaults;
+}) {
+  const { override: bot, overrideCredential, main } = input;
+  const hasOverride = Boolean(bot?.modelProvider && usableModelId(bot.modelId));
+  // A model runs on its own connection, or on the deployment's for its funded provider.
+  const runnable = (
+    provider: string | null | undefined,
+    credential: ModelCredential,
+    modelId?: string | null,
+  ) =>
+    Boolean(
+      credential ||
+        (provider &&
+          input.hostedProvider &&
+          (modelCreditOfferings()
+            ? modelId && approvedModelCreditOffering(provider, modelId)
+            : provider === input.hostedProvider)),
+    );
+  // The override provider, model and credential must win together.
+  const useOverride = hasOverride && runnable(bot?.modelProvider, overrideCredential, bot?.modelId);
+  const useMain =
+    !useOverride &&
+    main !== null &&
+    (Boolean(main.credentialId || main.creditOfferingId || main.organizationConnectionId) ||
+      runnable(main.provider, main.credential, main.modelId));
+  const fallback = deploymentModelRole("main", input.defaults).primary;
+  const selected = useOverride
+    ? {
+        provider: bot!.modelProvider!,
+        id: usableModelId(bot!.modelId),
+        credential: overrideCredential,
+      }
+    : useMain
+      ? {
+          provider: main.provider,
+          id: main.modelId,
+          credential: main.credential,
+          connectionId: main.organizationConnectionId
+            ? `${ORGANIZATION_MODEL_CONNECTION_PREFIX}${main.organizationConnectionId}`
+            : modelRoleConnectionId(main),
+        }
+      : { provider: fallback?.provider, id: fallback?.modelId ?? null, credential: null };
+  // The main model's effort belongs to that model, so an override of the same model keeps it.
+  const mainThinking =
+    main &&
+    selected.id &&
+    backupChoiceKey(main) ===
+      backupChoiceKey({
+        provider: selected.provider ?? "",
+        modelId: selected.id,
+      })
+      ? (main.thinkingLevel ?? null)
+      : null;
+  return {
+    ...selected,
+    ...(useOverride && overrideCredential && overrideCredential.id === bot?.modelCredentialId
+      ? { fixedPersonalConnection: true }
+      : {}),
+    // Preserve bot thinking for the main model; drop it for an unavailable override.
+    thinkingLevel:
+      hasOverride && !useOverride
+        ? null
+        : (((bot?.thinkingLevel ?? mainThinking) as AgentRunRequest["model"]["thinkingLevel"]) ??
+          null),
+  };
+}

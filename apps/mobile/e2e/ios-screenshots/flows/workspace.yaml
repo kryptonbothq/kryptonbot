@@ -1,0 +1,82 @@
+appId: com.krypton.app
+name: Workspace
+---
+- runFlow:
+    file: ../subflows/sign-in.yaml
+    env:
+      KRYPTON_ACTIVE_EMAIL: ${KRYPTON_SCREENSHOT_EMAIL}
+- openLink: "krypton:///board"
+- extendedWaitUntil:
+    visible: ".*Draft the launch announcement.*"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 01-board
+- openLink: "krypton:///approvals"
+- extendedWaitUntil:
+    visible: ".*example.com.*"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 02-approval-rules
+- openLink: "krypton:///approval-rule-add"
+- extendedWaitUntil:
+    visible: "Browser act"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 02b-add-approval-rule
+- openLink: "krypton:///vault"
+- extendedWaitUntil:
+    visible: ".*deploy_token.*"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 03-vault
+- tapOn: "Help desk"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 04-vault-item
+- tapOn: "Remove"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 05-vault-remove
+- tapOn: "Cancel"
+- tapOn: "Done"
+- tapOn: "New item"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 06-vault-new
+- tapOn: "Card"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 07-vault-new-card
+- tapOn: "Cancel"
+- openLink: "krypton:///archived-bots"
+- extendedWaitUntil:
+    visible: ".*Archived fixture.*"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 08-archived-bots
+- openLink: "krypton:///spaces"
+- extendedWaitUntil:
+    visible: "New private space"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 09-spaces
+- openLink: "krypton:///space?spaceId=${KRYPTON_SCREENSHOT_TEAM_SPACE_ID}"
+- extendedWaitUntil:
+    visible: "Settings for this Space"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 09b-space-settings
+- openLink: "krypton:///space-members?spaceId=${KRYPTON_SCREENSHOT_TEAM_SPACE_ID}"
+- extendedWaitUntil:
+    visible: "Owner"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 10-space-members

@@ -1,0 +1,28 @@
+{
+  "name": "@krypton/worker",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node ../../scripts/dev-watch.mjs src/index.ts",
+    "build": "node ../../scripts/build-server.mjs src/index.ts src/health-check.ts",
+    "start": "node --enable-source-maps dist/index.js",
+    "check": "tsrs --noEmit -p tsconfig.json",
+    "test": "vitest run --root ../.. apps/worker/src"
+  },
+  "dependencies": {
+    "@krypton/adapter-kit": "workspace:*",
+    "@krypton/adapters": "workspace:*",
+    "@krypton/auth": "workspace:*",
+    "@krypton/contracts": "workspace:*",
+    "@krypton/core": "workspace:*",
+    "@krypton/db": "workspace:*",
+    "@krypton/logging": "workspace:*",
+    "@krypton/memory": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2",
+    "vitest": "5.1.0"
+  },
+  "x-krypton-modified": "Modified for the Krypton fork, October 2026: application identity and runtime namespace."
+}

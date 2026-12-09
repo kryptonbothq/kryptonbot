@@ -1,0 +1,22 @@
+# Modified for the Krypton fork, October 2026: application identity and runtime namespace.
+appId: bot.krypton.app
+---
+# Restart without clearing app data, so a dev client's bundler URL stays put.
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "Account|Settings|Sign up for Krypton|Sign in to Krypton"
+    timeout: 40000
+- runFlow:
+    when:
+      visible: "Account|Settings"
+    commands:
+      - tapOn: "Account|Settings"
+      - scrollUntilVisible:
+          element: "Sign out"
+          direction: DOWN
+          timeout: 15000
+      - tapOn: "Sign out"
+- extendedWaitUntil:
+    visible: "Sign up for Krypton|Sign in to Krypton"
+    timeout: 20000

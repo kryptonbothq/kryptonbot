@@ -1,0 +1,12 @@
+[
+  {
+    "path": "infra/sandboxes/computer/Dockerfile",
+    "line": "# Krypton fork: homes created before the rename keep absolute /home/bumbi paths (venvs, npm prefix).",
+    "reason": "Compatibility link for computer homes created before the Krypton rename."
+  },
+  {
+    "path": "infra/sandboxes/computer/Dockerfile",
+    "line": "RUN ln -s /home/krypton /home/bumbi",
+    "reason": "Compatibility link for computer homes created before the Krypton rename."
+  }
+]

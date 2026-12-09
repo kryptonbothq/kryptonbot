@@ -1,0 +1,3 @@
+<resources>
+  <style name="KryptonIncomingCallTheme" parent="android:style/Theme.DeviceDefault.DayNight" />
+</resources>

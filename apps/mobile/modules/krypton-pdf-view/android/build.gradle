@@ -1,0 +1,15 @@
+// Modified for the Krypton fork, November 2026: application identity and runtime namespace.
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.krypton.pdfview'
+version = '0.1.0'
+
+android {
+  namespace 'com.krypton.pdfview'
+  defaultConfig {
+    versionName '0.1.0'
+  }
+}

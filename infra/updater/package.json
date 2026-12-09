@@ -1,0 +1,27 @@
+{
+  "name": "@krypton/updater",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "check": "tsrs --noEmit -p tsconfig.json",
+    "test": "vitest run --root ../.. infra/updater/src"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.6",
+    "@krypton/contracts": "workspace:*",
+    "@krypton/core": "workspace:*",
+    "@krypton/logging": "workspace:*",
+    "hono": "4.13.17",
+    "tsx": "4.23.15"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2",
+    "vitest": "5.1.0",
+    "yaml": "2.9.1"
+  },
+  "x-krypton-modified": "Modified for the Krypton fork, October 2026: application identity and runtime namespace."
+}

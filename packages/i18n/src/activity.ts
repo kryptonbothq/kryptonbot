@@ -1,0 +1,71 @@
+// Modified for the Krypton fork, October 2026: application identity and runtime namespace.
+import { i18n } from "@lingui/core";
+import { ph, t } from "@lingui/core/macro";
+import type { RoutineRun, RunActivityRow } from "@krypton/contracts";
+import { formatShortHistoryDate, isRunWorking, routineRunLateness } from "@krypton/core";
+import { activityPreviewText } from "./activity-preview.js";
+import { runStatusMessages } from "./run-status.js";
+
+/** "5m ago" for the last week, then a short date in `locale`. */
+export function formatRelativeTime(iso: string, locale: string, now = new Date()): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const seconds = Math.floor((now.getTime() - date.getTime()) / 1000);
+  if (seconds < 60) return t`just now`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return t`${ph({ count: minutes })}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return t`${ph({ count: hours })}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return t`${ph({ count: days })}d ago`;
+  return formatShortHistoryDate(date, now, locale);
+}
+
+/** "Started 2h late" for a scheduled run that started well after its time; else undefined. */
+export function routineRunLateLabel(run: RoutineRun): string | undefined {
+  const late = routineRunLateness(run);
+  if (!late) return undefined;
+  if (late.unit === "minutes") return t`Started ${ph({ count: late.count })}m late`;
+  if (late.unit === "hours") return t`Started ${ph({ count: late.count })}h late`;
+  return t`Started ${ph({ count: late.count })}d late`;
+}
+
+export function runStatusLabel(status: RunActivityRow["status"]): string {
+  const message = runStatusMessages[status];
+  if (!message) return status;
+  return i18n.locale ? i18n._(message) : message.message;
+}
+
+/** What a run is about: its prompt, or who sent the agent message that started it. */
+export function activityPreview(run: RunActivityRow): string {
+  return activityPreviewText(
+    run,
+    i18n.locale ? (message, values) => i18n._({ ...message, values }) : undefined,
+  );
+}
+
+/** Where an activity row opens; a run waiting on the person lands on its latest message (the question). */
+export function activityRunDestination(
+  run: RunActivityRow,
+  groupFallbackName: string,
+):
+  | { pathname: "/group-thread"; params: { groupId: string; name: string; messageId?: string } }
+  | { pathname: "/thread"; params: { botId: string; name: string; messageId?: string } } {
+  const waiting = run.status === "waiting_input" || run.status === "waiting_takeover";
+  const jump = waiting && run.messageId ? { messageId: run.messageId } : {};
+  if (run.groupId) {
+    return {
+      pathname: "/group-thread",
+      params: { groupId: run.groupId, name: run.groupName ?? groupFallbackName, ...jump },
+    };
+  }
+  return { pathname: "/thread", params: { botId: run.botId, name: run.botName, ...jump } };
+}
+
+/** The open chat's running runs, from the same runs.list rows the inbox Activity list shows. */
+export function threadWorkingRows(
+  active: readonly RunActivityRow[],
+  threadId: string | undefined,
+): RunActivityRow[] {
+  return active.filter((run) => run.threadId === threadId && isRunWorking(run.status));
+}

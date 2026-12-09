@@ -1,0 +1,302 @@
+// Modified for the Krypton fork, November 2026: application identity and runtime namespace.
+import type { MediaGenerationProvider, ModelUsageLookup } from "@krypton/adapter-kit";
+import type {
+  ModelCatalogEntry,
+  ModelOAuthSignInMode,
+  ModelRoutingField,
+  ThinkingLevel,
+} from "@krypton/contracts";
+import { GOOGLE_KEY_AUTHENTICATION_ERROR, MODEL_KEY_REJECTED_ERROR } from "@krypton/contracts";
+import { readBoundedJsonResponse, requestDeadline } from "@krypton/core";
+import type { MediaModelList } from "../media/media-models.js";
+import {
+  ANTIGRAVITY_CLI_CREDENTIAL_SOURCE,
+  ANTIGRAVITY_CLI_PROVIDER_ID,
+} from "../providers/agent-cli/antigravity/provider-id.js";
+import {
+  KIMI_CODE_CLI_CREDENTIAL_SOURCE,
+  KIMI_CODE_CLI_PROVIDER_ID,
+} from "../providers/agent-cli/kimi-code/provider-id.js";
+import {
+  OPENCODE_CLI_CREDENTIAL_SOURCE,
+  OPENCODE_CLI_PROVIDER_ID,
+} from "../providers/agent-cli/opencode/provider-id.js";
+import {
+  CLAUDE_CODE_CREDENTIAL_SOURCE,
+  CLAUDE_CODE_PROVIDER_ID,
+} from "../providers/cli-model/claude-code/provider-id.js";
+import {
+  OPENAI_IMAGE_MODELS,
+  OpenAIMediaGenerationProvider,
+} from "../providers/media/openai/openai-media.js";
+import { OpenRouterMediaGenerationProvider } from "../providers/media/openrouter/openrouter-media.js";
+import { openRouterMediaModels } from "../providers/media/openrouter/openrouter-media-models.js";
+import { OpenRouterUsageLookup } from "./endpoints/openrouter-usage.js";
+
+/**
+ * What Krypton knows about a model provider beyond the model registry it runs on. A provider
+ * without an entry is used exactly as the registry describes it.
+ */
+export interface ModelProviderDefinition {
+  preserveModelOrder?: true;
+  /** Kept where the registry renamed a provider, so existing names stay. */
+  displayName?: string;
+  /** What a signed-in connection is called, by the plan people pay for. */
+  subscriptionName?: string;
+  subscriptionNameId?: string;
+  /** The model a new connection preselects; only an exact catalog id. */
+  recommendedModel?: string;
+  /** What a new subscription sign-in runs, where the plan covers a stronger model than a key. */
+  subscriptionModel?: { id: string; thinkingLevel: ThinkingLevel };
+  /** Bundled or live-listed ids the provider refuses agent runs for every new account. */
+  unservedModels?: readonly string[];
+  /** A read-only authenticated endpoint that tells a rejected key from a valid one. */
+  keyCheck?: {
+    url: string;
+    headers(apiKey: string): Record<string, string>;
+    rejection(response: Response, signal: AbortSignal): Promise<string | undefined>;
+  };
+  /** A connection needs host configuration beyond an API key. */
+  requiresHostConfiguration?: true;
+  /** A deployment-wide key operators set in the environment, and the model it runs. */
+  deployment?: { keyEnv: string; defaultModel: string };
+  /** Optional authenticated recovery of a dispatched request. */
+  usageLookup?: (apiKey: string) => ModelUsageLookup;
+  /** Host credentials it can run on instead of a key, e.g. "AWS IAM". */
+  hostCredentials?: {
+    source: string;
+    /** Resolved when a request is made, so the environment cannot report them up front. */
+    resolvedAtRequest?: boolean;
+  };
+  /** Subscription sign-in Krypton offers. */
+  signIn?: {
+    mode: ModelOAuthSignInMode;
+    loginLabel: string;
+    hint: string;
+    billing: string;
+    /** A setting the account must turn on first, or the provider refuses the sign-in. */
+    setup?: ModelCatalogEntry["signInSetup"];
+  };
+  /** Ids each connection supplies to route its requests. */
+  routingFields?: ModelRoutingField[];
+  /** A connection can ask that requests only reach endpoints that keep no prompts or replies. */
+  dataRetentionControl?: true;
+  /** An API key connection can also generate media, which bots then use instead of the hosted provider. */
+  media?: {
+    images?: MediaModelList;
+    video?: MediaModelList;
+    /** A model left out is the list's default. */
+    create(connection: {
+      apiKey: string;
+      zeroDataRetention?: boolean;
+      imageModel?: string;
+      videoModel?: string;
+    }): MediaGenerationProvider;
+  };
+}
+
+const bearer = (apiKey: string) => ({ Authorization: `Bearer ${apiKey}` });
+const unauthorized = async (response: Response) =>
+  response.status === 401 || response.status === 403 ? MODEL_KEY_REJECTED_ERROR : undefined;
+
+const openAIImages: MediaModelList = {
+  defaultModel: OPENAI_IMAGE_MODELS[0]!,
+  models: async () => OPENAI_IMAGE_MODELS.map(({ id, label }) => ({ id, label })),
+};
+const openRouterImages: MediaModelList = {
+  defaultModel: { id: "openai/gpt-image-2", label: "OpenAI: GPT Image 2" },
+  models: () => openRouterMediaModels("images"),
+};
+const openRouterVideo: MediaModelList = {
+  defaultModel: { id: "google/veo-3.1-lite", label: "Google: Veo 3.1 Lite" },
+  models: () => openRouterMediaModels("video"),
+};
+
+const subscriptionNames = {
+  codex: /*i18n*/ { id: "XrwIDk", message: "ChatGPT subscription" },
+  anthropic: /*i18n*/ { id: "oCbawp", message: "Claude subscription" },
+};
+
+export const modelProviders = {
+  local: { requiresHostConfiguration: true },
+  "openai-compatible": { preserveModelOrder: true },
+  "openai-codex": {
+    displayName: "OpenAI Codex",
+    subscriptionName: subscriptionNames.codex.message,
+    subscriptionNameId: subscriptionNames.codex.id,
+    recommendedModel: "gpt-6.1-sol",
+    subscriptionModel: { id: "gpt-6.1-sol", thinkingLevel: "low" },
+    signIn: {
+      mode: "device-code",
+      loginLabel: "Sign in with ChatGPT",
+      hint: "ChatGPT Plus/Pro",
+      billing:
+        "Sign in with ChatGPT Plus or Pro. Uses your OpenAI subscription. Krypton does not pay.",
+      setup: {
+        label: "Turn on device code sign-in in ChatGPT security settings",
+        url: "https://chatgpt.com/#settings/Security",
+        note: "Workspace accounts need an admin to turn this on.",
+      },
+    },
+  },
+  openai: {
+    recommendedModel: "gpt-6-luna",
+    media: {
+      images: openAIImages,
+      create: ({ apiKey, imageModel }) =>
+        new OpenAIMediaGenerationProvider({
+          apiKey,
+          imageModel: imageModel ?? openAIImages.defaultModel.id,
+        }),
+    },
+  },
+  openrouter: {
+    usageLookup: (apiKey: string) => new OpenRouterUsageLookup(apiKey),
+    // Krypton fork: API routers start on DeepSeek Flash (pi-models RECOMMENDED_MODELS).
+    recommendedModel: "deepseek/deepseek-v4.1-flash",
+    keyCheck: {
+      url: "https://openrouter.ai/api/v1/key",
+      headers: bearer,
+      rejection: unauthorized,
+    },
+    deployment: { keyEnv: "OPENROUTER_API_KEY", defaultModel: "anthropic/claude-haiku-5.5" },
+    dataRetentionControl: true,
+    media: {
+      images: openRouterImages,
+      video: openRouterVideo,
+      create: ({ apiKey, zeroDataRetention, imageModel, videoModel }) =>
+        new OpenRouterMediaGenerationProvider({
+          apiKey,
+          zeroDataRetention,
+          imageModel: imageModel ?? openRouterImages.defaultModel.id,
+          videoModel: videoModel ?? openRouterVideo.defaultModel.id,
+        }),
+    },
+  },
+  anthropic: {
+    recommendedModel: "claude-haiku-5-5",
+    subscriptionModel: { id: "claude-opus-5-5", thinkingLevel: "low" },
+    subscriptionName: subscriptionNames.anthropic.message,
+    subscriptionNameId: subscriptionNames.anthropic.id,
+    deployment: { keyEnv: "ANTHROPIC_API_KEY", defaultModel: "claude-sonnet-5" },
+    signIn: {
+      mode: "auth-url",
+      loginLabel: "Sign in with Claude",
+      hint: "Claude Pro/Max / key",
+      // Button + "Or paste an API key" already explain the choices; no extra paragraph.
+      billing: "",
+    },
+  },
+  google: {
+    recommendedModel: "gemini-4-hydrogen",
+    // "No longer available to new users" (the 2.5 family).
+    unservedModels: ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro"],
+    keyCheck: {
+      url: "https://generativelanguage.googleapis.com/v1beta/models",
+      headers: (apiKey) => ({ "x-goog-api-key": apiKey }),
+      rejection: googleKeyRejection,
+    },
+  },
+  "google-vertex": {
+    recommendedModel: "gemini-4-hydrogen",
+    hostCredentials: { source: "Google Cloud" },
+    routingFields: ["projectId", "region"],
+  },
+  // Retired, answered with "does not exist" / "no longer available".
+  groq: {
+    recommendedModel: "openai/gpt-oss-120b",
+    unservedModels: ["llama-3.1-8b-instant", "llama-3.3-70b-versatile"],
+  },
+  minimax: { recommendedModel: "MiniMax-M3", unservedModels: ["MiniMax-M2.7"] },
+  "github-copilot": {
+    // "Not available for integrator", the Copilot integration the registry identifies as.
+    unservedModels: ["gemini-3.7-flash", "grok-4.5", "mai-code-1-flash-picker"],
+    signIn: {
+      mode: "device-code",
+      loginLabel: "Sign in with GitHub Copilot",
+      hint: "Copilot",
+      billing: "Sign in with GitHub Copilot. Uses your Copilot subscription. Krypton does not pay.",
+    },
+  },
+  xai: {
+    signIn: {
+      mode: "device-code",
+      loginLabel: "Sign in with SuperGrok or X Premium",
+      hint: "SuperGrok / key",
+      billing: "Sign in with SuperGrok or X Premium, or paste an xAI API key. Krypton does not pay.",
+    },
+  },
+  deepseek: {
+    keyCheck: { url: "https://api.deepseek.com/models", headers: bearer, rejection: unauthorized },
+    deployment: { keyEnv: "DEEPSEEK_API_KEY", defaultModel: "deepseek-flash" },
+  },
+  // Krypton fork: same DeepSeek Flash default as the other API routers.
+  "cloudflare-workers-ai": { recommendedModel: "@cf/deepseek-ai/deepseek-v4.1-flash-1017" },
+  azure: { displayName: "Azure OpenAI" },
+  // Also resolves EC2 instance roles through IMDS at request time.
+  "amazon-bedrock": { hostCredentials: { source: "AWS IAM", resolvedAtRequest: true } },
+  [CLAUDE_CODE_PROVIDER_ID]: {
+    hostCredentials: { source: CLAUDE_CODE_CREDENTIAL_SOURCE, resolvedAtRequest: true },
+  },
+  [OPENCODE_CLI_PROVIDER_ID]: {
+    hostCredentials: { source: OPENCODE_CLI_CREDENTIAL_SOURCE, resolvedAtRequest: true },
+  },
+  [ANTIGRAVITY_CLI_PROVIDER_ID]: {
+    hostCredentials: { source: ANTIGRAVITY_CLI_CREDENTIAL_SOURCE, resolvedAtRequest: true },
+  },
+  [KIMI_CODE_CLI_PROVIDER_ID]: {
+    hostCredentials: { source: KIMI_CODE_CLI_CREDENTIAL_SOURCE, resolvedAtRequest: true },
+  },
+} satisfies Record<string, ModelProviderDefinition>;
+
+export function modelProviderDefinition(id: string): ModelProviderDefinition | undefined {
+  return Object.hasOwn(modelProviders, id)
+    ? (modelProviders as Record<string, ModelProviderDefinition>)[id]
+    : undefined;
+}
+
+async function googleKeyRejection(
+  response: Response,
+  signal: AbortSignal,
+): Promise<string | undefined> {
+  if (response.status === 401) {
+    // The status already establishes rejection. The body only adds recovery guidance.
+    const deadline = requestDeadline(1_000, "Google key rejection details timed out.", signal);
+    try {
+      return (await googleErrorHasReason(
+        response,
+        "ACCESS_TOKEN_TYPE_UNSUPPORTED",
+        deadline.signal,
+      ))
+        ? GOOGLE_KEY_AUTHENTICATION_ERROR
+        : MODEL_KEY_REJECTED_ERROR;
+    } finally {
+      deadline.dispose();
+    }
+  }
+  if (
+    response.status === 400 &&
+    (await googleErrorHasReason(response, "API_KEY_INVALID", signal))
+  ) {
+    return MODEL_KEY_REJECTED_ERROR;
+  }
+  return unauthorized(response);
+}
+
+async function googleErrorHasReason(
+  response: Response,
+  reason: string,
+  signal: AbortSignal,
+): Promise<boolean> {
+  try {
+    const body = await readBoundedJsonResponse<{
+      error?: { details?: Array<{ reason?: string }> };
+    }>(response, 4096, signal);
+    return (
+      Array.isArray(body.error?.details) &&
+      body.error.details.some((detail) => detail?.reason === reason)
+    );
+  } catch {
+    return false;
+  }
+}

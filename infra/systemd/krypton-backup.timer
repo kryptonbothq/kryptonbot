@@ -1,0 +1,11 @@
+# Modified for the Krypton fork, October 2026: application identity and runtime namespace.
+[Unit]
+Description=Run the Krypton production backup nightly
+
+[Timer]
+OnCalendar=*-*-* 02:15:00 UTC
+RandomizedDelaySec=15m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

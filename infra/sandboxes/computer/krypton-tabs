@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+# Krypton fork, October 2026: browser tab hygiene for bot screens.
+#
+# Uses only Chromium's DevTools HTTP endpoints on the screen's loopback debug port:
+#   /json/list  page targets, most recently active first (Chromium sorts by last activity)
+#   /json/close/<id>
+# State lives in /tmp/krypton (it dies with the computer, like target ids do).
+#
+#   krypton-tabs begin <lease>    remember the tabs that exist when a bot task starts
+#   krypton-tabs end <lease>      close tabs that task opened, except the active one
+#   krypton-tabs cap              over KRYPTON_BROWSER_MAX_TABS, close least recently used bot tabs
+#   krypton-tabs protect          treat every tab not opened by a bot as the user's (Take control)
+#   krypton-tabs list             print the page tabs (debugging and tests)
+#
+# Never closes: the active tab, tabs that existed before the bot task, tabs opened while the
+# user had control, or anything when the state is unknown. Any error exits 0 without closing.
+import json
+import os
+import sys
+import time
+import urllib.request
+
+PORT = os.environ.get("KRYPTON_CDP_PORT", "9222")
+STATE_DIR = "/tmp/krypton"
+STATE = os.path.join(STATE_DIR, f"tabs-{PORT}.json")
+
+
+def max_tabs() -> int:
+    try:
+        return max(0, int(os.environ.get("KRYPTON_BROWSER_MAX_TABS", "5")))
+    except ValueError:
+        return 5
+
+
+def pages() -> list[dict]:
+    with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/json/list", timeout=2) as res:
+        targets = json.load(res)
+    return [t for t in targets if isinstance(t, dict) and t.get("type") == "page" and t.get("id")]
+
+
+def close(target_id: str) -> None:
+    # Chromium answers GET and PUT here; keep GET for older builds.
+    with urllib.request.urlopen(f"http://127.0.0.1:{PORT}/json/close/{target_id}", timeout=2):
+        pass
+
+
+def load() -> dict:
+    try:
+        with open(STATE, encoding="utf-8") as fh:
+            state = json.load(fh)
+        return state if isinstance(state, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save(state: dict) -> None:
+    os.makedirs(STATE_DIR, exist_ok=True)
+    tmp = f"{STATE}.{os.getpid()}"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(state, fh)
+    os.replace(tmp, STATE)
+
+
+def record_bot_tabs(state: dict, current: list[dict]) -> None:
+    """Tabs that appeared during the bot task belong to the bot."""
+    if not state.get("lease"):
+        return
+    keep = set(state.get("baseline", []))
+    bot = state.setdefault("bot", {})
+    for page in current:
+        if page["id"] not in keep:
+            bot.setdefault(page["id"], time.time())
+
+
+def enforce_cap(state: dict, current: list[dict]) -> list[str]:
+    limit = max_tabs()
+    if limit <= 0 or len(current) <= limit:
+        return []
+    bot = state.get("bot", {})
+    # current[0] is the active tab; walk from the least recently used end.
+    closable = [p["id"] for p in reversed(current[1:]) if p["id"] in bot]
+    closed = []
+    for target_id in closable[: len(current) - limit]:
+        close(target_id)
+        bot.pop(target_id, None)
+        closed.append(target_id)
+    return closed
+
+
+def main(argv: list[str]) -> int:
+    command = argv[1] if len(argv) > 1 else ""
+    lease = argv[2] if len(argv) > 2 else ""
+    current = pages()
+    initial = list(current)
+    state = load()
+    live = {p["id"] for p in current}
+    state["bot"] = {k: v for k, v in state.get("bot", {}).items() if k in live}
+    closed: list[str] = []
+    if command == "begin" and lease:
+        record_bot_tabs(state, current)  # a task that never ended still owns its tabs
+        state["lease"] = lease
+        state["baseline"] = [p["id"] for p in current]
+        closed = enforce_cap(state, current)
+    elif command == "end" and lease:
+        if state.get("lease") != lease:
+            return 0  # unknown task: keep everything
+        record_bot_tabs(state, current)
+        baseline = set(state.get("baseline", []))
+        if os.environ.get("KRYPTON_BROWSER_CLOSE_TASK_TABS", "1") != "0":
+            for page in current[1:]:
+                if page["id"] not in baseline and page["id"] in state["bot"]:
+                    close(page["id"])
+                    state["bot"].pop(page["id"], None)
+                    closed.append(page["id"])
+        current = [p for p in current if p["id"] not in closed]
+        closed += enforce_cap(state, current)
+        state["lease"] = ""
+        state["baseline"] = [p["id"] for p in current if p["id"] not in closed]
+    elif command == "cap":
+        record_bot_tabs(state, current)
+        closed = enforce_cap(state, current)
+    elif command == "protect":
+        # Bot tabs are recorded after each page-browser call; anything else is the user's.
+        baseline = set(state.get("baseline", []))
+        baseline.update(p["id"] for p in current if p["id"] not in state["bot"])
+        state["baseline"] = sorted(baseline)
+    elif command == "list":
+        print(json.dumps({"pages": [{"id": p["id"], "url": p.get("url", "")} for p in current],
+                          "state": state}))
+        return 0
+    else:
+        print("usage: krypton-tabs begin|end <lease> | cap | protect | list", file=sys.stderr)
+        return 2
+    save(state)
+    print(json.dumps({"closed": closed, "open": sum(p["id"] not in closed for p in initial)}))
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv))
+    except Exception as error:  # never disturb the bot: unknown state keeps every tab
+        print(json.dumps({"closed": [], "error": str(error)[:200]}))
+        sys.exit(0)

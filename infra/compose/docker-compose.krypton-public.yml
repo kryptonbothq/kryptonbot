@@ -1,0 +1,15 @@
+# Modified for the Krypton fork, October 2026: optional public dashboard listener.
+# Added only by infra/vm/launcher.py when launcher.json sets public_origin; the
+# launcher also replaces KRYPTON_ORIGIN with that origin. Plain HTTP on guest :8080
+# is for the outer TLS ingress only. API, database, supervisor and Docker stay unpublished.
+services:
+  web:
+    environment:
+      KRYPTON_HOST: ${KRYPTON_PUBLIC_HOST:?}
+  caddy:
+    environment:
+      KRYPTON_PUBLIC_HOST: ${KRYPTON_PUBLIC_HOST:?}
+    ports: ["0.0.0.0:8080:8080"]
+    volumes:
+      - ./Caddyfile.krypton-public:/etc/caddy/Caddyfile:ro
+      - ./Caddyfile.krypton:/etc/caddy/Caddyfile.krypton:ro

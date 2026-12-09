@@ -1,0 +1,9 @@
+{
+  "platforms": ["android", "ios"],
+  "android": {
+    "modules": ["com.krypton.filedrop.KryptonFileDropModule"]
+  },
+  "ios": {
+    "modules": ["KryptonFileDropModule"]
+  }
+}

@@ -1,0 +1,27 @@
+// Modified for the Krypton fork, November 2026: application identity and runtime namespace.
+import { humanizeToolName } from "@krypton/core";
+import type { AuditEventInput } from "@krypton/db";
+import { recordAuditEvent } from "@krypton/db";
+import type { RunContext } from "../assembly/run-context.js";
+
+/** A bot's consequential tool call, recorded in its organization's audit log. */
+export async function auditToolCall(
+  ctx: RunContext,
+  tool: string,
+  outcome: "success" | "failure" | "denied",
+  metadata: AuditEventInput["metadata"],
+  recorded: Pick<AuditEventInput, "action" | "actor"> = {
+    action: "tool.call",
+    actor: { type: "bot", id: ctx.bot.id, label: ctx.bot.name },
+  },
+): Promise<void> {
+  await recordAuditEvent({
+    ...recorded,
+    spaceId: ctx.run.spaceId,
+    target: { type: "tool", id: tool, label: humanizeToolName(tool) },
+    outcome,
+    runId: ctx.runId,
+    threadId: ctx.thread.id,
+    metadata,
+  });
+}

@@ -1,0 +1,51 @@
+<!doctype html>
+<!-- Modified for the Krypton fork, October 2026: application identity and runtime namespace. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="AI agents that get real work done. Your keys, your model, your machine." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Krypton" />
+    <meta property="og:title" content="Krypton" />
+    <meta property="og:description" content="AI agents that get real work done. Your keys, your model, your machine." />
+    <meta property="og:image" content="/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:alt" content="Krypton. AI agents that get real work done." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="/og-image.png" />
+    <meta name="theme-color" content="#0a0a0a" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Krypton" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" href="/favicon.png" type="image/png" sizes="128x128" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <title>Krypton</title>
+    <script src="/theme.js"></script>
+    <!-- Krypton fork: boot splash, painted before any script; src/lib/boot-splash.ts removes it on the first real screen. -->
+    <style>
+      #krypton-boot{position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;background:#161616;-webkit-app-region:drag;transition:opacity .2s ease}
+      :root[data-theme="light"] #krypton-boot{background:#fff}
+      #krypton-boot[data-out]{opacity:0;pointer-events:none}
+      #krypton-boot svg{width:48px;height:48px;display:block}
+      #krypton-boot .e{animation:kb-l 5s ease-in-out infinite}
+      #krypton-boot .e rect{transform-box:fill-box;transform-origin:center;animation:kb-b 3.4s ease-in-out infinite}
+      @keyframes kb-l{0%,18%,72%,100%{transform:translateX(0)}24%,42%{transform:translateX(-2.2px)}48%,66%{transform:translateX(2.2px)}}
+      @keyframes kb-b{0%,84%,90%,94%,100%{transform:scaleY(1)}87%,97%{transform:scaleY(.08)}}
+      @media (prefers-reduced-motion:reduce){#krypton-boot,#krypton-boot .e,#krypton-boot .e rect{animation:none;transition:none}}
+    </style>
+  </head>
+  <body>
+    <div class="titlebar-drag" aria-hidden="true"></div>
+    <div id="root"></div>
+    <div id="krypton-boot" role="status" aria-busy="true" aria-label="Loading Krypton">
+      <svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 1 39 20 20 39 1 20Z" fill="#c6f432"/><path d="M20 1 39 20H1Z" fill="#fff" opacity=".28"/><path d="M20 20h19L20 39Z" fill="#000" opacity=".18"/><g class="e"><rect x="12.5" y="17" width="4" height="6" rx="1" fill="#0a0c08"/><rect x="23.5" y="17" width="4" height="6" rx="1" fill="#0a0c08"/></g></svg>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

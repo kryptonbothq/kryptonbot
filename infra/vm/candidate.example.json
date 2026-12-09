@@ -1,0 +1,9 @@
+{
+  "notice": "Modified for the Krypton fork, October 2026: private candidate settings example.",
+  "owner_email": "owner@example.test",
+  "port": 8180,
+  "app_image": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "computer_image": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "postgres_image": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "caddy_image": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+}

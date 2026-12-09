@@ -1,0 +1,29 @@
+---
+// Modified for the Krypton fork, October 2026: application identity and runtime namespace.
+type Props = {
+  otherName: string;
+  krypton: readonly string[];
+  other: readonly string[];
+};
+
+const { otherName, krypton, other } = Astro.props;
+---
+
+<figure class="vs-card">
+  <div class="vs-card__grid">
+    <div class="vs-card__col">
+      <p class="vs-card__name">Krypton</p>
+      <ul>
+        {krypton.map((item) => <li>{item}</li>)}
+      </ul>
+    </div>
+    <p class="vs-card__vs" aria-hidden="true">vs</p>
+    <div class="vs-card__col">
+      <p class="vs-card__name">{otherName}</p>
+      <ul>
+        {other.map((item) => <li>{item}</li>)}
+      </ul>
+    </div>
+  </div>
+  <figcaption class="sr-only">Krypton compared with {otherName}</figcaption>
+</figure>

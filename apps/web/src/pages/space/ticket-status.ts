@@ -1,0 +1,20 @@
+// Modified for the Krypton fork, October 2026: application identity and runtime namespace.
+
+import type { TicketStatus } from "@krypton/contracts";
+import { useLingui } from "@lingui/react/macro";
+import { useMemo } from "react";
+
+export function useTicketStatusLabels(): Record<TicketStatus, string> {
+  const { t } = useLingui();
+  return useMemo(
+    () => ({
+      todo: t`To do`,
+      doing: t`In progress`,
+      review: t`In review`,
+      blocked: t`Blocked`,
+      done: t`Done`,
+      closed: t`Won't do`,
+    }),
+    [t],
+  );
+}

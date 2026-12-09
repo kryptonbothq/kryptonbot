@@ -1,0 +1,10 @@
+{
+  "platforms": ["android", "apple"],
+  "android": {
+    "modules": ["com.krypton.notifications.KryptonNotificationsModule"]
+  },
+  "apple": {
+    "modules": ["KryptonNotificationsModule"],
+    "appDelegateSubscribers": ["KryptonCallsSubscriber"]
+  }
+}

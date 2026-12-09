@@ -1,0 +1,52 @@
+---
+import Footer from "../components/Footer.astro";
+import Header from "../components/Header.astro";
+import { githubStarsLabel } from "../github";
+import BaseLayout from "../layouts/BaseLayout.astro";
+import { DISCORD_SUPPORT_URL, GITHUB_URL, SELF_HOST_GUIDE_PATH } from "../site";
+
+const starsLabel = await githubStarsLabel();
+---
+
+<BaseLayout title="Support · Krypton" description="Get help with the Krypton app and self-hosted Krypton.">
+  <div class="container">
+    <Header starsLabel={starsLabel} />
+    <main id="main" class="privacy-copy">
+      <h1>Krypton support</h1>
+      {
+        DISCORD_SUPPORT_URL && (
+          <>
+            <h2>Krypton community on Discord</h2>
+            <p>
+              Krypton is open source, so the community is where it grows.{" "}
+              <a href={DISCORD_SUPPORT_URL} target="_blank" rel="noopener noreferrer">
+                Join our Discord
+              </a>{" "}
+              to ask questions, get help from the team and other users, share the bots you built, and suggest
+              features. It is open to everyone, hosted or self-hosted.
+            </p>
+          </>
+        )
+      }
+      <p>
+        For help with the Krypton mobile app or a hosted Krypton account, email{" "}
+        <a href="mailto:hello@krypton.example.invalid">hello@krypton.example.invalid</a>. Include the email address on your
+        account, what you expected to happen, and any error message you saw. Do not send passwords, API keys,
+        access tokens, or other secrets.
+      </p>
+      <h2>Self-hosted Krypton</h2>
+      <p>
+        Start with the <a href={SELF_HOST_GUIDE_PATH}>self-hosting guide</a>. For reproducible bugs or feature requests,
+        open an issue in the <a href={`${GITHUB_URL}/issues`}>Krypton GitHub repository</a>
+        {DISCORD_SUPPORT_URL ? "; questions and ideas are welcome on Discord too" : ""}.
+      </p>
+      <h2 id="account-deletion">Account deletion</h2>
+      <p>
+        In the mobile app, open <strong>Account</strong>, enter your current password under{" "}
+        <strong>Delete account</strong>, and confirm. This permanently deletes the hosted account and its
+        associated personal Space data.
+      </p>
+    </main>
+    <Footer />
+  </div>
+</BaseLayout>

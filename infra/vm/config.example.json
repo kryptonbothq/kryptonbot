@@ -1,0 +1,9 @@
+{
+  "target": "/mnt/example/krypton-kvm",
+  "dashboard_bind": "10.70.0.1",
+  "ingress_ipv4": "10.70.0.2",
+  "ingress_interface": "br-example",
+  "dashboard_port": 18080,
+  "ssh_port": 19022,
+  "denied_public_cidrs": ["203.0.113.0/24"]
+}

@@ -1,0 +1,431 @@
+/* Modified for the Krypton fork, October 2026: application identity and runtime namespace. */
+@import "tailwindcss";
+@import "@krypton/ui-web/styles.css";
+
+@source "../../packages/ui-web/src/**/*.{ts,tsx}";
+@source "./src/**/*.{ts,tsx}";
+/* Unused, and its breakpoints would flip this sheet's media queries at common desktop widths,
+   which restyles every element on the page mid-resize. */
+@source not inline("container");
+
+/* The floating chat header draws over the transcript. The fade, the transcript's top
+   padding and its scroll padding all read this clearance; it is global so fixture
+   transcripts and any other surface that renders the transcript share the same spacing. */
+:root {
+  --chat-top-clearance: 5rem;
+}
+
+@media (min-width: 48rem) {
+  :root {
+    --chat-top-clearance: 5.25rem;
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-weight: var(--font-weight-normal);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* viewport-fit=cover lets the shell reach the screen edges; keep it clear of notches and the home indicator. */
+#root {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+
+/* Switching spaces in place (pages/shell/space-switch.ts): the sidebar holds still while the
+   conversation crossfades, instead of the whole screen redrawing. */
+.rk-space-switching [data-space-switch="sidebar"] {
+  view-transition-name: rk-space-sidebar;
+}
+.rk-space-switching [data-space-switch="main"] {
+  view-transition-name: rk-space-main;
+}
+::view-transition-group(root),
+::view-transition-group(rk-space-sidebar),
+::view-transition-group(rk-space-main) {
+  animation-duration: 0s;
+}
+::view-transition-old(root),
+::view-transition-new(root),
+::view-transition-old(rk-space-sidebar),
+::view-transition-new(rk-space-sidebar) {
+  animation-duration: 120ms;
+  animation-timing-function: ease;
+}
+::view-transition-old(rk-space-main) {
+  animation: rk-space-out 120ms ease both;
+}
+::view-transition-new(rk-space-main) {
+  animation: rk-space-in 220ms cubic-bezier(0.22, 0.61, 0.36, 1) 60ms both;
+}
+@keyframes rk-space-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes rk-space-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.rk-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.rk-scroll {
+  scrollbar-color: var(--scrollbar) transparent;
+  scrollbar-width: thin;
+}
+.rk-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.rk-scroll::-webkit-scrollbar-thumb {
+  background: var(--scrollbar);
+  border-radius: 3px;
+}
+.rk-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-hover);
+}
+
+/* Keep the page width stable if its responsive layout starts or stops overflowing. */
+@media (pointer: fine) {
+  .rk-page-preview {
+    scrollbar-gutter: stable;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (forced-colors: none) {
+  .rk-page-preview:not(:hover, :focus-visible, [data-scrolling]) {
+    scrollbar-color: transparent transparent;
+  }
+  .rk-page-preview:not(:hover, :focus-visible, [data-scrolling])::-webkit-scrollbar-thumb {
+    background: transparent;
+  }
+}
+
+.app-drag {
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+.app-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/*
+ * The Windows/Linux desktop app draws native minimize / maximize / close over the page's
+ * top-right corner (Electron titleBarOverlay). These env() values exist only there, so both
+ * variables are 0 in browsers, the PWA and on macOS.
+ * ponytail: assumes the buttons sit on the right; a mirrored (RTL) Windows title bar would need
+ * a --titlebar-left twin.
+ */
+:root {
+  --titlebar-height: env(titlebar-area-height, 0px);
+  --titlebar-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+}
+
+/* Top bars touching the right edge: keep their own padding (--inset-right) plus the buttons. */
+.titlebar-clear-right {
+  padding-right: calc(var(--inset-right, 0px) + var(--titlebar-right));
+}
+
+/*
+ * A window-wide drag strip under the caption buttons, so every page (sign-in included) can be
+ * moved and double-click maximizes. It paints first (z-index -1, first in <body>), so the
+ * controls below punch holes in it instead of being swallowed by it.
+ */
+.titlebar-drag {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: -1;
+  height: var(--titlebar-height);
+  -webkit-app-region: drag;
+}
+
+:where(
+  button,
+  a[href],
+  input,
+  select,
+  textarea,
+  label,
+  summary,
+  iframe,
+  [role="button"],
+  [role="link"],
+  [role="tab"],
+  [role="menuitem"],
+  [role="combobox"],
+  [role="option"],
+  [role="switch"],
+  [role="checkbox"],
+  [role="radio"],
+  [role="slider"],
+  [role="menuitemcheckbox"],
+  [role="menuitemradio"],
+  [role="treeitem"],
+  /* Popups that can open over the top strip (item-aligned selects, small-window dialogs): the
+     whole surface stays clickable; an explicit .app-drag inside one still drags. */
+  [role="dialog"],
+  [role="alertdialog"],
+  [role="menu"],
+  [role="listbox"],
+  [contenteditable="true"]
+) {
+  -webkit-app-region: no-drag;
+}
+
+@keyframes rkPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+
+/* Krypton fork: brand mark (KryptonMark.tsx). Eyes look around and blink; busy adds a faster scan and a glow.
+   The wordmark's letters drop in once per mount, then one shine sweeps across. */
+:root {
+  --krypton-brand: oklch(0.91 0.21 128);
+}
+@keyframes krypton-look {
+  0%,
+  18% {
+    transform: translateX(0);
+  }
+  24%,
+  42% {
+    transform: translateX(-2.2px);
+  }
+  48%,
+  66% {
+    transform: translateX(2.2px);
+  }
+  72%,
+  100% {
+    transform: translateX(0);
+  }
+}
+@keyframes krypton-blink {
+  0%,
+  84%,
+  90%,
+  94%,
+  100% {
+    transform: scaleY(1);
+  }
+  87%,
+  97% {
+    transform: scaleY(0.08);
+  }
+}
+@keyframes krypton-glow {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 0 transparent);
+  }
+  50% {
+    filter: drop-shadow(0 0 6px var(--krypton-brand));
+  }
+}
+.krypton-mark .krypton-eye {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.krypton-animated .krypton-eyes {
+  animation: krypton-look 5s ease-in-out infinite;
+}
+.krypton-animated .krypton-eye {
+  animation: krypton-blink 3.4s ease-in-out infinite;
+}
+.krypton-active .krypton-eyes {
+  animation-duration: 1.6s;
+}
+.krypton-active {
+  animation: krypton-glow 1.6s ease-in-out infinite;
+}
+@keyframes krypton-mark-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-12px) rotate(-320deg) scale(0.2);
+  }
+  55% {
+    opacity: 1;
+    transform: translateY(2px) rotate(18deg) scale(1.2);
+    filter: drop-shadow(0 0 10px var(--krypton-brand));
+  }
+  75% {
+    transform: rotate(-6deg) scale(0.95);
+  }
+  100% {
+    transform: none;
+    filter: drop-shadow(0 0 0 transparent);
+  }
+}
+@keyframes krypton-letter-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-1.1em) scale(1.6) rotate(-12deg);
+    filter: blur(8px);
+  }
+  55% {
+    opacity: 1;
+    transform: translateY(0.12em) scale(0.92) rotate(3deg);
+    filter: blur(0);
+    text-shadow: 0 0 18px var(--krypton-brand);
+  }
+  75% {
+    transform: translateY(-0.05em) scale(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+    text-shadow: 0 0 0 transparent;
+  }
+}
+@keyframes krypton-shine {
+  0% {
+    background-position: 150% 0;
+    opacity: 1;
+  }
+  99% {
+    background-position: -50% 0;
+    opacity: 1;
+  }
+  100% {
+    background-position: -50% 0;
+    opacity: 0;
+  }
+}
+.krypton-mark-in {
+  animation: krypton-mark-in 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.krypton-word {
+  perspective: 400px;
+}
+.krypton-letter {
+  animation: krypton-letter-in 0.7s cubic-bezier(0.22, 1.2, 0.36, 1) both;
+  animation-delay: calc(0.3s + var(--i) * 90ms);
+}
+.krypton-word::after {
+  /* Shine clipped to the glyphs (same text, transparent fill). */
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: transparent;
+  background: linear-gradient(100deg, transparent 40%, rgb(255 255 255 / 0.9) 50%, transparent 60%)
+    no-repeat;
+  background-size: 250% 100%;
+  background-position: 150% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  opacity: 0;
+  animation: krypton-shine 0.8s ease-in-out 1.45s 1 both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .krypton-animated .krypton-eyes,
+  .krypton-animated .krypton-eye,
+  .krypton-active,
+  .krypton-mark-in,
+  .krypton-letter,
+  .krypton-word::after {
+    animation: none !important;
+  }
+}
+
+/* Krypton fork: computer sleeping and waking (pages/shell/krypton-computer-sleep.tsx). Transform and
+   opacity only; reduced motion keeps them still. */
+@keyframes krypton-zz {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(1px);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+@keyframes krypton-wake-bar {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+.krypton-zz {
+  animation: krypton-zz 2.4s ease-in-out infinite;
+}
+.krypton-zz-late {
+  animation-delay: 1.2s;
+}
+.krypton-wake-bar {
+  animation: krypton-wake-bar 1.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .krypton-zz,
+  .krypton-wake-bar {
+    animation: none;
+  }
+  .krypton-wake-bar {
+    width: 100%;
+    opacity: 0.6;
+  }
+}
+/* Krypton fork: the Providers row a bot's model runs on, highlighted when "View usage" opens it. */
+@keyframes provider-focus {
+  from {
+    box-shadow: inset 0 0 0 2px var(--color-ring);
+    background-color: color-mix(in oklab, var(--color-accent) 70%, transparent);
+  }
+  to {
+    box-shadow: inset 0 0 0 2px transparent;
+    background-color: transparent;
+  }
+}
+
+/* A page prints alone and light: the app under an open page, its popups and its backdrop stay
+   off the paper, and the paper stays white past the page's end, whatever the app's theme. */
+@media print {
+  html:has([data-page-print]),
+  html:has([data-page-print]) body,
+  html:has([data-page-print]) #root {
+    height: auto;
+    background: #fff;
+  }
+  body:has([data-page-print]) > :not(:has([data-page-print])),
+  [data-slot="dialog-overlay"]:has(~ [data-page-print]) {
+    display: none;
+  }
+}
+
+/* Find in chat (pages/shell/chat-find-bar.tsx) paints its matches without touching the transcript.
+   Only while it is open: a highlight rule slows styling every element, and a page-wide one makes
+   any style change on <html>, such as a space switch's view transition, restyle all of them. */
+[data-finding] ::highlight(rk-find) {
+  background-color: color-mix(in oklab, var(--foreground) 18%, transparent);
+}
+[data-finding] ::highlight(rk-find-current) {
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+}
+
+/* A reaction chip whose count changed (pages/shell/chat/message-reaction-chips.tsx). */
+@keyframes rk-reaction-bump {
+  50% {
+    transform: scale(1.12);
+  }
+}

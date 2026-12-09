@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "Krypton korzysta z aparatu, aby umożliwić dołączanie zdjęć do wiadomości do bota.",
+    "NSPhotoLibraryUsageDescription": "Krypton korzysta z biblioteki zdjęć, aby umożliwić dołączanie obrazów do wiadomości do bota.",
+    "NSPhotoLibraryAddUsageDescription": "Krypton zapisuje zdjęcia i filmy pobrane z Artefaktów w bibliotece zdjęć.",
+    "NSLocalNetworkUsageDescription": "Krypton łączy się z własnym serwerem Krypton w Twojej sieci lokalnej.",
+    "NSMicrophoneUsageDescription": "Krypton korzysta z mikrofonu podczas rozmów głosowych z botami.",
+    "NSSpeechRecognitionUsageDescription": "Krypton zamienia Twoją mowę na wiadomości podczas rozmów głosowych.",
+    "NSFaceIDUsageDescription": "Zezwól Krypton na korzystanie z Face ID."
+  }
+}

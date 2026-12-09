@@ -1,0 +1,2 @@
+# The repo root .gitignore ignores every directory named "data"; vendored skills ship theirs.
+!data

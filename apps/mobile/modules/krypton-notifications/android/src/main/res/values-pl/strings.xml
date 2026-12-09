@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="krypton_channel_live">Stan agentów na żywo</string>
+  <string name="krypton_channel_messages">Wiadomości agentów</string>
+  <string name="krypton_channel_scheduled">Zaplanowane zadania</string>
+  <string name="krypton_channel_attention">Wymagają uwagi</string>
+
+  <string name="krypton_live_one">%1$s pracuje</string>
+  <string name="krypton_live_many">%1$s i jeszcze %2$d pracują</string>
+  <string name="krypton_live_working">W trakcie pracy</string>
+
+  <string name="krypton_scheduled_title">%1$s · Zaplanowane zadanie</string>
+  <string name="krypton_replied_group">Odpowiedź od %1$s w %2$s</string>
+  <string name="krypton_replied">Odpowiedź od %1$s</string>
+
+  <string name="krypton_attention_failed">Problem podczas pracy: %1$s</string>
+  <string name="krypton_attention_takeover">%1$s potrzebuje Twojej pomocy na ekranie</string>
+  <string name="krypton_attention_input">%1$s potrzebuje Twojej odpowiedzi</string>
+</resources>

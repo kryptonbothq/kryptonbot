@@ -1,0 +1,9 @@
+# Optional drop-in: /etc/systemd/system/krypton-backup.service.d/alerts.conf
+[Unit]
+OnFailure=krypton-backup-alert.service
+
+[Service]
+ExecStartPost=-/usr/local/sbin/krypton-host-alert backup-failure ""
+ReadWritePaths=/var/lib/krypton/alerts
+StateDirectory=krypton/alerts
+StateDirectoryMode=0700

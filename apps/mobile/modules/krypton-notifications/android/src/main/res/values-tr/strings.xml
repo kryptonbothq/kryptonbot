@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="krypton_channel_live">Canlı ajan durumu</string>
+  <string name="krypton_channel_messages">Ajan mesajları</string>
+  <string name="krypton_channel_scheduled">Zamanlanmış görevler</string>
+  <string name="krypton_channel_attention">İlgi bekliyor</string>
+
+  <string name="krypton_live_one">%1$s çalışıyor</string>
+  <string name="krypton_live_many">%1$s ve %2$d kişi daha çalışıyor</string>
+  <string name="krypton_live_working">Çalışıyor</string>
+
+  <string name="krypton_scheduled_title">%1$s · Zamanlanmış görev</string>
+  <string name="krypton_replied_group">%1$s, %2$s içinde yanıt verdi</string>
+  <string name="krypton_replied">%1$s yanıt verdi</string>
+
+  <string name="krypton_attention_failed">%1$s bir sorunla karşılaştı</string>
+  <string name="krypton_attention_takeover">%1$s ekranda sana ihtiyaç duyuyor</string>
+  <string name="krypton_attention_input">%1$s yanıtını bekliyor</string>
+</resources>
