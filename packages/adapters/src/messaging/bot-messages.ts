@@ -38,21 +38,28 @@ import type { ExecutorDeps } from "../runs/executor/executor-deps.js";
 import { wakeRun } from "../runs/wakeups/wake-run.js";
 import { findOpenRequestTo, requestBehindInitialFyi } from "./peer-request-history.js";
 
+/** Krypton fork: a turn with updates from several bots is as deep as the deepest of their chains. */
+function turnBotMessageHop(contexts: readonly ({ hop?: number } | undefined)[]): number {
+  return Math.max(0, ...contexts.map((context) => context?.hop ?? 0));
+}
+
 /**
- * The hop the current run sits at, read back from the message that woke this
+ * The hop the current run sits at, read back from the messages that woke this
  * bot. A run a person started carries no bot message, so it starts at 0.
  */
 export async function currentBotMessageHop(
   prisma: PrismaClient,
-  sourceMessageId: string | null | undefined,
+  run: { id: string; threadId: string; botId: string; sourceMessageId?: string | null },
 ): Promise<number> {
+  const { sourceMessageId } = run;
   if (!sourceMessageId) return 0;
   const source = await prisma.message.findUnique({
     where: { id: sourceMessageId },
     select: { blocks: true },
   });
   const blocks = source ? storedMessageBlocks({ id: sourceMessageId, blocks: source.blocks }) : [];
-  return botMessageContext(blocks)?.hop ?? 0;
+  const context = botMessageContext(blocks);
+  return context ? turnBotMessageHop([context, ...(await loadJoinedPeerUpdates(prisma, run))]) : 0;
 }
 
 export async function loadBotMessageContext(
@@ -234,7 +241,6 @@ export async function messageBot(
 
   const runContext = await loadBotMessageContext(deps.prisma, run.sourceMessageId);
   const intent = input.intent ?? "request";
-  const hop = nextBotMessageHop(runContext?.hop);
 
   const candidates = await deps.prisma.bot.findMany({
     where: { spaceId: run.spaceId, archivedAt: null },
@@ -264,13 +270,17 @@ export async function messageBot(
   if (target.id === sender.id) return { ok: false as const, error: "a bot cannot message itself" };
   const route = await botMessageRoute(deps.prisma, run, target);
   if ("error" in route) return { ok: false as const, error: route.error };
-  // Krypton fork: a turn can hold updates from several bots; a reply links to its recipient's own.
+  // Krypton fork: a turn can hold updates from several bots; a reply links to its recipient's own
+  // and continues that chain. A message to any other bot continues the deepest one.
+  const turnContexts = runContext
+    ? [runContext, ...(await loadJoinedPeerUpdates(deps.prisma, run))]
+    : [];
+  const fromTarget = turnContexts.filter((context) => context.fromBotId === target.id);
   const sourceContext =
-    runContext && runContext.fromBotId !== target.id
-      ? ((await loadJoinedPeerUpdates(deps.prisma, run)).findLast(
-          (context) => context.fromBotId === target.id,
-        ) ?? runContext)
-      : runContext;
+    runContext?.fromBotId === target.id ? runContext : (fromTarget.at(-1) ?? runContext);
+  const hop = nextBotMessageHop(
+    turnBotMessageHop(fromTarget.length > 0 ? fromTarget : turnContexts),
+  );
   const returnFrom = options?.returnFrom;
   const returnsToSender =
     returnFrom !== undefined &&

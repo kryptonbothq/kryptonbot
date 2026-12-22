@@ -377,6 +377,63 @@ describePostgres("direct run dispatch (PostgreSQL)", () => {
     }
   });
 
+  it("keeps a takeover wait when only the bot's other tickets are due", async () => {
+    const computer = await system.computer.create({
+      data: {
+        spaceId: identity.spaceId,
+        userId: identity.userId,
+        scopeKey: `dispatch-ticket-${randomUUID()}`,
+        homeKey: `dispatch-ticket-${randomUUID()}`,
+        kind: "fake",
+      },
+    });
+    const bot = await system.bot.update({
+      where: { id: identity.botId },
+      data: { computerId: computer.id },
+    });
+    const waiting = await createRun({ status: "waiting_takeover" });
+    const lease = await system.computerExecutionLease.create({
+      data: {
+        computerId: computer.id,
+        botId: bot.id,
+        runId: waiting.id,
+        expiresAt: new Date(Date.now() + 24 * 60 * 60_000),
+      },
+    });
+    const reply = await createRun({ trigger: "tickets" });
+    // Another bot's run shares the reply's scan; once it starts, that scan has decided the wait.
+    const other = await system.bot.create({
+      data: { spaceId: identity.spaceId, userId: identity.userId, name: "Other", color: "test" },
+    });
+    const sentinel = await system.run.update({
+      where: { id: (await createRun()).id },
+      data: { botId: other.id },
+    });
+    const fanout = new InMemoryRealtimeFanout();
+    const host = new RunWorkerHost(db.prisma, fanout, new RunStarter(fanout), { intervalMs: 25 });
+    const entered: string[] = [];
+    try {
+      await host.start({
+        "run.continue": async ({ runId }) => {
+          entered.push(runId);
+          await system.run.update({ where: { id: runId }, data: { status: "completed" } });
+        },
+      } as BackgroundJobHandlers);
+      await wait(() => expect(entered).toContain(sentinel.id));
+      expect(entered).not.toContain(reply.id);
+      expect(await system.run.findUniqueOrThrow({ where: { id: waiting.id } })).toMatchObject({
+        status: "waiting_takeover",
+      });
+    } finally {
+      await host.stop();
+      await system.run.updateMany({
+        where: { id: { in: [waiting.id, reply.id, sentinel.id] } },
+        data: { status: "cancelled" },
+      });
+      await system.computerExecutionLease.delete({ where: { id: lease.id } });
+    }
+  });
+
   it("frees a computer held for a takeover by a run that was deleted or ended", async () => {
     const computer = await system.computer.create({
       data: {

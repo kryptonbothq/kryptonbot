@@ -411,6 +411,13 @@ describe("web container started on a computer network", () => {
         inspect: ReturnType<typeof vi.fn>;
       };
       supervisor.inspect.mockRejectedValueOnce(new Error("docker starting"));
+      // When the tests run in a container, the supervisor also looks that container up by its id.
+      const known = mocks.getContainer.getMockImplementation()!;
+      mocks.getContainer.mockImplementation((id: string) =>
+        /^[0-9a-f]{64}$/.test(id)
+          ? { inspect: vi.fn().mockRejectedValue(new Error("docker starting")) }
+          : known(id),
+      );
       // An open stream keeps the watcher subscribed after the test.
       mocks.getEvents.mockResolvedValue(new PassThrough());
       const { watchWebPeerStarts } = await import("./networks.js");

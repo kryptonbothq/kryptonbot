@@ -1,5 +1,6 @@
-export function ticketWakePrompt(ticket: string): string {
-  return `Work on ticket ${ticket}. Read it with ticket_get. Keep progress in ticket comments and update its status with ticket_update. Use ask or approval cards when user input is needed.`;
+/** A ticket can wait behind the bot's other tickets for hours and change hands meanwhile. */
+export function ticketWakePrompt(ticket: string, assigneeBotId: string): string {
+  return `Work on ticket ${ticket}. Read it with ticket_get. If it is archived, done or closed, or its assigneeBotId is no longer ${assigneeBotId} (you), stop there and change nothing. Keep progress in ticket comments and update its status with ticket_update. Use ask or approval cards when user input is needed.`;
 }
 
 export function purchaseWakePrompt(purchaseId: string, status: string): string {

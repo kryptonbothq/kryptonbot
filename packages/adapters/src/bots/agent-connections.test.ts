@@ -196,6 +196,7 @@ function createDeps(
       ),
     },
     user: { findUnique: vi.fn(async () => ({ id: "user-1", name: "Alice Owner" })) },
+    run: { findMany: vi.fn(async () => []) },
     thread: { findFirst: vi.fn(async () => ({ id: "thread-2" })) },
     $transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(txMock)),
     $executeRaw: vi.fn(async () => 0),

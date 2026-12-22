@@ -42,7 +42,7 @@ export async function wakeTicketAssignee(
         botId: bot.id,
         threadId: bot.thread.id,
         userId: bot.userId,
-        prompt: ticketWakePrompt(`${ticket.board.ticketPrefix}-${ticket.number}`),
+        prompt: ticketWakePrompt(`${ticket.board.ticketPrefix}-${ticket.number}`, bot.id),
         status: "queued",
       },
     });

@@ -21,6 +21,7 @@ import {
   THREAD_LOCK_TRANSACTION_OPTIONS,
   touchGroupUpdatedAt,
 } from "@krypton/db";
+import { currentBotMessageHop } from "../messaging/bot-messages.js";
 import { runLeaseFor } from "../runs/assembly/run-messages.js";
 import type { ExecutorDeps } from "../runs/executor/executor-deps.js";
 import { wakeRun } from "../runs/wakeups/wake-run.js";
@@ -33,6 +34,7 @@ export async function handoffToGroupBot(
     threadId: string;
     botId: string;
     userId: string;
+    sourceMessageId?: string | null;
   },
   groupId: string,
   input: {
@@ -49,6 +51,8 @@ export async function handoffToGroupBot(
     return { error: `message must contain 1 to ${BOT_MESSAGE_MAX_LENGTH} characters` } as const;
   }
   if (text.length > BOT_MESSAGE_MAX_LENGTH) return { error: BOT_MESSAGE_TOO_LONG } as const;
+  // Krypton fork: the turn may hold other bots' updates from deeper chains.
+  const turnHop = await currentBotMessageHop(deps.prisma, run);
   const committed = await deps.prisma.$transaction(async (tx) => {
     try {
       await lockSpaceGroup(tx, run, groupId);
@@ -157,7 +161,9 @@ export async function handoffToGroupBot(
     const sourceHandoff = sourceBlocks.find(
       (block): block is Extract<MessageBlock, { kind: "handoff" }> => block.kind === "handoff",
     );
-    const hop = nextBotMessageHop(sourceHandoff?.hop ?? botMessageContext(sourceBlocks)?.hop);
+    const hop = nextBotMessageHop(
+      sourceHandoff?.hop ?? Math.max(turnHop, botMessageContext(sourceBlocks)?.hop ?? 0),
+    );
     if (botMessageHopExhausted(hop)) {
       return {
         error:

@@ -1,6 +1,7 @@
 // Modified for the Krypton fork, December 2026: a busy bot reads its waiting updates in one turn.
 import { randomUUID } from "node:crypto";
 import type { MessageBlock } from "@krypton/contracts";
+import { BOT_MESSAGE_MAX_HOPS } from "@krypton/core";
 import type { PrismaClient } from "@krypton/db";
 import {
   asSystem,
@@ -11,10 +12,10 @@ import {
   runAsSystem,
 } from "@krypton/db";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { loadJoinedPeerUpdates } from "../../messaging/bot-messages.js";
+import { currentBotMessageHop, loadJoinedPeerUpdates } from "../../messaging/bot-messages.js";
 import type { ExecutorDeps } from "../executor/executor-deps.js";
-import { CHAT_WAIT_MS } from "./chat-wait.js";
-import { joinWaitingPeerUpdates } from "./peer-update-batch.js";
+import { CHAT_WAIT_MS, holdRunForChat, startRunsWaitingOnChat } from "./chat-wait.js";
+import { joinWaitingPeerUpdates, PEER_UPDATE_BATCH_MAX } from "./peer-update-batch.js";
 import { claimRun } from "./run-lifecycle.js";
 
 const url = process.env.DATABASE_URL;
@@ -195,23 +196,32 @@ describePostgres("a busy bot's waiting updates (PostgreSQL)", () => {
     ["a request", { intent: "request" as const }],
     ["a question", { intent: "question" as const }],
     ["a message without an intent", { intent: undefined }],
-    ["an update from a longer chain", { hop: 2 }],
+    ["an update at the end of its chain", { hop: BOT_MESSAGE_MAX_HOPS }],
     ["an update with shared files", { hasSharedFiles: true as const }],
     ["an update with an attachment", { extra: [{ kind: "text", text: "file" }] as MessageBlock[] }],
-  ])("stops at %s and leaves it and what follows for their own turns", async (_name, options) => {
-    const first = await queue("ada", { ageMs: 4_000 });
-    const joinedOne = await queue("bo", { ageMs: 3_000 });
-    const separate = await queue("cy", { ageMs: 2_000, ...options });
-    const later = await queue("di", { ageMs: 1_000 });
+  ])(
+    "leaves %s, and what its sender sent after it, for a turn of its own",
+    async (_name, options) => {
+      const first = await queue("ada", { ageMs: 4_000 });
+      const joinedOne = await queue("bo", { ageMs: 3_000 });
+      const separate = await queue("cy", { ageMs: 2_000, ...options });
+      const after = await queue("cy", { ageMs: 1_000, prompt: "prompt of cy, later" });
+      const other = await queue("di", { ageMs: 500, hop: 5 });
 
-    const { joined, prompt } = await takeTurn(first);
+      const { joined, prompt } = await takeTurn(first);
 
-    expect(joined).toBe(1);
-    expect(prompt).not.toContain("prompt of cy");
-    expect(prompt).not.toContain("prompt of di");
-    expect(await statusOf(joinedOne)).toBe("completed");
-    expect([await statusOf(separate), await statusOf(later)]).toEqual(["queued", "queued"]);
-  });
+      expect(joined).toBe(2);
+      expect(prompt).not.toContain("prompt of cy");
+      expect(prompt).toContain("prompt of di");
+      expect([await statusOf(joinedOne), await statusOf(other)]).toEqual([
+        "completed",
+        "completed",
+      ]);
+      expect([await statusOf(separate), await statusOf(after)]).toEqual(["queued", "queued"]);
+      // What the turn sends on continues the deepest chain in it.
+      expect(await currentBotMessageHop(system, first)).toBe(5);
+    },
+  );
 
   it("keeps an answer the user must see apart from a quiet update", async () => {
     const request = await system.message.create({
@@ -249,6 +259,31 @@ describePostgres("a busy bot's waiting updates (PostgreSQL)", () => {
     expect(await statusOf(update)).toBe("queued");
   });
 
+  it("never reads a sender's update ahead of the request it sent before", async () => {
+    await queue(null, { trigger: "user", running: true, ageMs: CHAT_WAIT_MS * 4 });
+    const request = await queue("cy", { ageMs: CHAT_WAIT_MS + 3_000, intent: "request" });
+    await system.run.update({
+      where: { id: request.id },
+      data: { wakeAt: new Date(Date.now() + CHAT_WAIT_MS) },
+    });
+    const first = await queue("ada", { ageMs: CHAT_WAIT_MS + 2_000 });
+    const cancels = await queue("cy", { ageMs: 2_000 });
+    const other = await queue("bo", { ageMs: 1_000 });
+
+    expect((await takeTurn(first)).joined).toBe(1);
+    expect([await statusOf(cancels), await statusOf(other)]).toEqual(["queued", "completed"]);
+  });
+
+  it("takes at most a full batch, past requests waiting in between", async () => {
+    const first = await queue("ada", { ageMs: 60_000 });
+    for (let index = 0; index < 25; index += 1) {
+      const ageMs = 50_000 - index * 1_000;
+      await queue(`bot-${index}`, { ageMs, intent: index % 5 === 0 ? "request" : "status" });
+    }
+
+    expect((await takeTurn(first)).joined).toBe(PEER_UPDATE_BATCH_MAX - 1);
+  });
+
   it("leaves what does not fit for the next turn", async () => {
     const first = await queue("ada", { ageMs: 3_000 });
     await queue("bo", { ageMs: 2_000, prompt: "x".repeat(20_000) });
@@ -274,6 +309,55 @@ describePostgres("a busy bot's waiting updates (PostgreSQL)", () => {
     await queue(null, { trigger: "tickets", running: true });
 
     expect(await claimRun(deps, await queue("ada", { intent }), "worker-2")).toBeDefined();
+  });
+
+  it("takes one ticket at a time, oldest first", async () => {
+    const working = await queue(null, { trigger: "tickets", running: true });
+    const second = await queue(null, { trigger: "tickets", ageMs: 2_000 });
+    const third = await queue(null, { trigger: "tickets", ageMs: 1_000 });
+    expect(await claimRun(deps, second, "worker-2")).toBeUndefined();
+    const woken: (string | undefined)[] = [];
+    const waking = {
+      ...deps,
+      jobs: {
+        enqueue: async (job: { payload: { runId?: string } }) => void woken.push(job.payload.runId),
+      },
+    } as unknown as ExecutorDeps;
+    await holdRunForChat(waking, { ...second, routine: null });
+    expect(woken).toEqual([second.id]);
+
+    await system.run.update({
+      where: { id: second.id },
+      data: { wakeAt: new Date(Date.now() + CHAT_WAIT_MS) },
+    });
+    await system.run.update({ where: { id: working.id }, data: { status: "completed" } });
+    await startRunsWaitingOnChat(waking, working);
+    expect(woken).toEqual([second.id, second.id]);
+
+    await system.run.update({ where: { id: second.id }, data: { wakeAt: null } });
+    expect(await claimRun(deps, third, "worker-2")).toBeUndefined();
+    expect(await claimRun(deps, second, "worker-2")).toBeDefined();
+    expect(await claimRun(deps, third, "worker-2")).toBeUndefined();
+  });
+
+  it.each([
+    ["paused on a question", { status: "waiting_input" as const }],
+    ["paused on the computer", { status: "waiting_takeover" as const }],
+    ["waiting to retry", { status: "queued" as const, wakeAt: new Date(Date.now() + 3_600_000) }],
+  ])("starts the next ticket while one is %s", async (_name, data) => {
+    const paused = await queue(null, { trigger: "tickets", running: true });
+    await system.run.update({ where: { id: paused.id }, data });
+
+    const next = await queue(null, { trigger: "tickets" });
+    expect(await claimRun(deps, next, "worker-2")).toBeDefined();
+  });
+
+  it("starts a ticket beside chat work", async () => {
+    await queue(null, { trigger: "user", running: true });
+
+    expect(
+      await claimRun(deps, await queue(null, { trigger: "tickets" }), "worker-2"),
+    ).toBeDefined();
   });
 
   it("starts a person's pending message while ticket work goes on, but not mid-turn", async () => {

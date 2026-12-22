@@ -1,9 +1,11 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import {
   APP_CONNECTION_FOLLOW_UP_NONCE_PREFIX,
+  BACKGROUND_RUN_TRIGGERS,
   botMessageContext,
   CHAT_WAITING_RUN_TRIGGERS,
   isAppConnectionFollowUp,
+  isBackgroundRunTrigger,
   isQuietPeerUpdate,
   PERSON_RUN_TRIGGERS,
   QUEUE_HOLDING_RUN_STATUSES,
@@ -19,7 +21,11 @@ import { routineHandoverInstructions } from "./routine-skills.js";
 /** How long a run waits for its busy chat before it looks again, or a scheduled task hands over. */
 export const CHAT_WAIT_MS = 5 * 60_000;
 
-const CHAT_WAITING_TRIGGERS: readonly string[] = CHAT_WAITING_RUN_TRIGGERS;
+/** Krypton fork: ticket work waits too, but only for other ticket work; see busyRunWhere. */
+const CHAT_WAITING_TRIGGERS: readonly string[] = [
+  ...CHAT_WAITING_RUN_TRIGGERS,
+  ...BACKGROUND_RUN_TRIGGERS,
+];
 
 interface ChatWaitingRun {
   id: string;
@@ -100,10 +106,11 @@ const PERSON_TURN: Prisma.RunWhereInput = {
  * task. Updates still take their turns one at a time.
  */
 function busyRunWhere(
-  run: Pick<ChatWaitingRun, "id" | "botId" | "createdAt">,
+  run: Pick<ChatWaitingRun, "id" | "botId" | "trigger" | "createdAt">,
   now: Date,
   peerUpdate: boolean,
 ): Prisma.RunWhereInput {
+  if (isBackgroundRunTrigger(run.trigger)) return busyTicketRunWhere(run, now);
   return {
     id: { not: run.id },
     ...(peerUpdate && now.getTime() >= run.createdAt.getTime() + CHAT_WAIT_MS
@@ -122,6 +129,38 @@ function busyRunWhere(
           PERSON_TURN,
         ],
         AND: [{ OR: [{ wakeAt: null }, { wakeAt: { lte: now } }] }],
+      },
+    ],
+  };
+}
+
+/**
+ * Krypton fork: a bot takes one ticket at a time, oldest first. Its tickets share one computer,
+ * which one run holds until it ends, so ten at once left nine idle and the bot's messages waiting
+ * behind all of them. A ticket paused on a person, or waiting to retry, lets the next one start.
+ */
+function busyTicketRunWhere(
+  run: Pick<ChatWaitingRun, "id" | "botId" | "createdAt">,
+  now: Date,
+): Prisma.RunWhereInput {
+  return {
+    id: { not: run.id },
+    botId: run.botId,
+    trigger: { in: [...BACKGROUND_RUN_TRIGGERS] },
+    OR: [
+      { status: { in: ["leased", "running"] } },
+      {
+        status: "queued",
+        AND: [
+          { OR: [{ wakeAt: null }, { wakeAt: { lte: now } }] },
+          {
+            OR: [
+              { startedAt: { not: null } },
+              { createdAt: { lt: run.createdAt } },
+              { createdAt: run.createdAt, id: { lt: run.id } },
+            ],
+          },
+        ],
       },
     ],
   };

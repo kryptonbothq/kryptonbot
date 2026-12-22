@@ -44,7 +44,7 @@ import {
   persistLivePluginConnections,
   selectRunConnections,
 } from "../../integrations/connection-context.js";
-import { loadBotMessageContext } from "../../messaging/bot-messages.js";
+import { loadBotMessageContext, loadJoinedPeerUpdates } from "../../messaging/bot-messages.js";
 import { resolveMemberMainModel } from "../../models/model-roles.js";
 import {
   findConnectedModelCredential,
@@ -194,6 +194,20 @@ export function tracksRoutineItemsIn(
   );
 }
 
+/**
+ * The bot message this run answers. Krypton fork: a turn that also holds other bots' updates may
+ * end silently only when each of them could have on its own.
+ */
+async function loadTurnPeerMessage(
+  prisma: RunHold["deps"]["prisma"],
+  run: Parameters<typeof loadJoinedPeerUpdates>[1] & { sourceMessageId: string | null },
+) {
+  const first = await loadBotMessageContext(prisma, run.sourceMessageId);
+  if (!first?.confirmedRequestReply) return first;
+  const joined = await loadJoinedPeerUpdates(prisma, run);
+  return { ...first, confirmedRequestReply: joined.every((each) => each.confirmedRequestReply) };
+}
+
 export async function loadRunRecords(
   services: RunExecutorServices,
   hold: RunHold,
@@ -297,7 +311,7 @@ export async function loadRunRecords(
       { includeToolHistory: mayReplayToolHistory },
     ),
     run.trigger === "bot_message"
-      ? loadBotMessageContext(deps.prisma, run.sourceMessageId)
+      ? loadTurnPeerMessage(deps.prisma, run)
       : Promise.resolve(undefined),
     deps.prisma.task.findUniqueOrThrow({ where: { id: run.taskId } }),
     connectionListIn(deps.prisma, run).then((where) =>

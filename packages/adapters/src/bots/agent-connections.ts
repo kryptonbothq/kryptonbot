@@ -363,9 +363,7 @@ async function deliverToConnectedAgent(
     return { ok: false, error: "no agent can be reached at that address" };
   }
 
-  const hop = nextBotMessageHop(
-    await currentBotMessageHop(deps.prisma, run.sourceMessageId ?? null),
-  );
+  const hop = nextBotMessageHop(await currentBotMessageHop(deps.prisma, run));
   if (botMessageHopExhausted(hop)) {
     return {
       ok: false,

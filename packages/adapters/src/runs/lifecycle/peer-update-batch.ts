@@ -1,6 +1,13 @@
 // Modified for the Krypton fork, December 2026: a busy bot reads its waiting updates in one turn.
 import type { MessageBlock } from "@krypton/contracts";
-import { appendEventInTransaction, THREAD_LOCK_TRANSACTION_OPTIONS } from "@krypton/db";
+import type { BotMessageContext } from "@krypton/core";
+import { botMessageContext, botMessageHopExhausted, nextBotMessageHop } from "@krypton/core";
+import type { Prisma } from "@krypton/db";
+import {
+  appendEventInTransaction,
+  storedMessageBlocks,
+  THREAD_LOCK_TRANSACTION_OPTIONS,
+} from "@krypton/db";
 import { getLogger } from "@krypton/logging";
 import { loadBotMessageContext } from "../../messaging/bot-messages.js";
 import type { ExecutorDeps } from "../executor/executor-deps.js";
@@ -9,31 +16,39 @@ import { batchedPeerUpdatesPrompt } from "./peer-update-batch.prompt.js";
 /** Bounds one turn: what is left over waits for the next one. */
 export const PEER_UPDATE_BATCH_MAX = 20;
 export const PEER_UPDATE_BATCH_MAX_CHARS = 24_000;
-
-type PeerContext = NonNullable<Awaited<ReturnType<typeof loadBotMessageContext>>>;
+/** How far down the queue a turn looks past messages that need a turn of their own. */
+const PEER_UPDATE_SCAN_MAX = 40;
 
 /** Only updates join a turn: a request or question owes its own sender an answer. */
-function isUpdate(context: PeerContext): boolean {
-  return context.intent === "result" || context.intent === "status" || context.intent === "fyi";
+function isUpdate({ intent }: BotMessageContext): boolean {
+  return intent === "result" || intent === "status" || intent === "fyi";
+}
+
+/** Whether a turn woken by this message can no longer message another bot. */
+function endsChain({ hop }: BotMessageContext): boolean {
+  return botMessageHopExhausted(nextBotMessageHop(hop));
 }
 
 /**
- * The turn's visibility, silence and hop limit all come from its first message, so another one
- * joins only when it would have been treated the same way.
+ * An update at the end of its chain would keep the whole turn from messaging other bots, so it
+ * joins only its like. Whether the reply shows in the chat comes from the first message, so the
+ * caller also keeps an answer the user must see apart from a quiet update. A mixed turn otherwise
+ * takes the strictest of its messages: see turnBotMessageHop and run-assembly-records.ts.
  */
-function joins(first: PeerContext, next: PeerContext): boolean {
-  return (
-    isUpdate(next) &&
-    next.repliesToRequest === first.repliesToRequest &&
-    next.confirmedRequestReply === first.confirmedRequestReply &&
-    (next.hop ?? 0) <= (first.hop ?? 0) &&
-    !next.hasSharedFiles
-  );
+function mayJoin(first: BotMessageContext, next: BotMessageContext): boolean {
+  return isUpdate(next) && endsChain(next) === endsChain(first) && !next.hasSharedFiles;
+}
+
+function received(
+  message: { id: string; blocks: Prisma.JsonValue } | null,
+): BotMessageContext | undefined {
+  return message ? botMessageContext(storedMessageBlocks(message)) : undefined;
 }
 
 /**
- * Moves the updates queued right behind this one into its turn, oldest first, up to the first
- * message that needs a turn of its own. Their runs end here, linked to this run by
+ * Moves the updates queued behind this one into its turn, oldest first. A message that needs a turn
+ * of its own stays queued, and so does whatever its sender sent after it, so nobody's messages are
+ * read out of order. The joined runs end here, linked to this run by
  * `delegatedFromRunId`. All of it commits together, so a message is never dropped or read twice.
  */
 export async function joinWaitingPeerUpdates(
@@ -63,7 +78,7 @@ export async function joinWaitingPeerUpdates(
       createdAt: { gte: run.createdAt },
     },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    take: PEER_UPDATE_BATCH_MAX - 1,
+    take: PEER_UPDATE_SCAN_MAX,
     select: {
       id: true,
       userId: true,
@@ -73,7 +88,7 @@ export async function joinWaitingPeerUpdates(
       checkpoint: true,
       retryOfRunId: true,
       task: { select: { prompt: true } },
-      sourceMessage: { select: { blocks: true } },
+      sourceMessage: { select: { id: true, blocks: true } },
     },
   });
   if (waiting.length === 0) return 0;
@@ -84,22 +99,44 @@ export async function joinWaitingPeerUpdates(
     select: { prompt: true },
   });
 
+  // A sender's older message can still be waiting while this update starts ahead of it.
+  const older = await deps.prisma.run.findMany({
+    where: {
+      id: { not: run.id },
+      threadId: run.threadId,
+      botId: run.botId,
+      trigger: "bot_message",
+      status: "queued",
+      createdAt: { lt: run.createdAt },
+    },
+    select: { sourceMessage: { select: { id: true, blocks: true } } },
+  });
+  const heldSenders = new Set(older.map(({ sourceMessage }) => received(sourceMessage)?.fromBotId));
   const joined: typeof waiting = [];
   let chars = prompt.length;
   for (const next of waiting) {
+    if (joined.length === PEER_UPDATE_BATCH_MAX - 1) break;
+    const message = received(next.sourceMessage);
+    // Without a sender there is no telling whose order the rest would break.
+    if (!message) break;
     if (
+      heldSenders.has(message.fromBotId) ||
+      !mayJoin(first, message) ||
       next.userId !== run.userId ||
       next.startedAt ||
       next.checkpoint ||
       next.retryOfRunId ||
       // Attachments reach a turn through its own source message.
-      (next.sourceMessage?.blocks as MessageBlock[] | undefined)?.length !== 1
-    )
-      break;
+      (next.sourceMessage?.blocks as MessageBlock[] | undefined)?.length !== 1 ||
+      // Last, because it searches the chat for the request an update answers.
+      (await loadBotMessageContext(deps.prisma, next.sourceMessageId))?.repliesToRequest !==
+        first.repliesToRequest
+    ) {
+      heldSenders.add(message.fromBotId);
+      continue;
+    }
     chars += next.task.prompt.length;
     if (chars > PEER_UPDATE_BATCH_MAX_CHARS) break;
-    const context = await loadBotMessageContext(deps.prisma, next.sourceMessageId);
-    if (!context || !joins(first, context)) break;
     joined.push(next);
   }
   if (joined.length === 0) return 0;

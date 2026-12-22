@@ -11,6 +11,7 @@ import type {
   RealtimeFanout,
 } from "@krypton/adapter-kit";
 import { dispatchBackgroundJob } from "@krypton/adapter-kit";
+import { isBackgroundRunTrigger } from "@krypton/core";
 import type { DatabaseOutage, Prisma, PrismaClient } from "@krypton/db";
 import {
   databaseOutage,
@@ -496,11 +497,15 @@ export class RunWorkerHost implements JobWorkerHost {
     const blockers = await findRunRecoveryBlockers(this.prisma, rows, now);
     const runnable = rows.filter((row) => !blockers.has(row.id));
     // A takeover request holds its bot's computer. Chat work must not wait behind one the user
-    // has not acted on, so end it; the freed rows start on the next scan.
+    // has not acted on, so end it; the freed rows start on the next scan. Krypton fork: the bot's
+    // other tickets, which wait in line, are not chat work.
     if (lane === "interactive") {
       const holders = new Set(
         rows.flatMap((row) => {
-          const holder = row.status === "queued" ? blockers.get(row.id) : undefined;
+          const holder =
+            row.status === "queued" && !isBackgroundRunTrigger(row.trigger)
+              ? blockers.get(row.id)
+              : undefined;
           return holder ? [holder] : [];
         }),
       );

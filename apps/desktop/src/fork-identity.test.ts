@@ -109,7 +109,7 @@ describe("private fork identity boundaries", () => {
 
   it("requires an explicit immutable installer download source", () => {
     const installer = read("../../../infra/compose/install-images.sh");
-    expect(installer).toContain('DOWNLOAD_BASE="${KRYPTON_DOWNLOAD_BASE:-}"');
+    expect(installer).toContain('download_base="${KRYPTON_DOWNLOAD_BASE:-}"');
     expect(installer).toContain("Set KRYPTON_DOWNLOAD_BASE to the reviewed fork commit");
   });
 });

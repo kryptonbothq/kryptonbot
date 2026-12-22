@@ -1620,9 +1620,11 @@ describe("messaging another bot", () => {
 });
 
 describe("hop lookup", () => {
+  const run = { id: "run-1", threadId: "thread-1", botId: "bot-1" };
+
   it("treats a run a person started as the start of a chain", async () => {
     const prisma = { message: { findUnique: vi.fn() } } as unknown as PrismaClient;
-    expect(await currentBotMessageHop(prisma, null)).toBe(0);
+    expect(await currentBotMessageHop(prisma, run)).toBe(0);
     expect(prisma.message.findUnique).not.toHaveBeenCalled();
   });
 
@@ -1636,8 +1638,9 @@ describe("hop lookup", () => {
           ],
         }),
       },
+      run: { findMany: vi.fn().mockResolvedValue([]) },
     } as unknown as PrismaClient;
-    expect(await currentBotMessageHop(prisma, "message-1")).toBe(3);
+    expect(await currentBotMessageHop(prisma, { ...run, sourceMessageId: "message-1" })).toBe(3);
   });
 
   it("requires the linked request to target the agent that sent the wake-up", async () => {
