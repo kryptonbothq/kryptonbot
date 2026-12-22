@@ -118,7 +118,7 @@ export function createBackupSelector(
   for (const [key, outcome] of state.backupOutcomes) {
     if (outcome.status === "skipped" && !state.attempted.has(key)) state.backupOutcomes.delete(key);
   }
-  const { fallbackModels: choices = [], contextBudgetTokens } = state.request;
+  const { fallbackModels: choices = [] } = state.request;
   // This selector belongs to one call, whose unread results and tool definitions stay fixed.
   const deferred = new Map<string, RuntimeModelTarget>();
   let context: TranscriptContext | undefined;
@@ -172,7 +172,7 @@ export function createBackupSelector(
         const candidate: RuntimeModelTarget = {
           config,
           models: resolved.models,
-          model: modelForCompletion(resolved.model, config.maxTokens, contextBudgetTokens),
+          model: modelForCompletion(resolved.model, config.maxTokens),
           cardMaxTokens: cardOutputCeiling(resolved.model, resolved.hasCardCeiling),
           apiKey: resolved.apiKey,
           credentials: resolved.credentials,

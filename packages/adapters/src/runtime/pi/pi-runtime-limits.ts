@@ -1,5 +1,5 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
-import type { Api, Model } from "@earendil-works/pi-ai";
+import type { Api, Context, Model } from "@earendil-works/pi-ai";
 import { DEFAULT_MODEL_MAX_TOKENS } from "@krypton/contracts";
 import { sliceWellFormed } from "@krypton/core";
 import { LOCAL_PROVIDER_ID } from "./models/pi-local-provider-id.js";
@@ -145,6 +145,28 @@ export function billedPromptTokens(usage: {
  * still far below a model card's 128k ceiling.
  */
 export const REASONING_MODEL_MAX_TOKENS = 32_768;
+
+/** A copy whose replies carry no usage, so the input is estimated from what is really sent. */
+export function withoutReportedUsage(context: Context): Context {
+  return {
+    ...context,
+    messages: context.messages.map((message) =>
+      message.role === "assistant"
+        ? {
+            ...message,
+            usage: {
+              ...message.usage,
+              input: 0,
+              output: 0,
+              cacheRead: 0,
+              cacheWrite: 0,
+              totalTokens: 0,
+            },
+          }
+        : message,
+    ),
+  };
+}
 
 /** The model's window capped by a smaller budget for this run. */
 export function effectiveContextWindow(modelWindow: number, runBudget?: number): number {

@@ -789,7 +789,11 @@ export function createRuntimeContextPolicy(
      * when rebuildPaysOff; thinking from the first rewritten message on is then dropped.
      */
     prepareContext(ctx: Context, model: Model<Api>, maxOutputTokens?: number): Context {
-      const reserve = maxOutputTokens ?? outputReserve(model);
+      // Krypton fork: a context budget can be smaller than the model's window the cap came from.
+      const reserve = effectiveOutputReserve(
+        windowOf(model),
+        maxOutputTokens ?? outputReserve(model),
+      );
       let built = rebuild(ctx, model, reserve);
       const head = createHash("sha256")
         .update(JSON.stringify([ctx.systemPrompt ?? "", ctx.tools ?? []]))
@@ -974,7 +978,9 @@ export function createRuntimeContextPolicy(
     },
     remainingInputTokens(model: Model<Api>, outputTokens?: number) {
       return decision
-        ? windowOf(model) - (outputTokens ?? outputReserve(model)) - decision.estimatedInputTokens
+        ? windowOf(model) -
+            effectiveOutputReserve(windowOf(model), outputTokens ?? outputReserve(model)) -
+            decision.estimatedInputTokens
         : 0;
     },
     getDecision(): RuntimeContextDecision | undefined {

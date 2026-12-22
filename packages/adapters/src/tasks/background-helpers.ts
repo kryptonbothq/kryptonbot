@@ -42,12 +42,14 @@ import {
   startedNote,
 } from "./background-helpers.prompt.js";
 
-const RESULT_LIMIT = 12_000;
+// Krypton fork: room for a report on every item of a long list (upstream: 12_000).
+const RESULT_LIMIT = 24_000;
 /**
  * A helper works unattended through one long turn, so nothing else bounds it: no person ends it,
  * and a model with a large window would carry every tool result whole until that window fills.
  */
-export const HELPER_RUN_LIMITS = { contextBudgetTokens: 128_000, wrapUpAfterToolCalls: 60 };
+// Krypton fork: sized from real runs, whose longest took 195 model calls and 370k input tokens.
+export const HELPER_RUN_LIMITS = { contextBudgetTokens: 400_000, wrapUpAfterToolCalls: 400 };
 
 // Stop only settles a card, so it brings no job queue.
 type HelperDeps = Pick<ExecutorDeps, "prisma"> & {

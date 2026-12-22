@@ -2,17 +2,25 @@
 import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AgentRunRequest, AgentRuntimeEvent } from "@krypton/adapter-kit";
+import { DEFAULT_MODEL_MAX_TOKENS } from "@krypton/contracts";
 import { expect, it, vi } from "vitest";
 import { WRAP_UP_PROMPT } from "../../runs/assembly/continuation.prompt.js";
-import { HELPER_RUN_LIMITS } from "../../tasks/background-helpers.js";
 import { estimateContextTokens } from "../context/context-selection.js";
 import { PiAgentRuntime } from "./pi-runtime.js";
 import { WRAP_UP_STOPPED_NOTE } from "./tools/pi-runtime-tools.js";
 
-function chunk(delta: Record<string, unknown>, finishReason: string) {
+/** Small enough to reach within a test; the shipped helper limits are far wider. */
+const RUN_LIMITS = { contextBudgetTokens: 128_000, wrapUpAfterToolCalls: 60 };
+
+function chunk(delta: Record<string, unknown>, finishReason: string, inputTokens: number) {
   return `data: ${JSON.stringify({
     id: "fixture",
     choices: [{ index: 0, delta, finish_reason: finishReason }],
+    usage: {
+      prompt_tokens: inputTokens,
+      completion_tokens: 100,
+      total_tokens: inputTokens + 100,
+    },
   })}\n\ndata: [DONE]\n\n`;
 }
 
@@ -22,6 +30,7 @@ function chunk(delta: Record<string, unknown>, finishReason: string) {
  */
 async function pagingModel(options: { heedsWrapUp: boolean; pagesPerStep?: number }) {
   const sentTokens: number[] = [];
+  const outputCaps: number[] = [];
   const server = createServer(async (request, response) => {
     if (request.method !== "POST" || request.url !== "/v1/chat/completions") {
       request.resume();
@@ -30,13 +39,23 @@ async function pagingModel(options: { heedsWrapUp: boolean; pagesPerStep?: numbe
     }
     let raw = "";
     for await (const part of request) raw += String(part);
-    const { messages } = JSON.parse(raw) as { messages: unknown[] };
+    const body = JSON.parse(raw) as {
+      messages: unknown[];
+      max_tokens?: number;
+      max_completion_tokens?: number;
+    };
     const step = sentTokens.length;
-    sentTokens.push(estimateContextTokens(messages));
+    const inputTokens = estimateContextTokens(body.messages);
+    sentTokens.push(inputTokens);
+    outputCaps.push(body.max_completion_tokens ?? body.max_tokens ?? Number.POSITIVE_INFINITY);
     response.writeHead(200, { "content-type": "text/event-stream" });
     response.end(
       options.heedsWrapUp && raw.includes(JSON.stringify(WRAP_UP_PROMPT).slice(1, -1))
-        ? chunk({ role: "assistant", content: "Read pages 0 to 59; the rest are unread." }, "stop")
+        ? chunk(
+            { role: "assistant", content: "Read pages 0 to 59; the rest are unread." },
+            "stop",
+            inputTokens,
+          )
         : chunk(
             {
               role: "assistant",
@@ -48,6 +67,7 @@ async function pagingModel(options: { heedsWrapUp: boolean; pagesPerStep?: numbe
               })),
             },
             "tool_calls",
+            inputTokens,
           ),
     );
   });
@@ -57,6 +77,7 @@ async function pagingModel(options: { heedsWrapUp: boolean; pagesPerStep?: numbe
   if (!address || typeof address === "string") throw new Error("Fixture endpoint unavailable");
   return {
     sentTokens,
+    outputCaps,
     baseUrl: `http://127.0.0.1:${address.port}/v1`,
     close: async () => {
       server.close();
@@ -66,7 +87,7 @@ async function pagingModel(options: { heedsWrapUp: boolean; pagesPerStep?: numbe
   };
 }
 
-async function runHelper(baseUrl: string) {
+async function runHelper(baseUrl: string, contextWindow = 1_000_000) {
   const executeTool = vi.fn(async (_name: string, args: Record<string, unknown>) => ({
     page: args.page,
     // Each page is as large as a tool result may be when it enters the transcript.
@@ -80,7 +101,7 @@ async function runHelper(baseUrl: string) {
     instructions: "Use tools when useful.",
     history: [],
     usageOperationKind: "subagent",
-    ...HELPER_RUN_LIMITS,
+    ...RUN_LIMITS,
     tools: [
       {
         name: "read_page",
@@ -99,7 +120,7 @@ async function runHelper(baseUrl: string) {
       id: "fixture",
       baseUrl,
       allowPrivateEndpoint: true,
-      contextWindow: 1_000_000,
+      contextWindow,
     },
   };
   const events: AgentRuntimeEvent[] = [];
@@ -116,11 +137,9 @@ it("keeps a long helper loop on a wide model under its context budget and ends i
   try {
     const { events, executeTool } = await runHelper(model.baseUrl);
 
-    expect(executeTool).toHaveBeenCalledTimes(HELPER_RUN_LIMITS.wrapUpAfterToolCalls);
-    expect(model.sentTokens).toHaveLength(HELPER_RUN_LIMITS.wrapUpAfterToolCalls + 1);
-    expect(Math.max(...model.sentTokens)).toBeLessThanOrEqual(
-      HELPER_RUN_LIMITS.contextBudgetTokens,
-    );
+    expect(executeTool).toHaveBeenCalledTimes(RUN_LIMITS.wrapUpAfterToolCalls);
+    expect(model.sentTokens).toHaveLength(RUN_LIMITS.wrapUpAfterToolCalls + 1);
+    expect(Math.max(...model.sentTokens)).toBeLessThanOrEqual(RUN_LIMITS.contextBudgetTokens);
     expect(events.at(-1)).toEqual({
       type: "done",
       text: "Read pages 0 to 59; the rest are unread.",
@@ -135,8 +154,8 @@ it("ends a helper that keeps calling tools after it was told to finish", async (
   try {
     const { events, executeTool } = await runHelper(model.baseUrl);
 
-    expect(executeTool).toHaveBeenCalledTimes(HELPER_RUN_LIMITS.wrapUpAfterToolCalls);
-    expect(model.sentTokens).toHaveLength(HELPER_RUN_LIMITS.wrapUpAfterToolCalls + 1);
+    expect(executeTool).toHaveBeenCalledTimes(RUN_LIMITS.wrapUpAfterToolCalls);
+    expect(model.sentTokens).toHaveLength(RUN_LIMITS.wrapUpAfterToolCalls + 1);
     expect(events.at(-1)).toEqual({ type: "done", text: WRAP_UP_STOPPED_NOTE });
   } finally {
     await model.close();
@@ -148,8 +167,30 @@ it("runs no more tool calls than a helper allows when one step asks for several"
   try {
     const { executeTool } = await runHelper(model.baseUrl);
 
-    expect(executeTool).toHaveBeenCalledTimes(HELPER_RUN_LIMITS.wrapUpAfterToolCalls);
+    expect(executeTool).toHaveBeenCalledTimes(RUN_LIMITS.wrapUpAfterToolCalls);
   } finally {
     await model.close();
   }
 });
+
+// Krypton fork: after older results are shortened, the last reported usage plus several new results
+// overstates the input. Measured against the run's budget instead of the model's window, that left a
+// helper 1 output token, and it failed with "hit its output limit before writing a response".
+it.each([
+  [1_000_000, 10],
+  [200_000, 20],
+  [128_000, 10],
+])(
+  "keeps the whole output room on a %i window when a step returns %i large results",
+  async (contextWindow, pagesPerStep) => {
+    const model = await pagingModel({ heedsWrapUp: true, pagesPerStep });
+    try {
+      await runHelper(model.baseUrl, contextWindow);
+
+      expect(Math.max(...model.sentTokens)).toBeLessThanOrEqual(RUN_LIMITS.contextBudgetTokens);
+      expect(Math.min(...model.outputCaps)).toBe(DEFAULT_MODEL_MAX_TOKENS);
+    } finally {
+      await model.close();
+    }
+  },
+);

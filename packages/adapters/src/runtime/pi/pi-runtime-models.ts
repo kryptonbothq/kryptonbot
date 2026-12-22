@@ -20,8 +20,8 @@ import {
 import { DEFAULT_OPENROUTER_MODEL_ID } from "../../models/deployment-model.js";
 import { withDataRetention } from "../../models/endpoints/data-retention.js";
 import { withVertexRouting } from "../../models/endpoints/google-vertex-routing.js";
-import { supplementPiModels } from "../../pi-current-models.js"; // Krypton fork hook
 import type { turnMedia } from "../../models/endpoints/turn-media.js";
+import { supplementPiModels } from "../../pi-current-models.js"; // Krypton fork hook
 import { piBuiltinModels } from "./models/pi-builtin-models.js";
 import { PiRuntimeCredentialStore, toOAuthCredential } from "./models/pi-credentials.js";
 import {
@@ -38,7 +38,6 @@ import {
   registerOpenAiCompatibleRuntime,
 } from "./models/pi-openai-compatible-provider.js";
 import {
-  effectiveContextWindow,
   operatorMaxTokens,
   REASONING_MODEL_MAX_TOKENS,
   resolveCompletionMaxTokens,
@@ -228,12 +227,10 @@ export function modelsForRequest(
   return scopedRuntimeModels() ?? catalogModels();
 }
 
-export function modelForCompletion(
-  model: Model<Api>,
-  configuredMaxTokens?: number,
-  contextBudgetTokens?: number,
-): Model<Api> {
-  const contextWindow = effectiveContextWindow(model.contextWindow, contextBudgetTokens);
+// Krypton fork: the model keeps its real window. A run's context budget bounds the input when the
+// context is selected (runtime-context.ts); as a window here, the provider library would size the
+// reply against it from a stale input estimate and leave a helper 1 output token.
+export function modelForCompletion(model: Model<Api>, configuredMaxTokens?: number): Model<Api> {
   const maxTokens = resolveCompletionMaxTokens(
     model.maxTokens,
     configuredMaxTokens,
@@ -242,8 +239,8 @@ export function modelForCompletion(
     undefined,
     operatorMaxTokens(model),
   );
-  if (maxTokens === model.maxTokens && contextWindow === model.contextWindow) return model;
-  return { ...model, maxTokens, contextWindow };
+  if (maxTokens === model.maxTokens) return model;
+  return { ...model, maxTokens };
 }
 
 export interface RuntimeModelTarget {

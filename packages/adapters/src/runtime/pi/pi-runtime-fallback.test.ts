@@ -337,7 +337,7 @@ describe("Pi runtime transient model retries", () => {
     ]);
   });
 
-  it("caps output at the helper window before preparing its first call", async () => {
+  it("keeps the configured output on a helper whose context budget is below the model window", async () => {
     providerState.models.set(`${primary.provider}/${primary.id}`, {
       ...primary,
       contextWindow: 1_000_000,
@@ -353,7 +353,7 @@ describe("Pi runtime transient model retries", () => {
     await expect(run(input)).resolves.toContainEqual(
       expect.objectContaining({ type: "done", text: "Ready" }),
     );
-    expect(providerState.stream.mock.calls[0]![2].maxTokens).toBe(32_000);
+    expect(providerState.stream.mock.calls[0]![2].maxTokens).toBe(128_000);
   });
 
   it.each([

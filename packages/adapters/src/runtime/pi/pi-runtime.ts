@@ -37,6 +37,7 @@ import {
 import { sanitizeError } from "./pi-runtime-errors.js";
 import type { FallbackStreamState } from "./pi-runtime-fallback.js";
 import { fallbackAwareModelStream } from "./pi-runtime-fallback.js";
+import { withoutReportedUsage } from "./pi-runtime-limits.js";
 import type { RuntimeModelTarget } from "./pi-runtime-models.js";
 import {
   cardOutputCeiling,
@@ -225,11 +226,7 @@ export class PiAgentRuntime implements AgentRuntime {
         }
         const { models, model, apiKey } = selectedModel;
         const toolDefs = request.tools;
-        const completionModel = modelForCompletion(
-          model,
-          request.model.maxTokens,
-          request.contextBudgetTokens,
-        );
+        const completionModel = modelForCompletion(model, request.model.maxTokens);
         trackedBudget = toolCallBudgetFor(
           request.runId,
           typeof saved?.toolCallCount === "number" ? saved.toolCallCount : 0,
@@ -243,9 +240,7 @@ export class PiAgentRuntime implements AgentRuntime {
           apiKey,
           credentials: selectedModel.credentials,
         };
-        const computer = request.computerModel
-          ? computerTarget(request.computerModel, request.contextBudgetTokens)
-          : undefined;
+        const computer = request.computerModel ? computerTarget(request.computerModel) : undefined;
         let mode = savedMode?.mode ?? "main";
         // Where the current computer-mode span began; a resumed span is not known, so it is all.
         let computerFrom = 0;
@@ -330,7 +325,13 @@ export class PiAgentRuntime implements AgentRuntime {
             const prepared = contextPolicy.prepareContext(ctx, target.model, outputTokens);
             // The checkpoint keeps what the policy chose; the opening turn is added to each call.
             sentContext = { context: prepared, sourceLength: ctx.messages.length };
-            return wireContext(prepared);
+            const wired = wireContext(prepared);
+            const decision = contextPolicy.getDecision();
+            // Krypton fork: usage reported before results were shortened or dropped overstates this
+            // input, and the provider library would size the reply from it, down to 1 token.
+            return decision && (decision.truncatedToolResults || decision.droppedMessages)
+              ? withoutReportedUsage(wired)
+              : wired;
           } catch (error) {
             if (error instanceof ContextBudgetError) {
               getLogger().warn("model.context_limit.exceeded", {
