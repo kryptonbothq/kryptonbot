@@ -8,6 +8,7 @@ These settings change downloads; model and remote-computer providers still need 
 | ---------------------------------- | ---------------------------------------------------------------------------------------- |
 | Cannot fetch the installer         | Download it from your mirror or copy it locally                                          |
 | Cannot fetch Compose files         | `KRYPTON_DOWNLOAD_BASE`, `--local`, or `KRYPTON_DOWNLOAD_SKIP_EXISTING=1`                  |
+| Cannot find the latest release     | `KRYPTON_IMAGE_TAG` set to a release such as `v0.8.0`, or the Compose file settings above |
 | Cannot pull app or computer images | `KRYPTON_IMAGE`, `KRYPTON_IMAGE_TAG`, `KRYPTON_COMPUTER_IMAGE`, `KRYPTON_COMPUTER_IMAGE_TAG` |
 | Cannot pull Postgres or busybox    | `POSTGRES_IMAGE`, `BUSYBOX_IMAGE`, or Docker daemon `registry-mirrors`                   |
 

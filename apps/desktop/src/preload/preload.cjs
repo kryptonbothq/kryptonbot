@@ -13,14 +13,33 @@ function subscribe(channel) {
   };
 }
 
-// A tray click can reach the preload before the Shell mounts its Settings listener.
-const settingsListeners = new Set();
-let pendingSettings = false;
-ipcRenderer.on("desktop.settings.open", () => {
-  pendingSettings = settingsListeners.size === 0;
-  for (const listener of settingsListeners) listener();
-});
+/** Forward only the first payload, never the IPC event or extra arguments. */
+function subscribePayload(channel) {
+  return (listener) => {
+    const handler = (_event, payload) => listener(payload);
+    ipcRenderer.on(channel, handler);
+    return () => ipcRenderer.off(channel, handler);
+  };
+}
 
+// A tray click can reach the preload before the Shell mounts its Settings listener.
+function queuedSignal(channel) {
+  const listeners = new Set();
+  let pending = false;
+  ipcRenderer.on(channel, () => {
+    pending = listeners.size === 0;
+    for (const listener of listeners) listener();
+  });
+  return (listener) => {
+    listeners.add(listener);
+    if (pending) {
+      pending = false;
+      listener();
+    }
+    return () => listeners.delete(listener);
+  };
+}
+const onSetup = queuedSignal("desktop.pointAskSettings.open");
 contextBridge.exposeInMainWorld("kryptonDesktop", {
   platform: process.platform,
   app: {
@@ -34,19 +53,29 @@ contextBridge.exposeInMainWorld("kryptonDesktop", {
     get: () => ipcRenderer.invoke("desktop.appIcon.get"),
     set: (icon) => ipcRenderer.invoke("desktop.appIcon.set", icon),
   },
+  pointAskSettings: {
+    onSetup,
+    setup: (action, accelerator) =>
+      ipcRenderer.invoke("desktop.pointAskSettings.setup", action, accelerator),
+    get: () => ipcRenderer.invoke("desktop.pointAskSettings.get"),
+    set: (prefs) => ipcRenderer.invoke("desktop.pointAskSettings.set", prefs),
+  },
+  appearance: {
+    set: (preference) => ipcRenderer.invoke("desktop.appearance.set", preference),
+  },
   badge: {
     set: (count) => ipcRenderer.invoke("desktop.badge.set", count),
   },
   ...(process.platform === "darwin" && {
     tray: {
       setRecentBots: (bots) => ipcRenderer.invoke("desktop.tray.setRecentBots", bots),
-      onOpenBot: (listener) => {
-        const handler = (_event, botId) => listener(botId);
-        ipcRenderer.on("desktop.tray.openBot", handler);
-        return () => ipcRenderer.off("desktop.tray.openBot", handler);
-      },
+      onOpenBot: subscribePayload("desktop.tray.openBot"),
     },
   }),
+  bots: {
+    quitAndStopAvailable: () => ipcRenderer.invoke("desktop.bots.quitAndStopAvailable"),
+    quitAndStop: () => ipcRenderer.invoke("desktop.bots.quitAndStop"),
+  },
   computer: {
     managesHostChoice: true,
     requestAccess: () => ipcRenderer.invoke("desktop.computer.requestAccess"),
@@ -56,34 +85,24 @@ contextBridge.exposeInMainWorld("kryptonDesktop", {
   server: {
     change: () => ipcRenderer.invoke("desktop.server.change"),
     saved: () => ipcRenderer.invoke("desktop.server.saved"),
+    openWindow: (serverUrl) => ipcRenderer.invoke("desktop.server.openWindow", serverUrl),
     switch: (serverUrl) => ipcRenderer.invoke("desktop.server.switch", serverUrl),
   },
   settings: {
-    onOpen: (listener) => {
-      settingsListeners.add(listener);
-      if (pendingSettings) {
-        pendingSettings = false;
-        listener();
-      }
-      return () => {
-        settingsListeners.delete(listener);
-      };
-    },
+    onOpen: queuedSignal("desktop.settings.open"),
+    onComputer: queuedSignal("desktop.settings.computer"),
   },
   device: {
     state: () => ipcRenderer.invoke("desktop.device.state"),
     setAllowed: (allowed) => ipcRenderer.invoke("desktop.device.setAllowed", allowed),
+    setBrowserEgress: (botId, hosts) =>
+      ipcRenderer.invoke("desktop.device.setBrowserEgress", botId, hosts),
   },
   locale: {
     set: (locale) => ipcRenderer.invoke("desktop.locale.set", locale),
   },
   menu: {
-    onCommand: (listener) => {
-      // The IpcRendererEvent stays in the preload: the renderer only sees the command.
-      const handler = (_event, command) => listener(command);
-      ipcRenderer.on("desktop.menu.command", handler);
-      return () => ipcRenderer.off("desktop.menu.command", handler);
-    },
+    onCommand: subscribePayload("desktop.menu.command"),
   },
   monitoring: {
     enabled: () => ipcRenderer.invoke("desktop.monitoring.enabled"),
@@ -91,6 +110,19 @@ contextBridge.exposeInMainWorld("kryptonDesktop", {
   passkeys: {
     rpIds: () => ipcRenderer.invoke("desktop.passkeys.rpIds"),
   },
+  phoneAccess: {
+    state: () => ipcRenderer.invoke("desktop.phoneAccess.state"),
+    update: (config) => ipcRenderer.invoke("desktop.phoneAccess.update", config),
+  },
+  // Only builds signed for push should advertise it to the server.
+  ...(process.platform === "darwin" && process.argv.includes("--krypton-desktop-push")
+    ? {
+        push: {
+          token: () => ipcRenderer.invoke("desktop.push.token"),
+          takeOpened: () => ipcRenderer.invoke("desktop.push.takeOpened"),
+        },
+      }
+    : {}),
   // Only macOS ships a system recognizer helper; elsewhere dictation keeps its provider path.
   ...(process.platform === "darwin"
     ? {
@@ -99,12 +131,17 @@ contextBridge.exposeInMainWorld("kryptonDesktop", {
             ipcRenderer.invoke("desktop.speech.start", language, session),
           stop: (session) => ipcRenderer.invoke("desktop.speech.stop", session),
           abort: (session) => ipcRenderer.invoke("desktop.speech.abort", session),
-          onEvent: (listener) => {
-            // The IpcRendererEvent stays in the preload: the renderer only sees the payload.
-            const handler = (_event, payload) => listener(payload);
-            ipcRenderer.on("desktop.speech.event", handler);
-            return () => ipcRenderer.off("desktop.speech.event", handler);
-          },
+          onEvent: subscribePayload("desktop.speech.event"),
+        },
+      }
+    : {}),
+  // The Mac's own apps answer through a macOS helper.
+  ...(process.platform === "darwin" && process.argv.includes("--krypton-mac-apps")
+    ? {
+        macApps: {
+          cancel: (id) => ipcRenderer.invoke("desktop.macApps.cancel", id),
+          prepare: (request) => ipcRenderer.invoke("desktop.macApps.prepare", request),
+          perform: (ticket) => ipcRenderer.invoke("desktop.macApps.perform", ticket),
         },
       }
     : {}),
@@ -116,6 +153,26 @@ contextBridge.exposeInMainWorld("kryptonDesktop", {
           installed: () => ipcRenderer.invoke("desktop.pageApps.installed"),
           open: (appId) => ipcRenderer.invoke("desktop.pageApps.open", appId),
           uninstall: (appId) => ipcRenderer.invoke("desktop.pageApps.uninstall", appId),
+        },
+      }
+    : {}),
+  ...(process.argv.includes("--krypton-point-ask")
+    ? {
+        pointAsk: {
+          state: () => ipcRenderer.invoke("desktop.pointAsk.state"),
+          onState: subscribePayload("desktop.pointAsk.state"),
+          setBots: (bots, current, owner) =>
+            ipcRenderer.invoke("desktop.pointAsk.setBots", bots, current, owner),
+          transcribe: (language, pcm) =>
+            ipcRenderer.invoke("desktop.pointAsk.transcribe", language, pcm),
+          shareWindow: (id, enabled, consent) =>
+            ipcRenderer.invoke("desktop.pointAsk.shareWindow", id, enabled, consent),
+          highlight: (id, label, window) =>
+            ipcRenderer.invoke("desktop.pointAsk.highlight", id, label, window),
+          layout: (height) => ipcRenderer.invoke("desktop.pointAsk.layout", height),
+          sent: (session) => ipcRenderer.invoke("desktop.pointAsk.sent", session),
+          close: () => ipcRenderer.invoke("desktop.pointAsk.close"),
+          openInApp: (botId) => ipcRenderer.invoke("desktop.pointAsk.openInApp", botId),
         },
       }
     : {}),
@@ -146,25 +203,36 @@ contextBridge.exposeInMainWorld("kryptonDesktop", {
     check: () => ipcRenderer.invoke("desktop.update.check"),
     download: () => ipcRenderer.invoke("desktop.update.download"),
     install: () => ipcRenderer.invoke("desktop.update.install"),
+    onChange: subscribe("desktop.update.changed"),
   },
   oauth: {
     open: (url) => ipcRenderer.invoke("desktop.oauth.open", url),
     cancel: (url) => ipcRenderer.invoke("desktop.oauth.cancel", url),
-    onCallback: (listener) => {
-      // The IpcRendererEvent stays in the preload: the renderer only sees the code.
-      const handler = (_event, callback) => listener(callback);
-      ipcRenderer.on("desktop.oauth.callback", handler);
-      return () => ipcRenderer.off("desktop.oauth.callback", handler);
-    },
+    onCallback: subscribePayload("desktop.oauth.callback"),
   },
+  // Main starts the window with this argument where the OS hands krypton:// links back to this app.
+  ...(process.argv.includes("--krypton-sso-browser")
+    ? {
+        sso: {
+          prepare: () => ipcRenderer.invoke("desktop.sso.prepare"),
+          open: (authorizationUrl, nonce) =>
+            ipcRenderer.invoke("desktop.sso.open", authorizationUrl, nonce),
+          cancel: (nonce) => ipcRenderer.invoke("desktop.sso.cancel", nonce),
+          onCallback: subscribePayload("desktop.sso.callback"),
+          onComplete: subscribePayload("desktop.sso.complete"),
+        },
+      }
+    : {}),
   mcpBrowser: {
     clear: (serverId) => ipcRenderer.invoke("desktop.mcpBrowser.clear", serverId),
-    onOAuthCallback: (listener) => {
-      // The IpcRendererEvent stays in the preload: the renderer only sees the code.
-      const handler = (_event, callback) => listener(callback);
-      ipcRenderer.on("desktop.mcpBrowser.callback", handler);
-      return () => ipcRenderer.off("desktop.mcpBrowser.callback", handler);
-    },
+    ...(process.argv.includes("--krypton-sso-browser")
+      ? {
+          open: (serverId, authorizationUrl, sessionId) =>
+            ipcRenderer.invoke("desktop.mcpBrowser.open", serverId, authorizationUrl, sessionId),
+          cancel: (sessionId) => ipcRenderer.invoke("desktop.mcpBrowser.cancel", sessionId),
+        }
+      : {}),
+    onOAuthCallback: subscribePayload("desktop.mcpBrowser.callback"),
   },
 });
 
@@ -182,6 +250,17 @@ if (process.platform !== "darwin" && typeof window !== "undefined") {
     };
     sync();
     new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+  });
+}
+
+// The bundled offline recovery page loads in the app window over file://; remote pages never see this bridge.
+if (typeof window !== "undefined" && window.location?.protocol === "file:") {
+  contextBridge.exposeInMainWorld("kryptonOffline", {
+    platform: process.platform,
+    state: () => ipcRenderer.invoke("desktop.offline.state"),
+    retry: () => ipcRenderer.invoke("desktop.offline.retry"),
+    changeServer: () => ipcRenderer.invoke("desktop.offline.changeServer"),
+    onState: subscribePayload("desktop.offline.stateChanged"),
   });
 }
 

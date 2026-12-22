@@ -7,7 +7,7 @@ import {
   OPENAI_COMPATIBLE_PROVIDER_ID,
   OrganizationModelConnectInputSchema,
 } from "@krypton/contracts";
-import { organizationProviderChoices } from "@krypton/i18n/model-provider";
+import { modelApiKeyAdvice, organizationProviderChoices } from "@krypton/i18n/model-provider";
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text } from "react-native";
@@ -207,7 +207,7 @@ function OrganizationModels({ spaceId }: { spaceId: string }) {
         </SettingsGroup>
       ) : null}
       {adding ? (
-        <SettingsGroup accessibilityLabel={t`Add model`}>
+        <SettingsGroup accessibilityLabel={t`Add model`} footer={modelApiKeyAdvice()}>
           <MenuPickerMenu
             key="provider"
             label={t`Provider`}

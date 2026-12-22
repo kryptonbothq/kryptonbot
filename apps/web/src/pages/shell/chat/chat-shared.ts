@@ -9,6 +9,8 @@ export type PendingAttachment = {
   threadKey: string;
   file: File;
   previewUrl?: string;
+  /** Going out with a send under way, so it can no longer be removed. */
+  sending?: true;
 };
 
 /** Identity colour for bots the roster no longer knows about. */

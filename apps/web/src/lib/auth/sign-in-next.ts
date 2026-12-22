@@ -47,6 +47,7 @@ export function signInNext(next: string | null): string | null {
     next === API_KEYS_PAGE_PATH ||
     next === "/admin" ||
     next === "/admin/plugins" ||
+    next === "/admin/templates" ||
     next === "/admin/access" ||
     next === "/admin/defaults" ||
     // The model-connection email opens the connect step.
@@ -75,4 +76,20 @@ export function newAccountDestination(next: string | null): string {
   return next && isPlansDestination(next)
     ? `/onboarding${next.slice("/app".length)}`
     : "/onboarding";
+}
+
+// Krypton fork: /sign-up moves a signed-in user on. Only an account created on that page starts
+// onboarding; someone already signed in who opens /sign-up goes back to the app.
+let accountJustCreated = false;
+
+/** The sign-up form calls this once it has a session for the new account. */
+export function markAccountCreated(): void {
+  accountJustCreated = true;
+}
+
+/** Where /sign-up sends a signed-in user; reading it uses up the "just created" mark. */
+export function signedInSignUpDestination(next: string | null): string {
+  if (!accountJustCreated) return signInNext(next) ?? "/app";
+  accountJustCreated = false;
+  return newAccountDestination(next);
 }

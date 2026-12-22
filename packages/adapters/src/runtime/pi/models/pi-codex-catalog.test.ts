@@ -135,7 +135,7 @@ describe("fetchCodexCatalog", () => {
     expect(result.status).toBe("ok");
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     const [url, init] = fetchImpl.mock.calls[0]!;
-    expect(String(url)).toBe(`${CODEX_MODELS_ENDPOINT}?client_version=0.169.1`);
+    expect(String(url)).toBe(`${CODEX_MODELS_ENDPOINT}?client_version=0.177.1`);
     const headers = new Headers(init?.headers);
     expect(headers.get("authorization")).toBe(`Bearer ${ACCESS_TOKEN}`);
     expect(headers.get("chatgpt-account-id")).toBe(ACCOUNT_ID);
@@ -1166,6 +1166,20 @@ describe("applyCodexLiveCatalog", () => {
       expect(ModelCatalogEntrySchema.parse(entry).contextWindow).toBe(272000);
     },
   );
+
+  it("shows Astra once for a ChatGPT subscription that lists it", () => {
+    const id = "gpt-6.3-astra";
+    const merged = applyCodexLiveCatalog(
+      base,
+      oauthAuth,
+      liveFor({ "secret-a": [liveModel(id), liveModel(LUNA)] }),
+    );
+    const entries = merged.filter(
+      (entry) => entry.provider === CHATGPT_OAUTH_PROVIDER && entry.id === id,
+    );
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({ label: "GPT-6.3 Astra", subscription: true });
+  });
 
   it("adds Spark, which the bundled catalog lacks, when the account can call it", () => {
     expect(

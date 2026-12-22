@@ -33,6 +33,7 @@
       "@krypton/core/app-catalog": ["./shared/app-catalog"],
       "@krypton/core/messaging-providers": ["./shared/messaging-providers"],
       "@krypton/core/meeting-display": ["./shared/meeting-display"],
+      "@krypton/i18n/avatar-messages": ["./shared/avatar-messages"],
       "@krypton/i18n/meeting-status": ["./shared/meeting-status"],
       "@krypton/i18n/plugin-category-messages": ["./shared/plugin-category-messages"],
       "@krypton/i18n/avatar-set-request": ["./shared/avatar-set-request.prompt"],

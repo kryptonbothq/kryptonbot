@@ -19,24 +19,24 @@ describe("mobile response streaming preference", () => {
     vi.unstubAllEnvs();
   });
 
-  it("defaults to streaming off", async () => {
+  it("defaults to streaming on (Krypton streams live)", async () => {
     const { getCachedResponseStreamingEnabled, setResponseStreamingPreference } = await import(
       "./response-streaming"
     );
-    expect(getCachedResponseStreamingEnabled()).toBe(false);
-    await setResponseStreamingPreference("on");
     expect(getCachedResponseStreamingEnabled()).toBe(true);
+    await setResponseStreamingPreference("off");
+    expect(getCachedResponseStreamingEnabled()).toBe(false);
   });
 
-  it("loads a saved on preference and notifies subscribers", async () => {
+  it("loads a saved off preference and notifies subscribers", async () => {
     const { loadResponseStreamingPreference, subscribeResponseStreaming } = await import(
       "./response-streaming"
     );
-    store.set(RESPONSE_STREAMING_STORAGE_KEY, "on");
+    store.set(RESPONSE_STREAMING_STORAGE_KEY, "off");
     const listener = vi.fn();
     subscribeResponseStreaming(listener);
 
-    await expect(loadResponseStreamingPreference()).resolves.toBe("on");
+    await expect(loadResponseStreamingPreference()).resolves.toBe("off");
     expect(listener).toHaveBeenCalledOnce();
   });
 
@@ -54,8 +54,8 @@ describe("mobile response streaming preference", () => {
     const listener = vi.fn();
     subscribeResponseStreaming(listener);
 
-    const pending = setResponseStreamingPreference("on");
-    expect(getCachedResponseStreamingEnabled()).toBe(true);
+    const pending = setResponseStreamingPreference("off");
+    expect(getCachedResponseStreamingEnabled()).toBe(false);
     expect(listener).toHaveBeenCalledOnce();
     gate.resolve();
     await pending;
@@ -65,5 +65,26 @@ describe("mobile response streaming preference", () => {
     store.set(RESPONSE_STREAMING_STORAGE_KEY, "");
     const { loadResponseStreamingPreference } = await import("./response-streaming");
     await expect(loadResponseStreamingPreference()).resolves.toBe("on");
+  });
+
+  it("keeps a choice made while startup is reading storage", async () => {
+    const {
+      loadResponseStreamingPreference,
+      setResponseStreamingPreference,
+      getCachedResponseStreamingEnabled,
+    } = await import("./response-streaming");
+    const { getItemAsync } = await import("expo-secure-store");
+    const read = deferred<string | null>();
+    const started = deferred();
+    vi.mocked(getItemAsync).mockImplementationOnce(() => {
+      started.resolve();
+      return read.promise;
+    });
+    const loading = loadResponseStreamingPreference();
+    await started.promise;
+    await setResponseStreamingPreference("off");
+    read.resolve("on");
+    await expect(loading).resolves.toBe("off");
+    expect(getCachedResponseStreamingEnabled()).toBe(false);
   });
 });

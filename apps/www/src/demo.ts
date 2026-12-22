@@ -1,4 +1,6 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
+import type { DemoTrigger } from "./components/product-demo-when";
+
 type DemoCardLine<Text extends string = string> = {
   k: Text;
   v: Text;
@@ -16,6 +18,7 @@ export type DemoMessage<Text extends string = string> =
 export type DemoRoutine<Text extends string = string> = {
   name: Text;
   when: Text;
+  triggers?: DemoTrigger[];
   instruction?: Text;
   active?: boolean;
   runs?: DemoRoutineRun<Text>[];

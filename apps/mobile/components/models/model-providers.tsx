@@ -4,13 +4,10 @@ import type { MenuAction } from "@expo/ui/community/menu";
 import { ph } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import type { ModelCatalogEntry, ModelCredential } from "@krypton/contracts";
-import {
-  canonicalPiProviderId,
-  MAX_MODEL_CONNECTION_LABEL,
-  modelConnectionNames,
-} from "@krypton/contracts";
+import { canonicalPiProviderId, modelConnectionNames } from "@krypton/contracts";
 import { localizeModelEntry } from "@krypton/i18n/model-provider";
 import { useConfirmModelDisconnect } from "../../lib/models/model-disconnect";
+import { renameLabel } from "../../lib/models/rename-label";
 import { SettingsGroup, SettingsRow } from "../settings/settings-group";
 import { useRef } from "react";
 import { Alert, Platform, StyleSheet, Text, View } from "react-native";
@@ -93,6 +90,7 @@ export function ModelProviders({
     modelConnectionNames(
       localizeModelEntry(catalogEntry(credential) ?? { provider: credential.provider }),
       credential,
+      credentials,
     );
   // The member's priority order: runs start on a provider's first connection of any kind, its
   // primary, and fail over only within the same kind (sign-in to sign-in, API key to API key).
@@ -138,7 +136,7 @@ export function ModelProviders({
           {
             text: t`Save`,
             onPress: (value?: string) => {
-              const label = value?.trim().slice(0, MAX_MODEL_CONNECTION_LABEL);
+              const label = renameLabel(value);
               if (label && label !== credential.label) onRename(credential, label);
             },
           },
@@ -179,17 +177,24 @@ export function ModelProviders({
           .filter(Boolean)
           .join(" · ");
         const actions: MenuAction[] = [
-          ...(Platform.OS === "ios" ? [{ id: "rename", title: t`Rename` }] : []),
+          ...(Platform.OS === "ios"
+            ? [{ id: "rename", title: t`Rename`, image: "pencil" as const }]
+            : []),
           ...(shared(credential) && !isPrimary(credential)
             ? [{ id: "primary", title: t`Make primary` }]
             : []),
           ...moves(position),
           ...(credential.authKind !== "oauth"
-            ? [{ id: "manage", title: t`Replace API key` }]
+            ? [{ id: "manage", title: t`Replace API key`, image: "key" as const }]
             : credential.reconnectRequired
-              ? [{ id: "manage", title: t`Sign in again` }]
+              ? [{ id: "manage", title: t`Sign in again`, image: "arrow.clockwise" as const }]
               : []),
-          { id: "disconnect", title: t`Disconnect`, attributes: { destructive: true } },
+          {
+            id: "disconnect",
+            title: t`Disconnect`,
+            image: "minus.circle",
+            attributes: { destructive: true },
+          },
         ];
         const row = (
           <RowMenu
@@ -247,7 +252,7 @@ export function ModelProviders({
           row
         );
       })}
-      <SettingsRow key="add" title={t`Add provider`} onPress={onAdd} />
+      <SettingsRow key="add" title={t`Add provider`} tinted onPress={onAdd} />
     </SettingsGroup>
   );
 }

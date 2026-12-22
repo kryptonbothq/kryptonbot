@@ -277,8 +277,15 @@ export default function Profile() {
                   key={passkey.id}
                   actions={[
                     // Alert.prompt, which renames, exists only on iOS.
-                    ...(Platform.OS === "ios" ? [{ id: "rename", title: t`Rename` }] : []),
-                    { id: "delete", title: t`Delete`, attributes: { destructive: true } },
+                    ...(Platform.OS === "ios"
+                      ? [{ id: "rename", title: t`Rename`, image: "pencil" as const }]
+                      : []),
+                    {
+                      id: "delete",
+                      title: t`Delete`,
+                      image: "trash",
+                      attributes: { destructive: true },
+                    },
                   ]}
                   colorScheme={colorScheme}
                   onPressAction={(event) =>
@@ -334,7 +341,14 @@ export default function Profile() {
             {trustedSites.map((site) => (
               <MenuView
                 key={site}
-                actions={[{ id: "remove", title: t`Remove`, attributes: { destructive: true } }]}
+                actions={[
+                  {
+                    id: "remove",
+                    title: t`Remove`,
+                    image: "trash",
+                    attributes: { destructive: true },
+                  },
+                ]}
                 colorScheme={colorScheme}
                 onPressAction={() => removeTrustedSite(site)}
                 title={site}
@@ -345,6 +359,13 @@ export default function Profile() {
           </SettingsGroup>
         ) : null}
 
+        <SettingsGroup>
+          <SettingsRow
+            title={t`Meeting recordings`}
+            chevron="right"
+            onPress={() => router.push({ pathname: "/meetings", params: { record: "saved" } })}
+          />
+        </SettingsGroup>
         <SettingsGroup>
           <SettingsRow
             accessibilityRole="button"

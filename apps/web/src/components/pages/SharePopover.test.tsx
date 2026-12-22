@@ -1,6 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 // @vitest-environment jsdom
 
+import { deferred } from "@krypton/core/test-async";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
@@ -70,3 +71,40 @@ it("says under a choice only what its title does not", async () => {
   ]);
   await act(async () => root.unmount());
 });
+
+it.each([true, false])(
+  "discards late copy feedback after a link change (success %s)",
+  async (ok) => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const write = deferred<void>();
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText: () => write.promise } });
+    const root = createRoot(document.body.appendChild(document.createElement("div")));
+    const show = (shareUrl: string) =>
+      act(async () =>
+        root.render(
+          <SharePopover
+            title="Plan"
+            owner={{ name: "Example", image: null }}
+            visibility="link"
+            shareUrl={shareUrl}
+            open
+            onOpenChange={() => {}}
+            onVisibilityChange={() => {}}
+          />,
+        ),
+      );
+    await show("https://example.org/a");
+    const copy = Array.from(document.querySelectorAll("button")).find(
+      (button) => button.textContent === "Copy link",
+    );
+    await act(async () => copy!.click());
+    await show("https://example.org/b");
+    await act(async () => {
+      if (ok) write.resolve();
+      else write.reject(new Error("Unavailable"));
+    });
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+    expect(document.body.textContent).toContain("Copy link");
+    await act(async () => root.unmount());
+  },
+);

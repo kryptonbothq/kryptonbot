@@ -1,5 +1,6 @@
 // Modified for the Krypton fork, October 2026: Providers settings section; a Providers connection to focus.
 // Modified for the Krypton fork, November 2026: keep the Sign in with GitHub return through redirects.
+import type { AnalyticsScreen } from "@krypton/contracts";
 import { carryPlanSelection } from "../../lib/billing/plan-selection";
 
 const SETTINGS_SECTIONS = [
@@ -11,6 +12,7 @@ const SETTINGS_SECTIONS = [
   "models",
   "memory",
   "voice",
+  "live",
   "confirmations",
   "vault",
   "messaging",
@@ -34,6 +36,7 @@ export type ShellOverlay =
       kind: "settings";
       section: SettingsSection;
       spaceId: string | null;
+      provider?: string | null;
       /** Krypton fork: the Providers connection to scroll to and highlight. */
       focusCredentialId?: string | null;
     }
@@ -47,6 +50,7 @@ export type ShellOverlay =
 const OVERLAY_KEYS = [
   "settings",
   "space",
+  "provider",
   "integrations",
   "skills",
   "templates",
@@ -63,11 +67,14 @@ export function isSettingsSection(value: string): value is SettingsSection {
 export function readShellOverlay(params: URLSearchParams): ShellOverlay {
   const section = params.get("settings");
   if (section !== null) {
+    const resolvedSection = isSettingsSection(section) ? section : "general";
+    const provider = resolvedSection === "models" ? params.get("provider") || null : null;
     const focusCredentialId = params.get("connection");
     return {
       kind: "settings",
-      section: isSettingsSection(section) ? section : "general",
+      section: resolvedSection,
       spaceId: params.get("space") || null,
+      ...(provider ? { provider } : {}),
       ...(focusCredentialId ? { focusCredentialId } : {}),
     };
   }
@@ -91,6 +98,9 @@ export function withShellOverlay(params: URLSearchParams, overlay: ShellOverlay)
   if (overlay?.kind === "settings") {
     next.set("settings", overlay.section);
     if (overlay.spaceId) next.set("space", overlay.spaceId);
+    if (overlay.section === "models" && overlay.provider) {
+      next.set("provider", overlay.provider);
+    }
     if (overlay.focusCredentialId) next.set("connection", overlay.focusCredentialId);
   } else if (overlay?.kind === "mcp") {
     next.set("mcp", overlay.serverId ?? "");
@@ -118,4 +128,13 @@ export function shellOverlaySearch(params: URLSearchParams): string {
     if (value) next.set(key, value);
   }
   return searchString(next);
+}
+
+/** Map an open shell overlay to its allowlisted analytics screen name. */
+export function shellOverlayAnalyticsScreen(overlay: ShellOverlay): AnalyticsScreen | undefined {
+  if (!overlay) return undefined;
+  if (overlay.kind === "settings") {
+    return overlay.section === "computer" ? "computer" : "settings";
+  }
+  return overlay.kind;
 }

@@ -29,13 +29,20 @@ describe("desktop child windows", () => {
     "krypton-mcp-oauth",
     "krypton-mcp-oauth:session",
     "krypton-sso-oauth",
-    "krypton-app-connect",
-    "krypton-plugin-connect",
   ])("keeps the intentional %s flow in an Electron popup", (frameName) => {
     expect(
       shouldOpenInAppPopup(appOrigin, "https://provider.example.com/authorize", frameName),
     ).toBe(true);
   });
+
+  it.each(["krypton-app-connect", "krypton-plugin-connect"])(
+    "opens %s in the user's regular browser",
+    (frameName) => {
+      expect(
+        shouldOpenInAppPopup(appOrigin, "https://provider.example.com/authorize", frameName),
+      ).toBe(false);
+    },
+  );
 
   it("rejects malformed URLs and non-HTTPS third-party targets", () => {
     expect(shouldOpenInAppPopup(appOrigin, "not a url", "krypton-model-oauth")).toBe(false);

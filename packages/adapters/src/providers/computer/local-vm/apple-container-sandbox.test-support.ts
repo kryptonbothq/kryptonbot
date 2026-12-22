@@ -52,6 +52,17 @@ if (command === "exec") {
   const requested = execAt >= 0 ? rest.slice(rest.indexOf("timeout", execAt) + 4) : [];
   if (requested[0] === "echo") { process.stdout.write(requested.slice(1).join(" ") + "\\n"); process.exit(0); }
   const script = rest.join(" ");
+  if (script.includes('printf "KRYPTON_DESKTOP=')) {
+    process.stdout.write("KRYPTON_DESKTOP=0:view-token\\n");
+    process.exit(0);
+  }
+  if (script.includes("/usr/local/bin/krypton-page-browser")) {
+    const request = JSON.parse(stdin);
+    process.stdout.write(JSON.stringify({
+      ok: true, completed: request.actions.length, url: "https://example.test/login", title: "Sign in"
+    }));
+    process.exit(0);
+  }
   if (script.includes("mkdir -p -- '/home/krypton'")) process.exit(0);
   if (script.includes("/dev/tcp/127.0.0.1/6080") || script.includes("krypton-write")) process.exit(0);
   if (script.includes("sleep")) setInterval(() => {}, 1000);

@@ -1,6 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { getRouter, isProcedure, onError } from "@orpc/server";
+import { getRouter, isProcedure, ORPCError, onError } from "@orpc/server";
 import { RPCHandler } from "@orpc/server/fetch";
+import { NATIVE_DEVICE_HEADER } from "@krypton/contracts";
 import { databaseOutage } from "@krypton/db";
 import { enrichLogContext } from "@krypton/logging";
 import type { Hono } from "hono";
@@ -15,6 +16,26 @@ import {
 } from "../rpc-errors.js";
 import { clientBuildMiddleware, readDeployedWebBuild } from "./client-build.js";
 import { rpcBodyLimit } from "./request-body-limit.js";
+
+type StreamSession = { actor: { userId: string; spaceId: string }; spacePaused?: boolean };
+
+export function streamStillAuthorized(
+  previous: StreamSession,
+  current: StreamSession | null,
+  requestedSpace: string,
+) {
+  if (current?.actor.userId !== previous.actor.userId) return false;
+  // The server can choose another live landing Space when the previous one pauses.
+  // End the old subscription in either case, but let an implicit selection reconnect.
+  if (current.actor.spaceId !== previous.actor.spaceId) {
+    if (requestedSpace) return false;
+    throw new ORPCError("SERVICE_UNAVAILABLE");
+  }
+  // A pause changes available topics. Retry with fresh subscriptions instead
+  // of reporting a revoked session, which permanently stops followStream.
+  if (current.spacePaused !== previous.spacePaused) throw new ORPCError("SERVICE_UNAVAILABLE");
+  return true;
+}
 
 /** `/rpc/*`: every procedure, with the signed-in member it acts as. */
 export function mountRpcRoute(
@@ -42,6 +63,9 @@ export function mountRpcRoute(
     }),
   );
   const limitRpcBody = rpcBodyLimit(env.maxUploadSizeBytes);
+  // Coalesce simultaneous in-flight SSE auth rechecks for the same session and space selector
+  // without caching past completion, so revocations are never delayed.
+  const authRecheckInFlight = new Map<string, Promise<boolean>>();
   app.use("/rpc/*", async (c, next) => {
     if (crossSiteCookieRequest(c.req.raw, env)) {
       return c.json({ error: "Request origin is not allowed." }, 403);
@@ -53,25 +77,48 @@ export function mountRpcRoute(
     if (actor) {
       enrichLogContext({ "user.id": actor.userId, "space.id": actor.spaceId });
     }
+    const requestedSpaceHeader = c.req.header("x-krypton-space-id") ?? "";
+    const recheckKey =
+      actor && session?.sessionId
+        ? `${session.sessionId}:${requestedSpaceHeader}:${actor.spaceId}:${session.spacePaused}`
+        : undefined;
     const { matched, response } = await rpc.handle(c.req.raw, {
       prefix: "/rpc",
       context: {
         actor,
+        spacePaused: session?.spacePaused,
+        userLabs: session?.userLabs,
         sessionId: session?.sessionId,
         browserSessionCookie: c.req.header("authorization") ? undefined : c.req.header("cookie"),
-        nativeSessionId:
-          c.req.header("origin") === "krypton://" &&
-          c.req.header("authorization")?.startsWith("Bearer ")
-            ? session?.sessionId
-            : undefined,
+        desktopDevice: desktopDeviceRequest(c.req.raw),
+        nativeSessionId: nativeDeviceRequest(c.req.raw) ? session?.sessionId : undefined,
         signal: c.req.raw.signal,
         // Same user in the same space, so leaving the space also ends a stream.
         // A database failure rejects this check; only a missing membership is unauthorized.
         stillAuthorized: async () => {
-          const current = (await requestSession(c.req.raw, true))?.actor;
-          return Boolean(
-            actor && current?.userId === actor.userId && current.spaceId === actor.spaceId,
-          );
+          if (!actor) return false;
+          if (recheckKey) {
+            const inFlight = authRecheckInFlight.get(recheckKey);
+            if (inFlight) return inFlight;
+          }
+          const check = (async () => {
+            const current = await requestSession(c.req.raw, true);
+            return streamStillAuthorized(
+              { actor, spacePaused: session?.spacePaused },
+              current,
+              requestedSpaceHeader,
+            );
+          })();
+          if (recheckKey) {
+            authRecheckInFlight.set(recheckKey, check);
+            const clear = () => {
+              if (authRecheckInFlight.get(recheckKey) === check) {
+                authRecheckInFlight.delete(recheckKey);
+              }
+            };
+            check.then(clear, clear);
+          }
+          return check;
         },
       },
     });
@@ -89,6 +136,20 @@ export function mountRpcRoute(
 export function cookieAuthenticated(request: Request): boolean {
   if (!request.headers.has("cookie")) return false;
   return !request.headers.get("authorization")?.startsWith("Bearer ");
+}
+
+/**
+ * A request from an app that can answer device requests on its own machine: the mobile app with
+ * its bearer token, or the desktop app's page with its cookie. The device key each request
+ * carries, not this check, is what ties a request to one running app.
+ */
+export function nativeDeviceRequest(request: Request): boolean {
+  const bearer = request.headers.get("authorization")?.startsWith("Bearer ") === true;
+  return bearer ? request.headers.get("origin") === "krypton://" : desktopDeviceRequest(request);
+}
+
+function desktopDeviceRequest(request: Request) {
+  return cookieAuthenticated(request) && request.headers.get(NATIVE_DEVICE_HEADER) === "1";
 }
 
 /**

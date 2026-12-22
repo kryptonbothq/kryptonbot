@@ -23,7 +23,8 @@ export async function loadConfig(env: NodeJS.ProcessEnv = process.env): Promise<
   }
   const url = env.KRYPTON_URL || saved.url;
   // A saved key goes only to the server it was saved for, never to one the environment names.
-  const sameServer = !env.KRYPTON_URL || env.KRYPTON_URL.replace(/\/+$/, "") === saved.url;
+  const sameServer =
+    !env.KRYPTON_URL || env.KRYPTON_URL.replace(/\/+$/, "") === saved.url?.replace(/\/+$/, "");
   const key = env.KRYPTON_API_KEY || (sameServer ? saved.key : undefined);
   return url && key ? { url: url.replace(/\/+$/, ""), key } : null;
 }

@@ -15,6 +15,7 @@ import {
 } from "@krypton/contracts/billing";
 import {
   billingDate,
+  formatComputerHoursLeft,
   ownKeySubscriptionCents,
   subscribedTier,
   subscriptionLive,
@@ -193,7 +194,9 @@ function formatSummary(spaceId: string, status: BillingStatus): Result<"billingO
     date: date ? dateFormat.format(new Date(date.at)) : "",
     balance: status.balanceUsd == null ? "" : currency(status.balanceUsd),
     computerHours:
-      status.computerHoursLeft == null ? "" : hoursFormat.format(status.computerHoursLeft),
+      status.computerHoursLeft == null
+        ? ""
+        : formatComputerHoursLeft(status.computerHoursLeft, "en-US"),
     computerResetDate: status.computerHoursResetAt
       ? dateFormat.format(new Date(status.computerHoursResetAt))
       : "",

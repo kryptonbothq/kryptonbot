@@ -1,4 +1,5 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
+import { bestEffort } from "@krypton/logging/best-effort";
 import type { AppearancePreference, ResolvedAppearance } from "@krypton/ui-tokens";
 import {
   normalizeAppearancePreference,
@@ -44,12 +45,20 @@ export function applyResolvedAppearance(
   }
 }
 
+function syncDesktopAppearance(preference: AppearancePreference): void {
+  if (typeof window === "undefined") return;
+  const set = window.kryptonDesktop?.appearance?.set;
+  if (!set) return;
+  void bestEffort("sync desktop window appearance", set(preference));
+}
+
 export function applyUiAppearance(
   preference: AppearancePreference = uiAppearancePreference.get(),
   system: ResolvedAppearance = readSystemAppearance(),
 ): ResolvedAppearance {
   const resolved = resolveAppearance(preference, system);
   applyResolvedAppearance(resolved);
+  syncDesktopAppearance(preference);
   return resolved;
 }
 

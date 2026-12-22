@@ -1,0 +1,10 @@
+// Modified for the Krypton fork, November 2026: application identity and runtime namespace.
+import { newestMessageSeq, threadWindowMessages } from "@krypton/core";
+import type { MobileMessage } from "../api/mobile-types";
+
+export function displayedFrontierSeq(
+  messages: readonly MobileMessage[],
+  newerCursor: number | null,
+): number | undefined {
+  return newestMessageSeq(threadWindowMessages(messages, newerCursor)) ?? undefined;
+}

@@ -6,6 +6,7 @@ import type {
   ToolSearchHit,
 } from "@krypton/adapter-kit";
 import { bestEffort } from "@krypton/logging";
+import { appendPresetsOutsideCatalog } from "../../integrations/connect-app.js";
 import type { ToolSearchSource } from "./tool-search.js";
 
 /** Shorter words ("use", "the", "app") would match the start of too many app names. */
@@ -26,6 +27,7 @@ export function appCatalogSource(
   providers: readonly ManagedConnectorProvider[],
   context: AdapterContext,
   connectable: (slug: string) => boolean = () => true,
+  fallbackEntries?: () => Promise<ConnectorCatalogItem[]>,
 ): ToolSearchSource {
   const catalog = async () => {
     const results = await Promise.all(
@@ -33,9 +35,8 @@ export function appCatalogSource(
         bestEffort(`app catalog ${provider.describe().id}`, provider.catalog(context)),
       ),
     );
-    const entries = results
+    const managedEntries = results
       .flatMap((result) => result ?? [])
-      .filter((entry) => connectable(entry.slug))
       .map((entry) =>
         context.connectedConnections?.some(
           (account) =>
@@ -45,7 +46,11 @@ export function appCatalogSource(
           ? { ...entry, connected: true }
           : entry,
       );
-    return { entries, incomplete: results.includes(undefined) };
+    const extra = fallbackEntries ? await bestEffort("mcp preset catalog", fallbackEntries()) : [];
+    const entries = appendPresetsOutsideCatalog(managedEntries, extra ?? []).filter((entry) =>
+      connectable(entry.slug),
+    );
+    return { entries, incomplete: extra === undefined || results.includes(undefined) };
   };
   return {
     label: "apps",

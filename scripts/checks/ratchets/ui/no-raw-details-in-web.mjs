@@ -1,0 +1,9 @@
+// Modified for the Krypton fork, November 2026: application identity and runtime namespace.
+export const message =
+  "Do not use a raw <details> element in the web app. Use Disclosure from @krypton/ui-web so disclosure affordances, animations, and RTL icons stay consistent.";
+
+export const include = ["apps/web/src/**/*.{ts,tsx}"];
+
+export const exclude = ["**/*.{test,spec}.*"];
+
+export const pattern = /<details[\s>/]/g;

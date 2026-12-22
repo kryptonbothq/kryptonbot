@@ -10,7 +10,7 @@ import {
   THREAD_LOCK_TRANSACTION_OPTIONS,
 } from "@krypton/db";
 import { bestEffort } from "@krypton/logging";
-import { McpReauthorizationRequiredError } from "./mcp-oauth-errors.js";
+import { McpReauthorizationRequiredError } from "./oauth/mcp-oauth-errors.js";
 
 const RECENT_MESSAGES = 50;
 
@@ -30,11 +30,9 @@ export async function reportExpiredMcpSignIn(
   deps: { prisma: PrismaClient; events?: Partial<Pick<ThreadEvents, "notify">> },
   context: { runId?: string; botId?: string; signal: AbortSignal },
   server: Pick<McpServer, "id" | "name" | "transport" | "endpoint">,
-  error: unknown,
 ): Promise<void> {
   const events = deps.events;
   if (!events?.notify || context.signal.aborted || !context.runId || !context.botId) return;
-  if (!needsMcpReauthorization(error)) return;
   await bestEffort(
     "post the MCP reconnect card",
     postMcpReconnectCard(

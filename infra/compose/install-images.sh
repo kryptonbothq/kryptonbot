@@ -3,19 +3,20 @@
 
 set -Eeuo pipefail
 
-DOWNLOAD_BASE="${KRYPTON_DOWNLOAD_BASE:-}"
-while [[ "$DOWNLOAD_BASE" == */ ]]; do
-  DOWNLOAD_BASE="${DOWNLOAD_BASE%/}"
+download_base="${KRYPTON_DOWNLOAD_BASE:-}"
+while [[ "$download_base" == */ ]]; do
+  download_base="${download_base%/}"
 done
-case "$DOWNLOAD_BASE" in
+case "$download_base" in
   "") ;;
   https://*) ;;
   *)
-    echo "Krypton setup failed: KRYPTON_DOWNLOAD_BASE must use https." >&2
-    exit 1
+    if [[ -n "${KRYPTON_DOWNLOAD_BASE:-}" ]]; then
+      echo "Krypton setup failed: KRYPTON_DOWNLOAD_BASE must use https." >&2
+      exit 1
+    fi
     ;;
 esac
-readonly DOWNLOAD_BASE
 
 readonly COMPOSE_FILE="docker-compose.images.yml"
 # Optional operator overlay, layered after the base file the way Compose itself does by default.
@@ -67,7 +68,7 @@ for arg in "$@"; do
   esac
 done
 
-if [[ -z "$DOWNLOAD_BASE" && "$skip_existing" != true ]]; then
+if [[ -z "$download_base" && "$skip_existing" != true ]]; then
   echo "Set KRYPTON_DOWNLOAD_BASE to the reviewed fork commit's HTTPS download URL, or use --local." >&2
   exit 1
 fi
@@ -229,7 +230,7 @@ curl_download() {
 
 download() {
   local filename="$1"
-  local url="${DOWNLOAD_BASE}/${filename}"
+  local url
 
   if [[ "$skip_existing" == true && -e "$filename" ]]; then
     echo "Using local ${filename}"
@@ -239,8 +240,8 @@ download() {
     fail "--offline cannot download missing ${filename}; copy it into the working directory first."
   fi
 
-  [[ -n "$DOWNLOAD_BASE" ]] || fail "${filename} is missing locally; set KRYPTON_DOWNLOAD_BASE to a reviewed fork commit."
-
+  [[ -n "$download_base" ]] || fail "${filename} is missing locally; set KRYPTON_DOWNLOAD_BASE to a reviewed fork commit."
+  url="${download_base}/${filename}"
   temporary_file=$(mktemp "./${filename}.tmp.XXXXXX")
   if ! curl_download "$url" "$temporary_file"; then
     fail "could not download ${filename} from ${url}. Set HTTP_PROXY/HTTPS_PROXY in the shell or .env (NO_PROXY for localhost), or pre-place the file and use --local / --offline."
@@ -249,8 +250,28 @@ download() {
   temporary_file=""
 }
 
+updater_default_supported() {
+  local os security
+  [[ "$(uname -s)" == Linux ]] || return 1
+  [[ "$offline" != true && "$pull_never" != true ]] || return 1
+  [[ -z "${DOCKER_HOST:-}" ]] || return 1
+  [[ "$PWD" != *:* && "$PWD" != *[[:space:]]* ]] || return 1
+  if [[ "$prepare_only" != true ]]; then
+    [[ -S /var/run/docker.sock ]] || return 1
+    os=$(docker info --format '{{.OperatingSystem}}' 2>/dev/null) || return 1
+    [[ "$os" != *"Docker Desktop"* ]] || return 1
+    security=$(docker info --format '{{json .SecurityOptions}}' 2>/dev/null) || security=""
+    [[ "$security" != *rootless* ]] || return 1
+  fi
+  return 0
+}
+
 create_env() {
   local generated_encryption_key=false
+  local enable_updater=false
+  if updater_default_supported; then
+    enable_updater=true
+  fi
   umask 077
   temporary_file=$(mktemp "./${ENV_FILE}.tmp.XXXXXX")
 
@@ -274,6 +295,23 @@ create_env() {
         ;;
       "SANDBOX_SUPERVISOR_TOKEN="|"KRYPTON_UPDATER_TOKEN=")
         printf '%s=%s\n' "${line%%=*}" "$(openssl rand -hex 32)"
+        ;;
+      "# COMPOSE_PROFILES=updater")
+        if [[ "$enable_updater" == true ]]; then
+          printf 'COMPOSE_PROFILES=updater\n'
+        else
+          printf '%s\n' "$line"
+        fi
+        ;;
+      "# KRYPTON_DEPLOY_DIR=/srv/krypton")
+        if [[ "$enable_updater" == true ]]; then
+          printf 'KRYPTON_DEPLOY_DIR=%s\n' "$PWD"
+          if [[ -n "$override_present" ]]; then
+            printf 'KRYPTON_COMPOSE_FILE=%s:%s\n' "$COMPOSE_FILE" "$OVERRIDE_FILE"
+          fi
+        else
+          printf '%s\n' "$line"
+        fi
         ;;
       *)
         printf '%s\n' "$line"

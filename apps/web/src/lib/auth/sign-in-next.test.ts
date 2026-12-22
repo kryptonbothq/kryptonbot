@@ -1,5 +1,10 @@
 import { expect, it } from "vitest";
-import { newAccountDestination, signInNext } from "./sign-in-next.js";
+import {
+  markAccountCreated,
+  newAccountDestination,
+  signedInSignUpDestination,
+  signInNext,
+} from "./sign-in-next.js";
 
 it("returns to integration setup, plugin admin, MCP sign-in and invite links only", () => {
   expect(signInNext("/integrations/setup")).toBe("/integrations/setup");
@@ -7,6 +12,7 @@ it("returns to integration setup, plugin admin, MCP sign-in and invite links onl
   expect(signInNext("/account-data/import")).toBe("/account-data/import");
   expect(signInNext("/account/api-keys")).toBe("/account/api-keys");
   expect(signInNext("/admin/plugins")).toBe("/admin/plugins");
+  expect(signInNext("/admin/templates")).toBe("/admin/templates");
   expect(signInNext("/onboarding/model")).toBe("/onboarding/model");
   expect(signInNext("/onboarding/model/../../app")).toBeNull();
   expect(signInNext("/mcp/oauth/callback?code=c&state=s")).toBe(
@@ -72,4 +78,18 @@ it("carries a pricing plan through sign-in or new-account onboarding", () => {
   const link = "/app?plans=pro&interval=month";
   expect(signInNext(link)).toBe(link);
   expect(newAccountDestination(link)).toBe("/onboarding?plans=pro&interval=month");
+});
+
+// Krypton fork (owner 2026-12-09): someone already signed in who opens /sign-up is not a new account.
+it("sends an existing session on /sign-up to the app, and only a just-created account to onboarding", () => {
+  const plans = "/app?plans=pro&interval=month";
+  expect(signedInSignUpDestination(null)).toBe("/app");
+  expect(signedInSignUpDestination(plans)).toBe(plans);
+  expect(signedInSignUpDestination("https://evil.example")).toBe("/app");
+  markAccountCreated();
+  expect(signedInSignUpDestination(plans)).toBe("/onboarding?plans=pro&interval=month");
+  // The mark is used once: opening /sign-up again later goes back to the app.
+  expect(signedInSignUpDestination(null)).toBe("/app");
+  markAccountCreated();
+  expect(signedInSignUpDestination(null)).toBe("/onboarding");
 });

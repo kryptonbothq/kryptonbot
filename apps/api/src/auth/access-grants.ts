@@ -1,4 +1,4 @@
-import type { AccessGrant, AccessGrantInput, ByokTier } from "@krypton/contracts";
+import type { AccessGrant, AccessGrantInput, ByokTier, CreditCodeSummary } from "@krypton/contracts";
 import { AccessGrantInputSchema, ByokTierSchema } from "@krypton/contracts";
 import { ClientError } from "@krypton/core";
 import type { Prisma, PrismaClient } from "@krypton/db";
@@ -40,6 +40,28 @@ export async function listAccessGrants(prisma: PrismaClient): Promise<AccessGran
     include: WITH_CREATOR,
   });
   return rows.map(accessGrantDto);
+}
+
+export async function listCreditCodes(
+  prisma: PrismaClient,
+  codes: ReadonlyMap<string, CreditCode> | undefined,
+  webOrigin: string,
+): Promise<CreditCodeSummary[]> {
+  if (!codes || codes.size === 0) return [];
+  const entries = [...codes.values()];
+  const grouped = await prisma.accessGrant.groupBy({
+    by: ["code"],
+    where: { code: { in: entries.map((entry) => entry.code) } },
+    _count: { _all: true },
+  });
+  const counts = new Map(grouped.map((row) => [row.code, row._count._all]));
+  return entries.map((entry) => ({
+    code: entry.code,
+    url: new URL(`/redeem/${encodeURIComponent(entry.code)}`, webOrigin).href,
+    creditCents: entry.creditCents,
+    claims: counts.get(entry.code) ?? 0,
+    maxClaims: entry.maxClaims,
+  }));
 }
 
 export async function createAccessGrant(

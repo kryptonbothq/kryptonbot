@@ -3,12 +3,15 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { BotAvatarSet, Space } from "@krypton/contracts";
 import { BOT_NAME_MAX_LENGTH } from "@krypton/contracts";
+import type { ExistingBotLook } from "@krypton/core";
 import {
   chooseSpaceId,
+  existingBotsForSpace,
   newBotLook,
   newBotLookInput,
   newBotPreviewIdentity,
   ORGANIC_PREVIEW_IDENTITIES,
+  reseedBotLook,
 } from "@krypton/core";
 import {
   BotAvatar,
@@ -29,6 +32,7 @@ import { useSave } from "../../../lib/query/query";
 import type { RpcClient } from "../../../lib/query/rpc";
 import { errorText } from "../../../lib/query/user-error";
 import { useMemberLimits } from "../../../lib/spaces/space-policy";
+import { AvatarDownloadMenu } from "./avatar-download-menu";
 import { BotLookPicker } from "./avatar-studio-popover";
 
 export interface CreateBotDialogInput {
@@ -45,6 +49,7 @@ export interface CreateBotDialogInput {
 /** Mounted only while open; the parent unmounts it from `onCancel` or after `onCreate`. */
 export function CreateBotDialog({
   avatarSet,
+  bots = [],
   spaces,
   currentSpaceId,
   onCancel,
@@ -52,6 +57,7 @@ export function CreateBotDialog({
 }: {
   /** The account's set: the server gives it to the new bot, so the preview draws it too. */
   avatarSet: BotAvatarSet;
+  bots?: readonly ExistingBotLook[];
   spaces: readonly Space[];
   currentSpaceId: string | null;
   onCancel: () => void;
@@ -66,15 +72,35 @@ export function CreateBotDialog({
     if (spaces.length === 0) return;
     setSpaceId((current) => chooseSpaceId(current, spaces, currentSpaceId));
   }, [spaces, currentSpaceId]);
-  const [look, setLook] = useState(newBotLook);
+  const targetBots = existingBotsForSpace(
+    spaceId,
+    spaces,
+    !spaceId || spaceId === currentSpaceId ? bots : undefined,
+  );
+  const [look, setLook] = useState(() => newBotLook(targetBots));
+  const userPickedLook = useRef(false);
+  const lookSpace = useRef(spaceId);
+  const hadBots = useRef(targetBots.length > 0);
+  useEffect(() => {
+    if (userPickedLook.current) return;
+    const spaceChanged = spaceId !== lookSpace.current;
+    const botsArrived = !hadBots.current && targetBots.length > 0;
+    if (!spaceChanged && !botsArrived) return;
+    lookSpace.current = spaceId;
+    hadBots.current = targetBots.length > 0;
+    setLook((current) => reseedBotLook(current, targetBots));
+  }, [spaceId, targetBots]);
   const identity = newBotPreviewIdentity(avatarSet, look);
   const krypton = useKryptonCreatePreset({
     setName,
     // The preset's avatar value and identity become the dialog's color and identity.
-    setLook: (preset) =>
-      setLook((current) => ({ ...current, color: preset.value, identity: preset.identity })),
+    setLook: (preset) => {
+      userPickedLook.current = true;
+      setLook((current) => ({ ...current, color: preset.value, identity: preset.identity }));
+    },
     onDone: onCancel,
   }); // Krypton fork hook
+  const appearance = newBotLookInput(avatarSet, look);
   // Creating the bot closes this dialog, so a success keeps it held.
   const save = useSave({
     save: async (input: CreateBotDialogInput, client) => {
@@ -92,7 +118,7 @@ export function CreateBotDialog({
     if (!trimmed || submitting || botsLocked) return;
     save.run({
       name: trimmed,
-      ...newBotLookInput(avatarSet, look),
+      ...appearance,
       ...(spaceId && spaceId !== currentSpaceId ? { spaceId } : {}),
     });
   }
@@ -108,7 +134,7 @@ export function CreateBotDialog({
         showCloseButton={false}
         aria-describedby={undefined}
         initialFocus={nameRef}
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md"
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto pointer-fine:max-h-[calc(100%-5rem)] sm:max-w-md"
         data-testid="create-bot-dialog"
       >
         <form
@@ -125,7 +151,14 @@ export function CreateBotDialog({
           </DialogHeader>
           {krypton.slider /* Krypton fork hook */}
           <div className="flex justify-center py-2">
-            <BotAvatar color={look.color} identity={identity} size={96} avatarSet={avatarSet} />
+            <AvatarDownloadMenu name={name}>
+              <BotAvatar
+                color={appearance.color}
+                identity={identity}
+                size={96}
+                avatarSet={avatarSet}
+              />
+            </AvatarDownloadMenu>
           </div>
           {spaces.length > 1 ? (
             <Field>
@@ -161,11 +194,12 @@ export function CreateBotDialog({
           ) : null}
           {krypton.preview ?? ( // Krypton fork hook
             <BotLookPicker
-              value={look.color}
+              value={appearance.color}
               identity={identity}
               organicIdentities={ORGANIC_PREVIEW_IDENTITIES}
               avatarSet={avatarSet}
               onChange={(color, picked) => {
+                userPickedLook.current = true;
                 setLook((current) => ({ ...current, color, identity: picked ?? current.identity }));
               }}
             />

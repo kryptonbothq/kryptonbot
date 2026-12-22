@@ -1,7 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 
 import type { ComputerProviderSettings as Settings } from "@krypton/contracts";
-import { Button, Field, FieldLabel, Input, OptionSelect, toast } from "@krypton/ui-web";
+import { Button, Field, FieldLabel, FormActions, Input, OptionSelect, toast } from "@krypton/ui-web";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Unplug } from "lucide-react";
 import type { FormEvent } from "react";
@@ -61,7 +61,7 @@ export function ComputerProviderSettings({ scope }: { scope: "deployment" | "acc
   const save = useSave({
     save: (next: Draft, client) => settingsApi(client, scope).update(next),
     // The deployment's provider is part of the account read.
-    stale: scope === "deployment" ? [queries.me.key()] : [],
+    stale: scope === "deployment" ? [queries.me.key(), queries.cloudAccounts.key()] : [],
     onSaved: (next) => {
       setSettings(next);
       setDraft(draftFrom(next));
@@ -168,40 +168,47 @@ export function ComputerProviderSettings({ scope }: { scope: "deployment" | "acc
   // An account that keeps what it has has nothing to save.
   const showSave =
     scope === "deployment" || draft.provider !== settings.provider || Boolean(fields?.length);
-  const actions =
+  const footer =
     signsIn && descriptor ? (
       signedIn === "active" ? (
-        // Ending the sign-in sends the account's computers back to the deployment.
-        <Button
-          type="button"
-          size="sm"
-          variant="destructive-secondary"
-          disabled={pending}
-          onClick={() => save.run({ provider: "default", values: {} })}
-        >
-          <Unplug data-icon="inline-start" />
-          <Trans>Disconnect</Trans>
-        </Button>
+        <FormActions
+          destructive={
+            // Ending the sign-in sends the account's computers back to the deployment.
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive-secondary"
+              disabled={pending}
+              onClick={() => save.run({ provider: "default", values: {} })}
+            >
+              <Unplug data-icon="inline-start" />
+              <Trans>Disconnect</Trans>
+            </Button>
+          }
+        />
       ) : (
-        <Button
-          type="button"
-          size="sm"
-          disabled={pending}
-          onClick={() => signIn.run(descriptor.id)}
-        >
-          {signedIn === "expired" ? (
-            <Trans>Sign in to {descriptor.displayName} again</Trans>
-          ) : (
-            <Trans>Sign in to {descriptor.displayName}</Trans>
-          )}
-        </Button>
+        <FormActions>
+          <Button
+            type="button"
+            size="sm"
+            disabled={pending}
+            onClick={() => signIn.run(descriptor.id)}
+          >
+            {signedIn === "expired" ? (
+              <Trans>Sign in to {descriptor.displayName} again</Trans>
+            ) : (
+              <Trans>Sign in to {descriptor.displayName}</Trans>
+            )}
+          </Button>
+        </FormActions>
       )
     ) : showSave ? (
-      <Button type="submit" size="sm" disabled={pending}>
-        <Trans>Save</Trans>
-      </Button>
+      <FormActions>
+        <Button type="submit" size="sm" disabled={pending}>
+          <Trans>Save</Trans>
+        </Button>
+      </FormActions>
     ) : null;
-  const footer = actions ? <div className="flex items-center gap-3">{actions}</div> : null;
   const submit = (event: FormEvent) => {
     event.preventDefault();
     save.run(draft);

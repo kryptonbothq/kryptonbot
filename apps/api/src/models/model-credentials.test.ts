@@ -1,10 +1,13 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import type * as Adapters from "@krypton/adapters";
 import type { CodexLiveCatalog } from "@krypton/adapters";
+import { verifyModelServesAgents } from "@krypton/adapters";
 import type { Actor } from "@krypton/contracts";
 import { ModelConnectInputSchema, OPENAI_COMPATIBLE_PROVIDER_ID } from "@krypton/contracts";
+import { ClientError } from "@krypton/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RouterDeps } from "../router.js";
+import { modelConnectErrorKind } from "./model-connect-analytics.js";
 import { createModelConnector, prepareModelCredential } from "./model-credentials.js";
 
 const compatibleKeyCheck = vi.hoisted(() => vi.fn());
@@ -62,6 +65,7 @@ describe("project routing connection checks", () => {
     const deps = {
       env: {},
       prisma: {
+        space: { findUniqueOrThrow: async () => ({ organization: { allowPersonalModels: true } }) },
         userModelCredential: { findFirst: vi.fn(async () => saved) },
         secret: { findFirst: vi.fn(async () => ({ ciphertext: "fixture-ciphertext" })) },
       },
@@ -110,6 +114,7 @@ describe("failed connection messages", () => {
     const deps = {
       env: {},
       prisma: {
+        space: { findUniqueOrThrow: async () => ({ organization: { allowPersonalModels: true } }) },
         userModelCredential: { findFirst: vi.fn(async () => saved) },
         secret: { findFirst: vi.fn(async () => ({ ciphertext: "fixture-ciphertext" })) },
       },
@@ -138,6 +143,27 @@ describe("failed connection messages", () => {
         undefined,
       );
   }
+
+  it.each([
+    [401, "auth"],
+    [403, "access"],
+    [404, "model"],
+  ] as const)(
+    "preserves the classification of a %i probe after sanitizing its message",
+    async (status, kind) => {
+      const apiKey = "replacement-fixture-key";
+      const verify = connector(() =>
+        verifyModelServesAgents(
+          { provider: "groq", id: "openai/gpt-oss-120b", apiKey },
+          { fetch: async () => Response.json({ error: { message: "Refused" } }, { status }) },
+        ),
+      );
+      const failure = await verify({ apiKey }).catch((error: unknown) => error);
+      expect(failure).toBeInstanceOf(ClientError);
+      expect(failure).toMatchObject({ kind: "BAD_REQUEST" });
+      expect(modelConnectErrorKind(failure)).toBe(kind);
+    },
+  );
 
   it("hides the key the request carries", async () => {
     const verify = connector(async () => {
@@ -168,6 +194,7 @@ describe("failed connection messages", () => {
     const deps = {
       env: {},
       prisma: {
+        space: { findUniqueOrThrow: async () => ({ organization: { allowPersonalModels: true } }) },
         userModelCredential: { findFirst: vi.fn(async () => saved) },
         secret: { findFirst: vi.fn(async () => ({ ciphertext: "fixture-ciphertext" })) },
       },

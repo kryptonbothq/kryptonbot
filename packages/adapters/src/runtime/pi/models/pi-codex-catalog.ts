@@ -6,6 +6,7 @@ import type { ThinkingLevel } from "@krypton/contracts";
 import { ThinkingLevelSchema } from "@krypton/contracts";
 import { isTimeoutError, readResponseWithin } from "@krypton/core";
 import type { PrismaClient } from "@krypton/db";
+import { readModelCredential } from "../../../models/model-credential-read.js";
 import type { StoredModelSecret } from "../../../models/model-secret.js";
 import { parseModelSecret } from "../../../models/model-secret.js";
 import { listAvailablePiCatalog } from "./pi-catalog-availability.js";
@@ -22,7 +23,7 @@ import { CHATGPT_OAUTH_PROVIDER, oauthCredentialAccountId } from "./pi-oauth.js"
  * backend for a newer compatibility view.
  */
 export const CODEX_MODELS_ENDPOINT = "https://chatgpt.com/backend-api/codex/models";
-const CODEX_CLIENT_VERSION = "0.169.1";
+const CODEX_CLIENT_VERSION = "0.177.1";
 
 const CODEX_CATALOG_TIMEOUT_MS = 12_000;
 const CODEX_CATALOG_HARD_DEADLINE_MS = CODEX_CATALOG_TIMEOUT_MS + 10_000;
@@ -395,7 +396,9 @@ export async function codexLiveCatalogsForSpace(
   for (const secret of secrets) {
     let credential: OAuthCredential | undefined;
     try {
-      const parsed = parseModelSecret(await secretStore.load(secret.ciphertext, secret.id));
+      const parsed = parseModelSecret(
+        await readModelCredential(secretStore, secret.ciphertext, secret.id, "catalog"),
+      );
       credential =
         parsed.kind === "oauth" && !parsed.reconnectRequired ? parsed.credential : undefined;
     } catch {

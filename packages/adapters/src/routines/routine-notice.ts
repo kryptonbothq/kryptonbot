@@ -54,6 +54,7 @@ const EDITABLE_FIELDS = [
   "timezone",
   "active",
   "notify",
+  "sendToMessagingApp",
   "inChat",
   "webhookEnabled",
   "githubEnabled",

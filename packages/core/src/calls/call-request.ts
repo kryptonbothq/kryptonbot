@@ -2,14 +2,18 @@
 import type { MessageBlock } from "@krypton/contracts";
 import { CALL_CLIENT_NONCE_PREFIX } from "./call-nonce.js";
 
-/** Server settings shared by the API and worker. Calls require an explicit opt-in. */
+/**
+ * Server settings shared by the API and worker.
+ * Krypton fork: calls require an explicit opt-in (`PHONE_CALLS_ENABLED=true`). The live-voice
+ * socket runs outside the consent and lifecycle gates, so it must never open by default.
+ */
 export function phoneCallSettings(source: Record<string, string | undefined> = {}) {
   const positive = (value: string | undefined, fallback: number) => {
     const parsed = Number(value);
     return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
   };
   return {
-    phoneCallsEnabled: source.PHONE_CALLS_ENABLED === "true",
+    phoneCallsEnabled: source.PHONE_CALLS_ENABLED?.trim().toLowerCase() === "true",
     phoneCallCooldownMinutes: positive(source.PHONE_CALL_COOLDOWN_MINUTES, 2),
     phoneCallRingSeconds: positive(source.PHONE_CALL_RING_SECONDS, 45),
   };

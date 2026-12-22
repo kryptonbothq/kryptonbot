@@ -2,13 +2,7 @@
 import { createHash } from "node:crypto";
 import { MCP_SIGNIN_WINDOW_PREFIX } from "@krypton/contracts";
 
-const OAUTH_POPUP_NAMES = new Set([
-  "krypton-app-connect",
-  "krypton-mcp-oauth",
-  "krypton-sso-oauth",
-  "krypton-model-oauth",
-  "krypton-plugin-connect",
-]);
+const OAUTH_POPUP_NAMES = new Set(["krypton-mcp-oauth", "krypton-sso-oauth", "krypton-model-oauth"]);
 
 /** A server id from a per-server MCP sign-in window name; null otherwise. */
 export function mcpOAuthPopupServerId(frameName: string): string | null {

@@ -107,6 +107,37 @@ describe("run activity copy", () => {
     });
   });
 
+  it("previews a peer bot's Markdown as one plain line", () => {
+    expect(
+      activityPreview({
+        trigger: "bot_message",
+        prompt: "internal",
+        sourceBlocks: [
+          {
+            kind: "bot_message_received",
+            fromBotId: "peer",
+            fromBotName: "Peer",
+            text: "**Done:** shipped `v1`.\n- Checked the build\n- Tagged the release",
+            intent: "result",
+          },
+        ],
+      }),
+    ).toEqual({
+      promptSnippet: "Update from Peer: Done: shipped v1. Checked the build Tagged the release",
+      agentMessage: {
+        fromBotName: "Peer",
+        kind: "update",
+        text: "Done: shipped v1. Checked the build Tagged the release",
+      },
+    });
+  });
+
+  it("keeps a person's own prompt as they wrote it", () => {
+    expect(activityPreview({ trigger: "user", prompt: "**Bold** and `code`" }).promptSnippet).toBe(
+      "**Bold** and `code`",
+    );
+  });
+
   it.each([
     undefined,
     null,
@@ -164,14 +195,19 @@ describe("listSpaceRuns", () => {
     id,
     botId: "bot-1",
     threadId: `thread-${id}`,
-    status: "waiting_input",
+    status: "running", // a run waiting on the member shows only with an unread question
     trigger: "bot_message",
     completedAt: null,
     updatedAt: at,
     bot: { name: "Chief", archivedAt: null, notifyOnFinish: true },
     task: { prompt: "internal" },
     sourceMessage: null,
-    thread: { groupId, group: groupId ? { name: "Team" } : null },
+    thread: {
+      groupId,
+      group: groupId ? { name: "Team" } : null,
+      externalConversationId: null,
+      reads: [],
+    },
   });
 
   it("links each run to its latest bot message, read only inside the actor's space", async () => {

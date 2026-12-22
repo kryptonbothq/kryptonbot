@@ -3,6 +3,7 @@ export const SITE_URL = import.meta.env?.PUBLIC_SITE_URL || "https://krypton.exa
 export const SITE_DESCRIPTION =
   "Krypton is the open source Grok Bot alternative. Give each AI bot a job. It works on its own computer, remembers what it learns, and runs on the model you choose.";
 
+export const STATUS_URL = "https://krypton.openstatus.dev/";
 export const APP_URL = "https://app.krypton.bot";
 export const GITHUB_URL = "https://github.com/kryptonbothq/kryptonbot";
 export const IOS_APP_URL = "https://apps.apple.com/app/krypton-bot/id6828054375";

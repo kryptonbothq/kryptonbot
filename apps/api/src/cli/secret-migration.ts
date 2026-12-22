@@ -2,7 +2,7 @@
 import type { SecretMigrationRepository, SecretMigrationRow } from "@krypton/adapters";
 import { openSealedVaultValue } from "@krypton/adapters";
 import type { PrismaClient } from "@krypton/db";
-import { isCiphertext } from "@krypton/db";
+import { isCiphertext, Prisma } from "@krypton/db";
 
 const tables = ["secret", "botSecret", "vaultCredential", "integrationProviderConfig"] as const;
 
@@ -54,7 +54,14 @@ export function createSecretMigrationRepository(prisma: PrismaClient): SecretMig
       const kept =
         row.label === "vaultCredential" && row.updatedAt ? { updatedAt: row.updatedAt } : {};
       const result = (await Reflect.apply(delegate.updateMany, delegate, [
-        { where: { id: row.id, ciphertext: row.ref, ...kept }, data: { ciphertext: ref, ...kept } },
+        {
+          where: { id: row.id, ciphertext: row.ref, ...kept },
+          data: {
+            ciphertext: ref,
+            ...kept,
+            ...(row.label === "secret" ? { modelDisplay: Prisma.DbNull } : {}),
+          },
+        },
       ])) as { count: number };
       return result.count === 1;
     },

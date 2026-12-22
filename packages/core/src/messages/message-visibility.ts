@@ -1,6 +1,6 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 import type { MessageBlock } from "@krypton/contracts";
-import { canReactToThreadMessage } from "@krypton/contracts";
+import { canReactToThreadMessage, peerReceiptMarksUnread } from "@krypton/contracts";
 import { isPeerReplyBlock } from "../peers/peer-exchanges.js";
 import { messageReaction } from "./message-reactions.js";
 
@@ -43,6 +43,15 @@ export function isDeliveryMessage(blocks: readonly unknown[]): boolean {
 export function isPeerReceiptBlocks(blocks: readonly MessageBlock[]): boolean {
   return blocks.some(
     (block) => block.kind === "bot_message_sent" || block.kind === "bot_message_received",
+  );
+}
+
+export function peerReceiptHasFiles(blocks: readonly MessageBlock[]): boolean {
+  const receipt = blocks.find((block) => block.kind === "bot_message_received");
+  return (
+    receipt !== undefined &&
+    (receipt.hasSharedFiles === true ||
+      blocks.some((block) => block.kind === "file" || block.kind === "image"))
   );
 }
 
@@ -104,7 +113,8 @@ export function jumpTargetId(transcript: FoldedTranscript<unknown>, messageId: s
  * Drop peer-run activity; optionally keep sent/received receipt rows. With receipts kept, a
  * peer run's bot text replies fold under its received marker when another bot handed it work;
  * its user-input cards stay inline, and so do replies about work it delegated itself. Such a
- * relay's marker is dropped when its "Messaged X" receipt is loaded, so the chat shows one chip.
+ * relay's marker is dropped when its "Messaged X" receipt is loaded, unless it has files or
+ * was explicitly saved unread.
  */
 export function foldPeerReplies<T extends PresentableMessage>(
   messages: readonly T[],
@@ -128,6 +138,8 @@ export function foldPeerReplies<T extends PresentableMessage>(
     if (
       includePeerReceipts &&
       relay &&
+      !peerReceiptMarksUnread(message.blocks) &&
+      !peerReceiptHasFiles(message.blocks) &&
       message.replyToMessageId &&
       sentReceiptIds.has(message.replyToMessageId)
     ) {
@@ -233,5 +245,20 @@ export function canPinMessage(
         block.kind === "image" ||
         block.kind === "file",
     )
+  );
+}
+
+/** A reply snapshot contains only what can be read without the original chat. */
+export function replyPageBlocks(message: { id: string; role: string; blocks: MessageBlock[] }) {
+  if (
+    message.role !== "bot" ||
+    !canReactToThreadMessage(message) ||
+    isDeliveryMessage(message.blocks) ||
+    isPeerReceiptBlocks(message.blocks)
+  )
+    return [];
+  return message.blocks.filter(
+    (block): block is Extract<MessageBlock, { kind: "text" | "chart" }> =>
+      block.kind === "chart" || (block.kind === "text" && Boolean(block.text.trim())),
   );
 }

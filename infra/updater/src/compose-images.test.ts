@@ -112,7 +112,14 @@ describe("the images compose file", () => {
     expect(updater?.volumes).toContain(
       `${interpolated("KRYPTON_DEPLOY_DIR", "/srv/krypton")}:${interpolated("KRYPTON_DEPLOY_DIR", "/srv/krypton")}`,
     );
-    expect(compose.services.api?.environment?.KRYPTON_UPDATER_TOKEN).toBeUndefined();
+    expect(compose.services.api?.networks).toContain("control");
+    expect(compose.services.api?.environment?.KRYPTON_UPDATER_URL).toBe(
+      interpolated("KRYPTON_UPDATER_URL", "http://updater:7092"),
+    );
+    expect(compose.services.api?.environment?.KRYPTON_UPDATER_TOKEN).toBe(
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: this is the literal Compose expression
+      "${KRYPTON_UPDATER_TOKEN:-}",
+    );
     expect(compose.services.worker?.environment?.KRYPTON_UPDATER_TOKEN).toBeUndefined();
   });
 

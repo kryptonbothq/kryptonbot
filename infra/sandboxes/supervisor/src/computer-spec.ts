@@ -41,6 +41,7 @@ export const COMPUTER_IMAGE_CONTEXT_FILES = [
   "control.py",
   "xcapture.c",
   "krypton-browser",
+  "krypton-browser-egress",
   "krypton-focus-or-launch",
   "krypton-page-browser",
   "page_secrets.py",
@@ -48,6 +49,7 @@ export const COMPUTER_IMAGE_CONTEXT_FILES = [
   "krypton-browser.desktop",
   "mimeapps.list",
   "browser-policy.json",
+  "chromium-policy.json",
   "embed.html",
   "clipboard-bridge.js",
   "mobile-keyboard.js",
@@ -866,12 +868,14 @@ export function containerNameFor(botId: string) {
   return `krypton-bot-${sanitizeIdentifier(botId)}`;
 }
 
+export const COMPUTER_NETWORK_PREFIX = "krypton-computer-";
+
 export function computerNetworkNameFor(botId: string) {
   // Keep distinct botIds on distinct networks even when sanitization collapses
   // characters (e.g. "a/b" and "ab"). Do not change containerNameFor — that
   // name must stay stable so an existing computer can resume.
   const hash = createHash("sha256").update(botId).digest("hex").slice(0, 32);
-  return `krypton-computer-${sanitizeIdentifier(botId).slice(0, 32)}-${hash}`;
+  return `${COMPUTER_NETWORK_PREFIX}${sanitizeIdentifier(botId).slice(0, 32)}-${hash}`;
 }
 
 /**
@@ -895,8 +899,8 @@ export function computerNetworkNamesForCleanup(botId: string) {
   const digest = createHash("sha256").update(botId).digest("hex");
   return [
     computerNetworkNameFor(botId),
-    `krypton-computer-${safe}`,
-    `krypton-computer-${safe.slice(0, 32)}-${digest.slice(0, 8)}`,
+    `${COMPUTER_NETWORK_PREFIX}${safe}`,
+    `${COMPUTER_NETWORK_PREFIX}${safe.slice(0, 32)}-${digest.slice(0, 8)}`,
   ];
 }
 

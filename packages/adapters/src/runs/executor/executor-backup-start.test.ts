@@ -244,8 +244,8 @@ async function runTurn({
         }),
       },
       run: {
-        findUnique: vi.fn(async () => run),
-        findUniqueOrThrow: vi.fn(async () => run),
+        findUnique: vi.fn(async () => ({ ...run })),
+        findUniqueOrThrow: vi.fn(async () => ({ ...run })),
         findFirst: vi.fn(async () => ({
           bot: { notifyOnFinish: false },
           thread: { groupId: null },
@@ -597,7 +597,7 @@ describe("connection order decides where a run starts and moves", () => {
           userModelRoleChoice: roleTable,
           spaceModelRoleChoice: { findMany: async () => [] },
         } as unknown as Parameters<typeof moveRolePrimariesToConnection>[0],
-        { userId: USER_ID },
+        { userId: USER_ID, spaceId: "space-1" },
         move,
         async () => true,
       );

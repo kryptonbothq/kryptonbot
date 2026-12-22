@@ -5,8 +5,8 @@ import type {
   ModelCredentialRetireReason,
   SecretStore,
 } from "@krypton/adapter-kit";
-import type { Prisma, PrismaClient } from "@krypton/db";
-import { retireModelCredential } from "@krypton/db";
+import type { PrismaClient } from "@krypton/db";
+import { Prisma, retireModelCredential } from "@krypton/db";
 import { getLogger } from "@krypton/logging";
 import { advisoryLock } from "../locks/advisory-lock.js";
 import { REFRESH_REQUEST_TIMEOUT_MS, withRefreshLock } from "../locks/refresh-lock.js";
@@ -24,6 +24,8 @@ import {
 import type { SecretCleanupDeps } from "../secrets/secret-cleanup.js";
 import { persistPreparedSecret } from "../secrets/secret-persistence.js";
 import { holdSecretNotifications } from "../secrets/secret-store-factory.js";
+import { readModelCredential } from "./model-credential-read.js";
+import { modelDisplay } from "./model-display.js";
 import type { KeptModelSettings, StoredModelSecret } from "./model-secret.js";
 import { keptModelSettings, parseModelSecret, serializeModelSecret } from "./model-secret.js";
 
@@ -86,7 +88,7 @@ export function retireToReconnectMarker(
     )?.ciphertext;
   const failedMatcher = (failed: ModelCredentialFailedState) =>
     matchesFailedOAuthSecret(
-      (ciphertext, secretId) => secretStore.load(ciphertext, secretId),
+      (ciphertext, secretId) => readModelCredential(secretStore, ciphertext, secretId, "refresh"),
       failed,
     );
   /** One attempt: replace the copy read at its start, keeping that copy's settings. */
@@ -95,7 +97,9 @@ export function retireToReconnectMarker(
     if (previous) {
       try {
         kept = keptModelSettings(
-          parseModelSecret(await secretStore.load(previous, credential.secretId)),
+          parseModelSecret(
+            await readModelCredential(secretStore, previous, credential.secretId, "refresh"),
+          ),
         );
       } catch {
         // An unreadable copy has no settings to keep.
@@ -209,7 +213,12 @@ export async function resolveStoredModelAuth(
           });
           // A disconnect removed the sign-in meanwhile: never spend its old token.
           if (!row) throw new Error("Connect that model provider again.");
-          const stored = await secretStore.load(row.ciphertext, secretId);
+          const stored = await readModelCredential(
+            secretStore,
+            row.ciphertext,
+            secretId,
+            "refresh",
+          );
           const timeout = AbortSignal.timeout(REFRESH_REQUEST_TIMEOUT_MS);
           const signal = opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout;
           let saved = false;
@@ -324,7 +333,10 @@ export function persistStoredModelSecret(
     );
     await prisma.secret.update({
       where: { id: secretId },
-      data: { ciphertext: stored.ciphertext },
+      data: {
+        ciphertext: stored.ciphertext,
+        modelDisplay: modelDisplay(parseModelSecret(next), stored.ciphertext) ?? Prisma.DbNull,
+      },
     });
   };
 }
@@ -351,7 +363,11 @@ export async function updateStoredModelSecret(
             select: { ciphertext: true },
           });
           if (!row) return false;
-          const next = update(parseModelSecret(await secretStore.load(row.ciphertext, secretId)));
+          const next = update(
+            parseModelSecret(
+              await readModelCredential(secretStore, row.ciphertext, secretId, "refresh"),
+            ),
+          );
           if (next)
             await persistStoredModelSecret(
               tx,
@@ -413,7 +429,7 @@ export async function refreshExpiredModelCredential(
     if (!row) return;
     let plaintext: string;
     try {
-      plaintext = await secretStore.load(row.ciphertext, row.id);
+      plaintext = await readModelCredential(secretStore, row.ciphertext, row.id, "refresh");
       const parsed = parseModelSecret(plaintext);
       if (parsed.kind !== "oauth" || parsed.reconnectRequired) return;
     } catch {

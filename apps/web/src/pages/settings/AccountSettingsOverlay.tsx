@@ -23,6 +23,7 @@ import {
   Field,
   FieldError,
   FieldLabel,
+  FormActions,
   Input,
   OptionSelect,
   ToggleGroup,
@@ -30,7 +31,7 @@ import {
   toast,
 } from "@krypton/ui-web";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { AccountAccess, LinkSsoRow } from "../../components/account/AccountAccess";
@@ -75,9 +76,12 @@ import { KryptonDeleteAccountSection } from "../../components/KryptonDeleteAccou
 import { TextSizePicker } from "../../components/TextSizePicker"; // Krypton fork hook
 import { addPassword } from "../../lib/auth/account-security";
 import { getUiTextSize, setUiTextSize, subscribeUiTextSize } from "../../lib/ui-text-size";
+import { useOrganizations } from "../../lib/spaces/organizations";
+import { AvatarPackPicker } from "../shell/bots/avatar-pack-picker";
 import { CustomAvatarsOption } from "../shell/bots/custom-avatars-option";
 import { AppearancePicker } from "./AppearancePicker";
 import { AppIconPicker } from "./AppIconPicker";
+import { ServerAdminRow } from "./ServerAdminRow";
 
 export type SettingsGeneralProps = {
   email?: string | null;
@@ -159,7 +163,6 @@ export function GeneralSettingsPanels({
     () => "default" as const,
   );
   const textSizeLabelId = useId();
-  const botStyleLabelId = useId();
   const showToolActivity = toolActivityPreference.use();
   const enterToSend = composerEnterToSendPreference.use();
   const loadRemoteImages = remoteImagesPreference.use();
@@ -188,6 +191,7 @@ export function GeneralSettingsPanels({
   const queries = useSpaceQueries();
   const queryUserId = useQueryUserId();
   const queryClient = useQueryClient();
+  const { organizations } = useOrganizations();
   const meRead = chatPreferencesQuery(queries, queryUserId);
   const { data: me, isLoading: loadingAccount } = useQuery(meRead);
   const chat = useChatPreferences(me?.chatPreferences);
@@ -210,6 +214,10 @@ export function GeneralSettingsPanels({
   }
 
   const deviceTimezone = localTimezone();
+  const botStyle = useSave({
+    save: async (next: BotAvatarSet) => onBotAvatarSetChange?.(next),
+    failed: t`Couldn't update bot style`,
+  });
   const timezoneSave = useSave({
     save: async (next: string, client) => {
       await onTimezoneChange?.(next, client);
@@ -278,10 +286,7 @@ export function GeneralSettingsPanels({
               />
               {shownNameError ? <FieldError>{shownNameError}</FieldError> : null}
             </Field>
-            <div className="flex items-center gap-3">
-              <Button type="submit" disabled={namePending || !nameDraft.trim()}>
-                <Trans>Save</Trans>
-              </Button>
+            <FormActions>
               <Button
                 type="button"
                 variant="ghost"
@@ -290,7 +295,10 @@ export function GeneralSettingsPanels({
               >
                 <Trans>Cancel</Trans>
               </Button>
-            </div>
+              <Button type="submit" disabled={namePending || !nameDraft.trim()}>
+                <Trans>Save</Trans>
+              </Button>
+            </FormActions>
           </form>
         ) : (
           <SettingsRow
@@ -318,40 +326,25 @@ export function GeneralSettingsPanels({
             }
           />
         )}
+        {me?.serverAdminSetup ? (
+          <ServerAdminRow setup={me.serverAdminSetup} email={me.email} />
+        ) : null}
       </SettingsGroup>
 
       <SettingsGroup title={<Trans>Preferences</Trans>}>
         <SettingsRow label={<Trans>Appearance</Trans>} control={<AppearancePicker />} />
         {onBotAvatarSetChange ? (
           <SettingsRow
-            label={
-              <span id={botStyleLabelId}>
-                <Trans>Bot style</Trans>
-              </span>
-            }
+            label={<Trans>Bot style</Trans>}
             control={
-              <ToggleGroup
-                aria-labelledby={botStyleLabelId}
-                data-testid="bot-style-select"
-                value={botAvatarSet ? [botAvatarSet] : []}
-                onValueChange={([next]) => {
-                  if (!next || next === botAvatarSet || next === "custom") return;
-                  onBotAvatarSetChange(next as BotAvatarSet).catch(() =>
-                    toast.error(t`Couldn't update bot style`),
-                  );
-                }}
-                spacing={1}
-                variant="segmented"
-                className="grid min-w-0 auto-cols-fr grid-flow-col"
+              <AvatarPackPicker
+                label={t`Bot style`}
+                value={botStyle.pending ? botStyle.input : botAvatarSet}
+                disabled={botStyle.pending}
+                onChange={(next) => botStyle.run(next)}
               >
-                <ToggleGroupItem value="organic">
-                  <Trans>Original</Trans>
-                </ToggleGroupItem>
-                <ToggleGroupItem value="krypton">
-                  <Trans>Krypton</Trans>
-                </ToggleGroupItem>
                 {onOpenBot ? <CustomAvatarsOption onOpenBot={onOpenBot} /> : null}
-              </ToggleGroup>
+              </AvatarPackPicker>
             }
           />
         ) : null}
@@ -446,6 +439,16 @@ export function GeneralSettingsPanels({
         ) : null}
       </SettingsGroup>
 
+      {organizations.length > 1 && me?.chatPreferences?.unifiedInbox !== undefined ? (
+        <SettingsGroup title={<Trans>Inbox</Trans>}>
+          <SettingsSwitchRow
+            label={<Trans>Unified inbox</Trans>}
+            checked={me.chatPreferences.unifiedInbox}
+            disabled={chatSaveDisabled}
+            onCheckedChange={(unifiedInbox) => chatSave.run({ unifiedInbox })}
+          />
+        </SettingsGroup>
+      ) : null}
       <SettingsGroup title={<Trans>Chat</Trans>}>
         <SettingsSwitchRow
           label={<Trans>Send with Enter</Trans>}
@@ -468,7 +471,7 @@ export function GeneralSettingsPanels({
           onCheckedChange={(checked) => changeChatPreference("streamReplies", checked)}
         />
         <SettingsSwitchRow
-          label={<Trans>Show tool activity</Trans>}
+          label={<Trans>Show tool activity and thinking</Trans>}
           data-testid="tool-activity-toggle"
           checked={showToolActivity}
           onCheckedChange={(checked) => toolActivityPreference.set(checked)}
@@ -479,6 +482,16 @@ export function GeneralSettingsPanels({
           checked={loadRemoteImages}
           onCheckedChange={(checked) => remoteImagesPreference.set(checked)}
         />
+        {me?.chatPreferences?.openLinksWithoutPrompt !== undefined ? (
+          <SettingsSwitchRow
+            label={<Trans>Open links without asking</Trans>}
+            description={<Trans>A link from a bot can lead somewhere other than it shows.</Trans>}
+            data-testid="open-links-without-prompt-toggle"
+            checked={me.chatPreferences.openLinksWithoutPrompt}
+            disabled={chatSaveDisabled}
+            onCheckedChange={(openLinksWithoutPrompt) => chatSave.run({ openLinksWithoutPrompt })}
+          />
+        ) : null}
       </SettingsGroup>
 
       {desktopBridge() && me?.chatPreferences?.notificationSounds !== undefined ? (
@@ -540,15 +553,16 @@ export function GeneralSettingsPanels({
 
       {/* Krypton fork hook: ApiKeysSettings and McpClientsSettings (new upstream sessionless access) stay off in Krypton; MCP access has its own Settings tab. */}
       {/* Krypton fork hook: the account archive lives in Settings > Export & import. */}
-      {onImportAgent ? (
-        <SettingsGroup title={<Trans>Data</Trans>} data-testid="account-data">
+      <SettingsGroup title={<Trans>Data</Trans>} data-testid="account-data">
+        {onImportAgent ? (
           <AccountDataSettings
             accountArchive={false}
             onImported={onAccountImported}
             onImportAgent={onImportAgent}
           />
-        </SettingsGroup>
-      ) : null}
+        ) : null}
+        <RecordingSettings />
+      </SettingsGroup>
 
       <AccountAccess key={securityVersion} onSecurity={setAccountSecurity} />
       {/* Krypton fork hook: with email delivery, deletion is the emailed code, then DELETE. */}
@@ -750,7 +764,10 @@ function ChangePasswordRow({
             />
           </div>
           {error ? <FieldError className="mt-3">{error}</FieldError> : null}
-          <div className="mt-4 flex items-center gap-3">
+          <FormActions className="mt-4">
+            <Button type="button" variant="ghost" disabled={pending} onClick={close}>
+              <Trans>Cancel</Trans>
+            </Button>
             <Button
               type="submit"
               disabled={pending || (hasPassword && !currentPassword) || !newPassword}
@@ -759,10 +776,7 @@ function ChangePasswordRow({
               {pending && !hasPassword ? <Trans>Saving…</Trans> : null}
               {pending ? null : <Trans>Save</Trans>}
             </Button>
-            <Button type="button" variant="ghost" disabled={pending} onClick={close}>
-              <Trans>Cancel</Trans>
-            </Button>
-          </div>
+          </FormActions>
         </form>
       ) : null}
     </SettingsRow>
@@ -820,5 +834,29 @@ function UiLocalePicker({
       value={value}
       onValueChange={onChange}
     />
+  );
+}
+
+const Recordings = lazy(async () => ({
+  default: (await import("../shell/meetings/in-person-meeting")).InPersonMeeting,
+}));
+function RecordingSettings() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <SettingsRow
+        label={<Trans>Meeting recordings</Trans>}
+        control={
+          <Button variant="secondary" size="sm" onClick={() => setOpen(true)}>
+            <Trans>Manage</Trans>
+          </Button>
+        }
+      />
+      {open ? (
+        <Suspense>
+          <Recordings onClose={() => setOpen(false)} />
+        </Suspense>
+      ) : null}
+    </>
   );
 }

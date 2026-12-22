@@ -22,6 +22,7 @@ export function useRoutineList({
   activeBotId,
   refreshThread,
   startRoutine,
+  runFromList,
   stopRun,
   setSendError,
 }: {
@@ -33,6 +34,7 @@ export function useRoutineList({
   activeBotId: RefObject<string | undefined>;
   refreshThread: (botId: string) => Promise<ThreadSnapshot>;
   startRoutine: (routine?: Routine) => void;
+  runFromList: ComponentProps<typeof RoutineList>["onRun"];
   stopRun: () => Promise<unknown>;
   setSendError: (error: string | null) => void;
 }): Omit<ComponentProps<typeof RoutineList>, "preview"> {
@@ -60,6 +62,7 @@ export function useRoutineList({
         : undefined,
     onCreate: () => startRoutine(),
     onEdit: startRoutine,
+    onRun: runFromList,
     onStop: () => void stopRun(),
     onToggle: (routine, on) => {
       // A one-shot that never ran needs a run time, which only its editor can take.

@@ -12,6 +12,8 @@ type BotSettingKey =
   | "notifyOnFinish"
   | "notifyOnNeeds"
   | "dailyCheckIns"
+  | "speakInInternalMeetings"
+  | "speakInExternalMeetings"
   | "crossSpaceCommunication"
   | "fleetManagement"
   | "replyMode"
@@ -32,7 +34,13 @@ export function botReadsIn(botId: string, spaceId = selectedSpaceId() ?? undefin
       );
     },
     /** Reads them again. */
-    refresh: () => queryClient.invalidateQueries({ queryKey }),
+    refresh: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey }),
+        queryClient.invalidateQueries({
+          queryKey: rpcQuery("bots/getAccess", { botId }, spaceId).queryKey,
+        }),
+      ]),
   };
 }
 

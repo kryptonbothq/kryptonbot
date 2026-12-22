@@ -40,8 +40,9 @@ test("adds a stdio MCP server with encrypted environment variables", async ({ pa
       body: JSON.stringify({ json: servers }),
     });
   });
-  await page.context().route("**/rpc/mcp/servers/create", async (route) => {
-    const { json } = route.request().postDataJSON() as { json: Record<string, unknown> };
+  await page.context().route("**/rpc/mcp/servers/create*", async (route) => {
+    const body = route.request().postDataJSON().json;
+    const json = body.config ?? body;
     expect(json).toMatchObject({
       transport: "stdio",
       command: "npx",

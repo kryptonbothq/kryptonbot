@@ -1,14 +1,16 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { Trans, useLingui } from "@lingui/react/macro";
-import type { AuditEvent } from "@krypton/contracts";
+import type { AuditEvent, AuditEventFilter } from "@krypton/contracts";
+import { auditExportPath } from "@krypton/core";
 import { Button } from "@krypton/ui-web";
 import { useInfiniteQuery, useMutation } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { downloadArtifactBytes } from "../../lib/pages/artifact-open";
 import { queryClient } from "../../lib/query/query";
 import { recheckSessionOnUnauthorized, rpc, withSpaceHeaders } from "../../lib/query/rpc";
 import { errorCode, errorText } from "../../lib/query/user-error";
 import { SettingsPageHeader } from "../settings/SettingsPageHeader";
+import { AuditFilters } from "./AuditFilters";
 
 const PAGE_SIZE = 50;
 
@@ -36,8 +38,8 @@ function detailLabels(event: AuditEvent): string[] {
  * A plain link cannot send a Space, so the export is fetched with the header of the organization's
  * own Space. The Space selected in the sidebar can belong to another organization.
  */
-async function downloadExport(spaceId: string): Promise<void> {
-  const response = await fetch("/api/audit-events/export", {
+async function downloadExport(spaceId: string, filter: AuditEventFilter): Promise<void> {
+  const response = await fetch(auditExportPath(filter), {
     headers: withSpaceHeaders(undefined, spaceId),
     credentials: "include",
   });
@@ -66,12 +68,13 @@ export function AuditLog({
   onBack: () => void;
 }) {
   const { t, i18n } = useLingui();
+  const [filter, setFilter] = useState<AuditEventFilter>({});
   const log = useInfiniteQuery(
     {
-      queryKey: ["audit-log", organizationId, spaceId],
+      queryKey: ["audit-log", organizationId, spaceId, filter],
       queryFn: ({ pageParam }) =>
         rpc.audit.events(
-          { limit: PAGE_SIZE, ...(pageParam ? { cursor: pageParam } : {}) },
+          { ...filter, limit: PAGE_SIZE, ...(pageParam ? { cursor: pageParam } : {}) },
           { context: { spaceId } },
         ),
       // Events are not kept once the page closes, and a window coming back to focus asks again,
@@ -85,7 +88,7 @@ export function AuditLog({
   );
   const download = useMutation(
     {
-      mutationFn: () => downloadExport(spaceId),
+      mutationFn: () => downloadExport(spaceId, filter),
       // A refused export may mean access was removed: reading the log again sends that reader back.
       onError: () => void log.refetch(),
     },
@@ -115,6 +118,12 @@ export function AuditLog({
           </Button>
         }
       />
+      <AuditFilters onApply={setFilter} />
+      {log.isSuccess && !events.length ? (
+        <p className="text-body-sm text-muted-foreground">
+          <Trans>No matching events</Trans>
+        </p>
+      ) : null}
       {log.isError && !refused ? (
         <p role="alert" className="text-body-sm text-destructive">
           {errorText(log.error, t`Could not load the log.`)}

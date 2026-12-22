@@ -2,13 +2,13 @@
 
 import type { ComputerStatus } from "@krypton/contracts";
 import { computerRepairAction, computerRepairBlocked } from "@krypton/contracts";
-import { Button } from "@krypton/ui-web";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useState } from "react";
 import { computerUpdates } from "../../lib/computers/computer-updates";
 import { useSave } from "../../lib/query/query";
 import { errorText } from "../../lib/query/user-error";
 import { ConfirmDialog } from "../ConfirmDialog";
+import { ComputerRestartButton } from "./ComputerRestartButton";
 
 type Action = "recover" | "reset";
 
@@ -20,9 +20,11 @@ export function ComputerMaintenanceActions({
   botId,
   computer,
   onChanged,
+  onRestarted,
 }: {
   botId: string;
   computer: ComputerStatus | null;
+  onRestarted: () => Promise<void>;
   onChanged: () => Promise<void>;
 }) {
   const [confirming, setConfirming] = useState(false);
@@ -48,22 +50,24 @@ export function ComputerMaintenanceActions({
   )
     return null;
 
-  const busy = computerRepairBlocked(computer);
+  const restoreDisabled = computerRepairBlocked(computer) || pending;
   const action: Action = computerRepairAction(computer);
 
   return (
     <>
-      <Button
-        variant="secondary"
-        size="sm"
-        disabled={busy || pending}
-        onClick={() => {
-          repair.reset();
-          setConfirming(true);
+      <ComputerRestartButton
+        botId={botId}
+        computer={computer}
+        onChanged={onRestarted}
+        variant="menu"
+        restore={{
+          disabled: restoreDisabled,
+          onClick: () => {
+            repair.reset();
+            setConfirming(true);
+          },
         }}
-      >
-        <Trans>Restore last save</Trans>
-      </Button>
+      />
       <ConfirmDialog
         open={confirming}
         onCancel={() => setConfirming(false)}
@@ -72,7 +76,7 @@ export function ComputerMaintenanceActions({
           <Trans>The computer goes back to its last saved workspace. Unsaved work is lost.</Trans>
         }
         error={repair.error ? errorText(repair.error, t`Could not update computer`) : null}
-        confirmDisabled={pending}
+        confirmDisabled={restoreDisabled}
         onConfirm={() => repair.run(action)}
         confirmLabel={pending ? <Trans>Restoring…</Trans> : <Trans>Restore</Trans>}
       />

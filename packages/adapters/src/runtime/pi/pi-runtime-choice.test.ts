@@ -6,6 +6,7 @@ const fakeAgentState = vi.hoisted(() => ({
   question: "Which city should I use?" as string,
   options: ["Berlin", "Seoul", "Toronto"],
   detail: undefined as string | undefined,
+  narration: "",
   tools: [] as Array<{
     name: string;
     prepareArguments?: (args: unknown) => Record<string, unknown>;
@@ -14,7 +15,7 @@ const fakeAgentState = vi.hoisted(() => ({
 }));
 
 vi.mock("@earendil-works/pi-agent-core", () => ({
-  Agent: class {
+  Agent: class FakeAgent {
     state = { errorMessage: undefined, messages: [] };
     private readonly tools: typeof fakeAgentState.tools;
 
@@ -23,9 +24,22 @@ vi.mock("@earendil-works/pi-agent-core", () => ({
       fakeAgentState.tools = this.tools;
     }
 
-    subscribe(_listener: unknown) {}
+    private listener?: (event: {
+      type: "message_update";
+      assistantMessageEvent: { type: "text_delta"; delta: string };
+    }) => Promise<void>;
+
+    subscribe(listener: NonNullable<FakeAgent["listener"]>) {
+      this.listener = listener;
+    }
 
     async prompt() {
+      if (fakeAgentState.narration) {
+        await this.listener?.({
+          type: "message_update",
+          assistantMessageEvent: { type: "text_delta", delta: fakeAgentState.narration },
+        });
+      }
       const askUser = this.tools.find((tool) => tool.name === "ask_user");
       if (!askUser) throw new Error("ask_user tool missing");
       // The real agent prepares the model's arguments before executing them.
@@ -72,6 +86,7 @@ const choiceTool: ConnectorTool = {
   inputSchema: {
     type: "object",
     properties: {
+      detail: { type: "string" },
       question: { type: "string" },
       options: { type: "array", items: { type: "string" } },
     },
@@ -103,6 +118,7 @@ describe("Pi choice asks", () => {
     fakeAgentState.tools = [];
     fakeAgentState.options = ["Berlin", "Seoul", "Toronto"];
     fakeAgentState.detail = undefined;
+    fakeAgentState.narration = "";
     fakeAgentState.question = "Which city should I use?";
   });
 
@@ -127,6 +143,7 @@ describe("Pi choice asks", () => {
   });
 
   it("carries the content the user is deciding on as the ask's detail", async () => {
+    fakeAgentState.question = "Send this email?";
     fakeAgentState.detail = "To: person@example.test\nSubject: Hello\n\nThe draft body.";
     const runtime = new PiAgentRuntime();
     const events: AgentRuntimeEvent[] = [];
@@ -135,7 +152,7 @@ describe("Pi choice asks", () => {
 
     expect(events).toContainEqual({
       type: "ask",
-      text: "Which city should I use?",
+      text: "Send this email?",
       detail: "To: person@example.test\nSubject: Hello\n\nThe draft body.",
       actions: [
         { id: "choice-1", label: "Berlin" },
@@ -143,6 +160,38 @@ describe("Pi choice asks", () => {
         { id: "choice-3", label: "Toronto" },
       ],
     });
+  });
+
+  it.each([
+    { question: "Shall I send the letter like this?", detail: undefined },
+    { question: "Should I send this draft?", detail: "  " },
+  ])(
+    "rejects an ask that omits the content for review: $question",
+    async ({ question, detail }) => {
+      fakeAgentState.question = question;
+      fakeAgentState.detail = detail;
+      const runtime = new PiAgentRuntime();
+      const events: AgentRuntimeEvent[] = [];
+
+      await expect(async () => {
+        for await (const event of runtime.run(runRequest, runContext)) events.push(event);
+      }).rejects.toThrow("Include it in detail and call ask_user again.");
+      expect(events.some((event) => event.type === "ask")).toBe(false);
+    },
+  );
+
+  it("allows a confirmation after the draft was narrated", async () => {
+    fakeAgentState.question = "Should I send this draft?";
+    fakeAgentState.narration = "The draft body.";
+    const runtime = new PiAgentRuntime();
+    const events: AgentRuntimeEvent[] = [];
+
+    for await (const event of runtime.run(runRequest, runContext)) events.push(event);
+
+    expect(events.filter(({ type }) => type === "text" || type === "ask")).toEqual([
+      { type: "text", text: "The draft body." },
+      expect.objectContaining({ type: "ask", text: "Should I send this draft?" }),
+    ]);
   });
 
   it("rejects a blank question instead of posting a card nobody can answer", async () => {

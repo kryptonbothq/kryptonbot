@@ -1,6 +1,11 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 import type { ProductEvent } from "@krypton/contracts";
 import { abortableDelay } from "../primitives/async.js";
+import {
+  readWhenSpaceAvailable,
+  spaceAvailabilityGeneration,
+  waitForSpaceChange,
+} from "../primitives/follow-stream.js";
 import { isRetryableError, reconnectDelayMs, retryDelayMs } from "../primitives/retry-policy.js";
 
 type ThreadHead = { threadId: string; cursor: number };
@@ -61,14 +66,20 @@ export async function runThreadSubscription(options: {
     activeAttempt?.abort(signal.reason);
     snapshotAbort.abort(signal.reason);
   };
-  const noteFailure = (error: unknown) => {
-    // Keep whichever failure asked for the longer wait (a 429's Retry-After).
-    if (retryDelayMs(error, 0) >= retryDelayMs(lastFailure, 0)) lastFailure = error;
-    if (!isRetryableError(error)) {
-      refused = true;
-      onAbort();
-    }
-    return null;
+  const onFailure = (abort: AbortSignal) => {
+    // Capture before the read so a resume racing its rejection cannot be missed.
+    const seen = spaceAvailabilityGeneration();
+    return (error: unknown) => {
+      const paused = waitForSpaceChange(error, seen, abort);
+      if (paused) return paused.then(() => null);
+      // Keep whichever failure asked for the longer wait (a 429's Retry-After).
+      if (retryDelayMs(error, 0) >= retryDelayMs(lastFailure, 0)) lastFailure = error;
+      if (!isRetryableError(error)) {
+        refused = true;
+        onAbort();
+      }
+      return null;
+    };
   };
   const wait = async (ms: number, abort: AbortSignal) => {
     const delay = retryDelayMs(lastFailure, ms, random);
@@ -81,11 +92,11 @@ export async function runThreadSubscription(options: {
   let snapshotTask: Promise<void> | undefined;
   try {
     if (isStopped()) return;
-    let initial = await untilAborted(options.loadInitial().catch(noteFailure), signal);
+    let initial = await untilAborted(options.loadInitial().catch(onFailure(signal)), signal);
     if (initial === stopped || isStopped()) return;
     let headRetryMs = 250;
     while (!initial && !isStopped()) {
-      initial = await untilAborted(options.loadHead().catch(noteFailure), signal);
+      initial = await untilAborted(options.loadHead().catch(onFailure(signal)), signal);
       if (initial === stopped || isStopped()) return;
       if (initial) break;
       if (!(await wait(headRetryMs, signal))) return;
@@ -125,7 +136,10 @@ export async function runThreadSubscription(options: {
         let snapshotRetryMs = 250;
         while (!snapshotAbort.signal.aborted) {
           if (!(await wait(snapshotRetryMs, snapshotAbort.signal))) return;
-          await untilAborted(options.refresh().catch(noteFailure), snapshotAbort.signal);
+          await untilAborted(
+            options.refresh().catch(onFailure(snapshotAbort.signal)),
+            snapshotAbort.signal,
+          );
           if (snapshotAbort.signal.aborted) return;
           commitRecovery();
           snapshotRetryMs = Math.min(snapshotRetryMs * 2, 5_000);
@@ -133,12 +147,20 @@ export async function runThreadSubscription(options: {
       })();
     }
     let retryMs = 250;
+    let subscribeAfter = 0;
     while (!isStopped()) {
       const attempt = new AbortController();
       activeAttempt = attempt;
       const attemptGeneration = ++generation;
+      const failed = onFailure(attempt.signal);
       let opened = false;
       try {
+        // Snapshot recovery can interrupt a reconnect wait, but the server's limit still applies.
+        const remaining = subscribeAfter - Date.now();
+        if (remaining > 0) {
+          await abortableDelay(remaining, attempt.signal);
+          if (attempt.signal.aborted) continue;
+        }
         const events = await untilAborted(
           options.subscribe(cursor, attempt.signal),
           attempt.signal,
@@ -206,7 +228,8 @@ export async function runThreadSubscription(options: {
         }
       } catch (error) {
         // Reconnect from the last durable event after a transient failure.
-        noteFailure(error);
+        subscribeAfter = Date.now() + retryDelayMs(error, 0);
+        await failed(error);
       } finally {
         attempt.abort();
         activeAttempt = undefined;
@@ -223,7 +246,11 @@ export async function runThreadSubscription(options: {
           if (isStopped()) return;
           if (generation !== attemptGeneration) continue;
         }
-        await untilAborted(options.refresh().catch(noteFailure), reconnect.signal);
+        // A stream replay cannot restore changes made outside the thread event log.
+        const refresh = readWhenSpaceAvailable(options.refresh, reconnect.signal).catch((error) => {
+          if (!reconnect.signal.aborted) return onFailure(reconnect.signal)(error);
+        });
+        await untilAborted(refresh, reconnect.signal);
         if (isStopped()) return;
         commitRecovery();
         if (generation !== attemptGeneration) continue;

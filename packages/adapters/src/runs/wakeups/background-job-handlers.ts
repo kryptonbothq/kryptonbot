@@ -39,6 +39,11 @@ import {
   sleepComputerIfIdle,
 } from "../../computers/computer-idle.js";
 import { performComputerUpdate } from "../../computers/computer-update.js";
+import {
+  cleanupDevSandbox,
+  deleteDevSandboxMachine,
+  deleteDevSandboxTemplateSnapshot,
+} from "../../computers/dev-sandboxes/dev-sandbox-cleanup.js";
 import { retryMachineCleanup } from "../../computers/machine-cleanup.js";
 import { deleteRetiredMemberComputer } from "../../computers/member-computers.js";
 import {
@@ -205,6 +210,11 @@ export function createBackgroundJobHandlers(deps: {
       })
     )?.computer ?? null;
 
+  const phoneCalls = () => {
+    if (!deps.phoneCalls) throw new Error("Phone calls are not configured in this process");
+    return deps.phoneCalls;
+  };
+
   return {
     "page.revise": async ({ requestId }, _execution, attempt) => {
       // The page's Space and the requester's both have to be running.
@@ -311,6 +321,15 @@ export function createBackgroundJobHandlers(deps: {
     "computer.machine-cleanup": async (machine, _execution, attempt) => {
       await retryMachineCleanup(deps, machine, attempt);
     },
+    "dev-sandbox.cleanup": async ({ sandboxId }) => {
+      await cleanupDevSandbox(deps, sandboxId);
+    },
+    "dev-sandbox.machine-delete": async (payload) => {
+      await deleteDevSandboxMachine(deps, payload);
+    },
+    "dev-sandbox.template-delete": async (payload) => {
+      await deleteDevSandboxTemplateSnapshot(deps, payload);
+    },
     // As the computer's member, who may have left its Space.
     "computer.member-cleanup": asOwner(
       async (payload: BackgroundJobPayloads["computer.member-cleanup"]) => payload,
@@ -361,7 +380,10 @@ export function createBackgroundJobHandlers(deps: {
       );
       await deps.teamChat?.ambientJob(conversationId);
     },
-    "routine.wakeup": spaceWork(routine, async (payload, _execution, { spaceId }) => {
+    "routine.wakeup": asOwner(routine, async (payload, _execution, { spaceId }) => {
+      // nextRunAt stays due. Reconciliation republishes it on resume, without a pause
+      // delay that could be mistaken for backoff from an earlier failed attempt.
+      if (await spacePaused(deps.prisma, spaceId)) return;
       try {
         await deps.executor.wakeRoutine(payload.routineId, payload.scheduledFor);
       } finally {
@@ -387,8 +409,8 @@ export function createBackgroundJobHandlers(deps: {
         taskId,
       );
     }),
-    "computer.sleep": spaceWork(computer, async (payload) => {
-      await sleepComputerIfIdle(deps, payload.computerId);
+    "computer.sleep": asOwner(computer, async (payload) => {
+      await sleepComputerIfIdle(deps, payload.computerId, payload.renewHold);
     }),
     "computer.control-expire": asOwner(computer, async ({ computerId, leaseId }) => {
       try {
@@ -433,11 +455,11 @@ export function createBackgroundJobHandlers(deps: {
       },
     ),
     // A paused Space still settles a call already on the line.
-    "phone_call.recover": async ({ callId }) => {
-      // Fails, so the job is retried, rather than dropping a live call this worker cannot see.
-      if (!deps.phoneCalls) throw new Error("Phone calls are not configured in this process");
-      await deps.phoneCalls.recover(callId);
+    "phone_call.wake": async ({ callId, threadId }) => {
+      await phoneCalls().wakeAfterMedia(callId, threadId);
     },
+    "phone_call.recover": async ({ callId }) => phoneCalls().recover(callId, "recover"),
+    "phone_call.hangup": async ({ callId }) => phoneCalls().recover(callId, "hangup"),
     "call.expire": asOwner(
       thread,
       async (payload: BackgroundJobPayloads["call.expire"], _execution, tenant) => {
@@ -468,7 +490,7 @@ export function createBackgroundJobHandlers(deps: {
           select: { spaceId: true },
         }),
       );
-      if (!deps.meetingCalendarSync) throw new RetryJobLaterError(60_000);
+      if (!deps.meetingCalendarSync) throw new RetryJobLaterError(60_000, { held: true });
       await deps.meetingCalendarSync(payload);
     },
     "meeting.work": async (payload) => {

@@ -1,5 +1,5 @@
 import type { Routine, RpcInput } from "@krypton/contracts";
-import { errorCode } from "@krypton/core";
+import { abortableDelay, errorCode } from "@krypton/core";
 import { fetchFresh, writeSaved } from "@krypton/core/query";
 import type { QueryFunction } from "@tanstack/react-query";
 import { hashKey, useQuery } from "@tanstack/react-query";
@@ -35,7 +35,8 @@ function routinesQuery(botId: string) {
       return await read.queryFn(context);
     } catch (error) {
       if (context.signal.aborted) throw error;
-      await new Promise((resolve) => setTimeout(resolve, ROUTINES_RETRY_MS));
+      await abortableDelay(ROUTINES_RETRY_MS, context.signal);
+      if (context.signal.aborted) throw error;
       return read.queryFn(context);
     }
   };

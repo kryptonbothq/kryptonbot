@@ -59,6 +59,8 @@ function setup(kind = "docker") {
       webOrigin: "http://localhost",
       screenProxySecret: "test-only-secret",
     },
+    // Plain provider: no pause check or running-bill hook.
+    sandbox: {},
     jobs: { enqueue: vi.fn().mockResolvedValue(undefined) },
     // Boot announces the computer change to the space once its lease is released.
     events: { publishSpaceChange: vi.fn().mockResolvedValue(undefined) },

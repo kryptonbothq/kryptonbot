@@ -11,18 +11,17 @@ import {
 import { typeScale } from "@krypton/ui-tokens";
 import { useState } from "react";
 import type { ViewProps } from "react-native";
-import { Alert, Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Alert, Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { errorText } from "../../lib/api/user-error";
-import { threadCardWidth } from "../../lib/messages/message-presentation";
 import { native, useMobileTokens, useResolvedAppearance } from "../../lib/native/native";
 import { rpcQuery, useSave } from "../../lib/query/query";
 import { useScreenQuery } from "../../lib/query/screen-query";
 import { useThreadReadOnly } from "../../lib/thread/thread-read-only";
 import { NativeActionButton } from "../native/native-action-button";
 import { NativeSymbol } from "../native/native-symbol";
+import { ThreadCard } from "./ThreadCard";
 
 const styles = StyleSheet.create({
-  card: { borderRadius: 18, paddingHorizontal: 16, paddingVertical: 14 },
   header: { alignItems: "center", flexDirection: "row", gap: 8 },
   icon: { alignItems: "center", borderRadius: 7, height: 28, justifyContent: "center", width: 28 },
   title: { flexShrink: 0, ...typeScale.cardTitle },
@@ -42,6 +41,7 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
     marginTop: 12,
   },
+  singleAction: { width: "100%" },
 });
 
 type ComputerBlock = Extract<MessageBlock, { kind: "computer" }>;
@@ -54,6 +54,7 @@ export function ComputerCard({
   block,
   botId,
   runId,
+  canRelease = false,
   onOpen,
   accessibilityActions,
   onAccessibilityAction,
@@ -61,6 +62,8 @@ export function ComputerCard({
   block: ComputerBlock;
   botId?: string;
   runId?: string;
+  /** Only the person the bot asked may answer the request. */
+  canRelease?: boolean;
   onOpen?: () => void;
   accessibilityActions?: ViewProps["accessibilityActions"];
   onAccessibilityAction?: ViewProps["onAccessibilityAction"];
@@ -69,13 +72,14 @@ export function ComputerCard({
   const readOnly = useThreadReadOnly();
   const tokens = useMobileTokens();
   const colorScheme = useResolvedAppearance();
-  const { width: windowWidth } = useWindowDimensions();
   const pending = block.state === TAKEOVER_COMPUTER_PENDING_STATE;
   const [expanded, setExpanded] = useState(false);
   const image = useComputerPreview(pending && !readOnly && runId ? botId : undefined, runId);
   const label =
     block.state === TAKEOVER_COMPUTER_PENDING_STATE
-      ? t`Needs you`
+      ? canRelease
+        ? t`Needs you`
+        : t`Waiting`
       : block.state === TAKEOVER_COMPUTER_SKIPPED_STATE
         ? t`Skipped`
         : block.state === TAKEOVER_COMPUTER_DONE_STATE
@@ -122,10 +126,7 @@ export function ComputerCard({
   );
 
   return (
-    <View
-      testID="computer-card"
-      style={[styles.card, { width: threadCardWidth(windowWidth), backgroundColor: native.fill }]}
-    >
+    <ThreadCard testID="computer-card" sizing="thread">
       {pending ? (
         header
       ) : (
@@ -167,7 +168,7 @@ export function ComputerCard({
           ) : null}
           {canAct && onOpen ? (
             <View style={styles.actions}>
-              {pending && botId && runId ? (
+              {pending && botId && runId && canRelease ? (
                 <>
                   <NativeActionButton
                     label={t`Skip`}
@@ -185,12 +186,15 @@ export function ComputerCard({
                   />
                 </>
               ) : null}
-              <View testID="computer-card-open">
+              <View
+                testID="computer-card-open"
+                style={pending && botId && runId && canRelease ? undefined : styles.singleAction}
+              >
                 <NativeActionButton
                   label={t`Open computer`}
                   prominence={pending ? "primary" : "secondary"}
-                  fill={false}
-                  size="compact"
+                  fill={!(pending && botId && runId && canRelease)}
+                  size={pending && botId && runId && canRelease ? "compact" : "default"}
                   disabled={pending && releasing}
                   onPress={onOpen}
                 />
@@ -199,7 +203,7 @@ export function ComputerCard({
           ) : null}
         </>
       ) : null}
-    </View>
+    </ThreadCard>
   );
 }
 

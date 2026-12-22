@@ -3,6 +3,7 @@
 import { ChatMarkdown } from "@krypton/chat-ui/web";
 import type { BotAvatarSet, ThreadMessage } from "@krypton/contracts";
 import {
+  botNameColor,
   keyedPeerMessages,
   newestPageCards,
   newestPeerSeq,
@@ -14,7 +15,9 @@ import {
   timeSeparatorIds,
   withNewerPeerMessages,
   withOlderPeerPage,
+  resolvePersonaColorDef,
 } from "@krypton/core";
+import { webTokensForAppearance } from "@krypton/ui-tokens";
 import {
   BotAvatar,
   Button,
@@ -34,6 +37,7 @@ import { PageBlockCard } from "../../components/pages/PageBlockCard";
 import { WindowChrome } from "../../components/WindowChrome";
 import { TRANSCRIPT_CONTENT_PADDING } from "../../lib/chat/transcript-layout";
 import { transcriptIsNearEnd } from "../../lib/chat/transcript-scroll";
+import { useAppTheme } from "../../lib/pages/pages";
 import { desktopBridge, windowChromeKind } from "../../lib/platform/desktop";
 import { useSpaceQueries } from "../../lib/query/query";
 import { rpc } from "../../lib/query/rpc";
@@ -92,6 +96,9 @@ export function PeerMessagesOverlay({
 }) {
   const { t, i18n } = useLingui();
   const locale = i18n.locale || "en";
+  const tokens = webTokensForAppearance(useAppTheme());
+  const botTint = botNameColor(resolvePersonaColorDef(botId, botColor).hex, tokens);
+  const peerTint = botNameColor(resolvePersonaColorDef(peerBotId, peerBotColor).hex, tokens);
   const chromeKind = windowChromeKind(desktopBridge()); // upstream: one chrome lookup
   const hasWindowChrome = chromeKind !== "none";
   const queries = useSpaceQueries();
@@ -362,9 +369,7 @@ export function PeerMessagesOverlay({
           </div>
           <DialogClose
             aria-label={t`Close`}
-            render={
-              <Button variant="ghost" size="icon-sm" className="app-no-drag justify-self-end" />
-            }
+            render={<Button variant="ghost" size="icon" className="app-no-drag justify-self-end" />}
           >
             <XIcon />
           </DialogClose>
@@ -484,7 +489,7 @@ export function PeerMessagesOverlay({
                           >
                             <div
                               className="mb-1 text-label font-medium"
-                              style={{ color: sent ? botColor : peerBotColor }}
+                              style={{ color: sent ? botTint : peerTint }}
                               dir="auto"
                             >
                               {sent ? botName : peerBotName}

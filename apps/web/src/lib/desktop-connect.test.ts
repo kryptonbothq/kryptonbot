@@ -4,7 +4,7 @@ import { desktopConnect, openConnectWindow } from "./desktop-connect";
 
 vi.mock("@lingui/core/macro", () => ({ t: (strings: TemplateStringsArray) => strings.join("") }));
 vi.mock("./auth/auth", () => ({ authClient: {} }));
-vi.mock("./auth/sso-flow", () => ({ runSsoFlow: vi.fn() }));
+vi.mock("./auth/browser-sign-in", () => ({ runSsoFlow: vi.fn() }));
 
 type Cb = (c: { code: string; state?: string; error?: string }) => void;
 const callbacks = new Set<Cb>();

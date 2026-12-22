@@ -1,9 +1,11 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useListSearch } from "@krypton/chat-ui/hooks";
-import type { ChatModelChoice, ModelMark } from "@krypton/core";
+import type { ChatModelChoice, ConnectableCliProvider, ModelMark } from "@krypton/core";
 import {
   collapseOlderModels,
+  connectableCliChoices,
+  connectableCliProviderId,
   groupModelChoices,
   modelChoiceSearchText,
   modelMark,
@@ -44,6 +46,8 @@ export function ChatModelPicker({
   aside,
   staysOpen,
   onConnect,
+  connectProviders,
+  onConnectProvider,
   disabled,
   open: openProp,
   onOpenChange,
@@ -68,6 +72,9 @@ export function ChatModelPicker({
   staysOpen?: (key: string) => boolean;
   /** Offered at the end of the list, to connect a provider's models. */
   onConnect?: () => void;
+  /** Unconnected local CLI providers the server offers, listed to jump straight to their setup. */
+  connectProviders?: readonly ConnectableCliProvider[];
+  onConnectProvider?: (provider: string) => void;
   disabled?: boolean;
   /** Controls whether the list is open, for a caller that also opens it from the keyboard. */
   open?: boolean;
@@ -83,14 +90,34 @@ export function ChatModelPicker({
   const imagesHintId = useId();
   const [openState, setOpen] = useState(false);
   const open = openProp ?? openState;
-  const { query, setQuery, showSearch, visible } = useListSearch(choices, {
-    text: modelChoiceSearchText,
+  const connectChoices = useMemo(() => connectableCliChoices(connectProviders), [connectProviders]);
+  const rows = useMemo(
+    () => [
+      ...choices.map((choice) => ({ choice, connect: false as const })),
+      ...connectChoices.map((choice) => ({ choice, connect: true as const })),
+    ],
+    [choices, connectChoices],
+  );
+  const { query, setQuery, showSearch, visible } = useListSearch(rows, {
+    text: (row) => modelChoiceSearchText(row.choice),
   });
   // Older versions of each model wait behind Show more, one provider at a time.
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const sections = useMemo(
-    () => collapseOlderModels(groupModelChoices(visible, ""), value, expanded),
+    () =>
+      collapseOlderModels(
+        groupModelChoices(
+          visible.flatMap((row) => (row.connect ? [] : [row.choice])),
+          "",
+        ),
+        value,
+        expanded,
+      ),
     [visible, value, expanded],
+  );
+  const visibleConnectProviders = useMemo(
+    () => visible.flatMap((row) => (row.connect ? [row.choice] : [])),
+    [visible],
   );
   const selected = choices.find((choice) => choice.key === value);
   const textOnly = selected?.images === false;
@@ -116,7 +143,7 @@ export function ChatModelPicker({
     >
       <ModelMarkIcon mark={mark} className="size-3.5 shrink-0 text-foreground" />
       <span className="min-w-0 truncate text-foreground">{model}</span>
-      {detail ? <span className="min-w-0 truncate">{detail}</span> : null}
+      {detail ? <span className="shrink-0 whitespace-nowrap">{detail}</span> : null}
       {textOnly ? <TextOnlyMark /> : null}
       <ChevronDownIcon className="size-3.5 shrink-0" aria-hidden="true" />
     </PopoverTrigger>
@@ -161,7 +188,7 @@ export function ChatModelPicker({
               <Trans>Model</Trans>
             </span>
             <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
-              <span className="min-w-0 truncate">{model}</span>
+              <span className="min-w-0 wrap-anywhere">{model}</span>
               {textOnly ? <TextOnlyMark /> : null}
               <ChevronRightIcon className="size-4 shrink-0 rtl:rotate-180" aria-hidden="true" />
             </span>
@@ -226,7 +253,7 @@ export function ChatModelPicker({
                         if (!staysOpen?.(choice.key)) openChange(false);
                       }}
                     >
-                      <span className="min-w-0 flex-1 truncate">
+                      <span className="min-w-0 flex-1 wrap-anywhere">
                         {choice.title ?? choice.label}
                       </span>
                       {choice.images === false ? (
@@ -247,6 +274,35 @@ export function ChatModelPicker({
                   ) : null}
                 </CommandGroup>
               ))}
+              {visibleConnectProviders.length && onConnectProvider ? (
+                <CommandGroup>
+                  {visibleConnectProviders.map((item) => {
+                    const provider = connectableCliProviderId(item) ?? "";
+                    const itemMark = modelMark({ provider, modelLabel: item.label });
+                    return (
+                      <CommandItem
+                        key={item.key}
+                        value={item.key}
+                        aria-label={`${item.label}, ${t`Connect`}`}
+                        onSelect={() => {
+                          openChange(false);
+                          if (provider) onConnectProvider(provider);
+                        }}
+                      >
+                        {itemMark ? (
+                          <ModelMarkIcon mark={itemMark} className="size-3.5 shrink-0" />
+                        ) : (
+                          <PlusIcon aria-hidden="true" className="size-4 shrink-0" />
+                        )}
+                        <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                        <span className="shrink-0 text-body-xs text-muted-foreground">
+                          <Trans>Connect</Trans>
+                        </span>
+                      </CommandItem>
+                    );
+                  })}
+                </CommandGroup>
+              ) : null}
               {onConnect ? (
                 <CommandGroup>
                   <CommandItem

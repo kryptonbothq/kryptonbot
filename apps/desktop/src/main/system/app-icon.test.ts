@@ -7,6 +7,15 @@ import { APP_ICONS } from "@krypton/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { appIconFile, createAppIconSetHandler, currentAppIcon, loadAppIcon } from "./app-icon.js";
 
+// Krypton ships a single app icon, so the serialization test borrows two extra names.
+vi.mock("@krypton/contracts", async (original) => {
+  const actual = await original<typeof import("@krypton/contracts")>();
+  return {
+    ...actual,
+    isAppIcon: (value: unknown) => value === "cap" || value === "tie" || actual.isAppIcon(value),
+  };
+});
+
 let userData: string;
 
 beforeEach(async () => {
@@ -18,6 +27,18 @@ afterEach(async () => {
 });
 
 describe("app icon", () => {
+  it("commits one window's icon before applying the next window's choice", async () => {
+    await loadAppIcon(userData);
+    const previous: string[] = [];
+    const set = createAppIconSetHandler(userData, () => previous.push(currentAppIcon()), vi.fn());
+
+    await Promise.all([set(null, "cap"), set(null, "tie")]);
+
+    expect(previous).toEqual(["default", "cap"]);
+    expect(currentAppIcon()).toBe("tie");
+    expect(await loadAppIcon(userData)).toBe("tie");
+  });
+
   it("keeps the picked icon across launches", async () => {
     const apply = vi.fn();
     await expect(createAppIconSetHandler(userData, apply, vi.fn())(null, "default")).resolves.toBe(

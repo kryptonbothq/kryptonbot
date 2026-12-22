@@ -2,11 +2,18 @@
 import type { AgentHomeStore, SandboxProvider } from "@krypton/adapter-kit";
 import { createAdapterContext } from "@krypton/adapter-kit";
 import type { Actor, Bot, ComputerMode } from "@krypton/contracts";
-import { ACTIVE_RUN_STATUSES, ClientError, computerUsingRuns, stoppedComputer } from "@krypton/core";
+import {
+  ACTIVE_RUN_STATUSES,
+  ClientError,
+  computerUsingRuns,
+  controlAfterPause,
+  stoppedComputer,
+} from "@krypton/core";
 import type { createRepos, PrismaClient, ThreadEvents } from "@krypton/db";
 import {
   assertCanChangeBot,
   assertCanChangeLockedBot,
+  botAccessOf,
   expireComputerExecutionLeases,
   hasActiveComputerControl,
   IsolationError,
@@ -39,13 +46,22 @@ export async function switchBotComputer(
   const bot = await deps.repos.getBot(actor, botId);
   await assertCanChangeBot(deps.prisma, actor, bot);
   if (!bot.computer) throw new IsolationError();
+  if (mode === "team" && botAccessOf(bot) === "selected") {
+    throw new ClientError("CONFLICT", "Bots with restricted access cannot use the Team Computer.");
+  }
   const currentMode = bot.computer.scope === "dedicated" ? "dedicated" : "team";
   if (currentMode === mode) {
     return { bot: await deps.repos.setBotComputer(actor, bot.id, mode), switched: false };
   }
   const claimed = await deps.prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM computers WHERE id = ${bot.computerId} FOR UPDATE`;
-    await assertCanChangeLockedBot(tx, actor, bot.id);
+    const locked = await assertCanChangeLockedBot(tx, actor, bot.id);
+    if (mode === "team" && botAccessOf(locked) === "selected") {
+      throw new ClientError(
+        "CONFLICT",
+        "Bots with restricted access cannot use the Team Computer.",
+      );
+    }
     return tx.bot.updateMany({
       where: { id: bot.id, computerSwitching: false, computer: { maintenanceId: null } },
       data: { computerSwitching: true },
@@ -65,18 +81,25 @@ export async function switchBotComputer(
     if (bot.computer.scope === "dedicated" && bot.computer.providerRef) {
       const context = createAdapterContext(actor, bot.id, "computer.switch");
       const ref = toComputerRef(bot.computer);
-      if (bot.computer.state === "running") {
-        await checkpointAndStopComputer(deps, bot.computer, ref, context);
-      }
+      const reason =
+        bot.computer.state === "running"
+          ? await checkpointAndStopComputer(deps, bot.computer, ref, context)
+          : null;
       await expireComputerExecutionLeases(deps.prisma, {
         computerId: bot.computer.id,
         botId: bot.id,
       });
       await deps.prisma.computer.update({
         where: { id: bot.computer.id },
-        data: stoppedComputer({ machine: "kept", control: "release" }),
+        data:
+          reason === "stopped"
+            ? stoppedComputer({ machine: "kept", control: "release" })
+            : {
+                ...stoppedComputer({ machine: "kept", control: "keep" }),
+                ...controlAfterPause(bot.computer.controlLeaseId),
+              },
       });
-      await recordComputerRunEnd(deps.prisma, bot.computer, "stopped");
+      if (reason) await recordComputerRunEnd(deps.prisma, bot.computer, reason);
       await endTeachingWithLease(deps, actor.spaceId, bot.computer.controlLeaseId);
     }
     return { bot: await deps.repos.setBotComputer(actor, bot.id, mode), switched: true };

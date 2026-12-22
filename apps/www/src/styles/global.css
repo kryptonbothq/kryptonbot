@@ -72,7 +72,7 @@ body {
   position: absolute;
   left: 16px;
   top: -48px;
-  z-index: 20;
+  z-index: 60;
   border-radius: 10px;
   background: #fff;
   padding: 8px 12px;

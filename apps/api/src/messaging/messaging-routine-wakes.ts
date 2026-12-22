@@ -6,7 +6,7 @@ import type { EventFieldValue, RoutineEvent } from "@krypton/core";
 import { messageBlockForArtifact, sanitizeMessagingLabel } from "@krypton/core";
 import type { Prisma, ProvisionedMessagingIdentity } from "@krypton/db";
 import { accountDeactivated, SendClaimLostError } from "@krypton/db";
-import { deliverWebhookEvent, inboundRoutineOwnerWhere } from "../webhooks/webhook-inbound.js";
+import { deliverWebhookEvent, findInboundRoutines } from "../webhooks/webhook-inbound.js";
 import { formatMessagingEventPrompt } from "./inbound-delivery.prompt.js";
 import type { MessagingInboundDeps, StoredAttachment } from "./messaging-inbound.js";
 
@@ -46,26 +46,12 @@ export async function wakeMessageRoutines(
     externalMessageId?: string;
   },
 ): Promise<boolean> {
-  const candidates = await deps.prisma.routine.findMany({
-    where: {
-      botId: target.botId,
-      spaceId: target.spaceId,
-      // The wake runs as the identity's person, so only their own routines may ride on it.
-      ...inboundRoutineOwnerWhere(target.userId, target.threadId),
-      active: true,
-      messageProvider: event.provider,
-    },
-    select: {
-      id: true,
-      name: true,
-      prompt: true,
-      modelProvider: true,
-      modelId: true,
-      thinkingLevel: true,
-      eventFilters: true,
-      memberUserId: true,
-    },
-    orderBy: { updatedAt: "desc" },
+  const inboundTarget = {
+    bot: { id: target.botId, spaceId: target.spaceId, userId: target.userId },
+    threadId: target.threadId,
+  };
+  const candidates = await findInboundRoutines(deps.prisma, inboundTarget, {
+    messageProvider: event.provider,
   });
   // A message no routine asks for gets the bot's normal reply, as when it has no routine. What
   // was said in a voice message counts as its text.
@@ -105,8 +91,7 @@ export async function wakeMessageRoutines(
     await deliverWebhookEvent(
       { events: deps.events, jobs: deps.jobs, prisma: deps.prisma },
       {
-        bot: { id: target.botId, spaceId: target.spaceId, userId: target.userId },
-        threadId: target.threadId,
+        ...inboundTarget,
         memberUserId: target.userId,
       },
       {
@@ -124,7 +109,7 @@ export async function wakeMessageRoutines(
           ? {
               claim: async (tx: Prisma.TransactionClient) => {
                 const claimed = await tx.externalMessage.updateMany({
-                  where: { id: externalMessageId, status: "deferred" },
+                  where: { id: externalMessageId, status: "deferred", kind: event.kind },
                   data: { status: "ignored", engagementReason: "message_routine_wake" },
                 });
                 if (claimed.count !== 1) return false;

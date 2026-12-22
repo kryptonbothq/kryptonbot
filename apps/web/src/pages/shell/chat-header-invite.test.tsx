@@ -7,6 +7,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { act } from "react";
 import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const billing = vi.hoisted(() => ({ status: null as Partial<BillingStatus> | null }));
@@ -22,9 +23,11 @@ vi.mock("@lingui/react/macro", () => ({
     (value === 1 ? one : other).replace("#", String(value)),
 }));
 vi.mock("@krypton/ui-web", async (importOriginal) => {
-  const { useCopyText } = await importOriginal<typeof UiWeb>();
+  const actual = await importOriginal<typeof UiWeb>();
+  const { useCopyText } = actual;
   const Plain = ({ children }: { children?: ReactNode }) => <>{children}</>;
   return {
+    ...actual,
     useCopyText,
     BotAvatar: () => null,
     cn: (...names: unknown[]) => names.filter(Boolean).join(" "),
@@ -72,23 +75,21 @@ afterEach(() => {
 function renderHeader({ inGroup = false } = {}) {
   act(() =>
     root.render(
-      <ChatHeader
+      <MemoryRouter>
+        <ChatHeader
         inGroup={inGroup}
         active={
           inGroup ? undefined : ({ id: "bot-1", name: "Helper", color: BOT_COLORS[0] } as Bot)
         }
         activeGroup={undefined}
         activeSnapshot={null}
-        phoneCallsEnabled={false}
-        voiceReady={false}
-        inCall={false}
         panelOpen={false}
         computerOpen={false}
         onToggleComputer={() => undefined}
         onOpenNavigation={() => undefined}
         onTogglePanel={() => undefined}
-        onCall={() => undefined}
-      />,
+      />
+      </MemoryRouter>,
     ),
   );
 }
@@ -110,7 +111,8 @@ it("shows the gift only in a bot chat, as mobile does", () => {
 it("opens the invite with both rewards and copies the link", async () => {
   billing.status = { referral: { url: "https://example.test/sign-up?ref=abc", rewards: 2 } };
   renderHeader();
-  act(() => gift()!.click());
+  await act(async () => gift()!.click());
+  await vi.waitFor(() => expect(container.querySelector('[role="dialog"]')).not.toBeNull()); // the dialog loads lazily
   const dialog = container.querySelector('[role="dialog"]')!;
   expect(dialog.textContent).toContain("Give a friend 2 weeks free");
   expect(dialog.textContent).toContain("They get 2 weeks free.");

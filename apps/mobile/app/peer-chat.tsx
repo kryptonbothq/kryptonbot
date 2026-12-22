@@ -2,6 +2,7 @@ import { ChatMarkdown } from "@krypton/chat-ui/native";
 import type { ThreadMessage } from "@krypton/contracts";
 import type { PeerPageState, PeerReplyState } from "@krypton/core";
 import {
+  botNameColor,
   displayName,
   keyedPeerMessages,
   newestPageCards,
@@ -30,6 +31,7 @@ import {
   View,
 } from "react-native";
 import { InlineImageAttachment } from "../components/media/inline-image-attachment";
+import { GlassSurface } from "../components/native/glass-surface";
 import { glassHeaderOptions } from "../components/native/glass-title";
 import { NativeActionButton } from "../components/native/native-action-button";
 import { SheetCloseButton } from "../components/native/sheet-close-button";
@@ -39,9 +41,11 @@ import { errorText } from "../lib/api/user-error";
 import { mobileTokens } from "../lib/appearance/appearance";
 import { openMobileArtifact } from "../lib/artifacts/artifact-open";
 import { formatActivityRelativeTime } from "../lib/inbox/activity";
+import { useFloatingHeaderInset } from "../lib/layout/floating-header";
 import { useSideInsets } from "../lib/layout/side-insets";
 import { isInlineImageBlock } from "../lib/messages/inline-image";
 import { native, useResolvedAppearance, useThemedStyles } from "../lib/native/native";
+import { HEADER_CONTROL_SIZE, iosAtLeast } from "../lib/native/native-controls";
 import { NewestPageCards, PageCard } from "../lib/pages/page-card";
 import { useChatOnScreen } from "../lib/pages/page-card-detail";
 import { useAppForeground } from "../lib/platform/app-foreground";
@@ -58,6 +62,8 @@ type PeerPage = PeerPageState<ThreadMessage>;
 export default function PeerChat() {
   useChatOnScreen();
   const router = useRouter();
+  const close = () => router.back();
+  const headerInset = useFloatingHeaderInset();
   const sideInsets = useSideInsets();
   const { t } = useLingui();
   const styles = useThemedStyles(createStyles);
@@ -72,6 +78,8 @@ export default function PeerChat() {
     botColor?: string;
     peerBotColor?: string;
   }>();
+  const botTint = botNameColor(params.botColor, tokens);
+  const peerTint = botNameColor(params.peerBotColor, tokens);
   const botId = params.botId ?? "";
   const peerBotId = params.peerBotId ?? "";
   const botName = displayName(params.botName, t`Bot`);
@@ -263,14 +271,38 @@ export default function PeerChat() {
         options={{
           ...glassHeaderOptions(`${botName} ⇄ ${peerName}`),
           headerBackVisible: false,
-          headerLeft: () => <SheetCloseButton onPress={() => router.back()} />,
+          headerTitleAlign: "center",
+          // Keep the SwiftUI button in the title row. A standalone bar item moves to the Duo side rail.
+          headerLeft: () =>
+            iosAtLeast(26) ? (
+              <NativeActionButton
+                accessibilityLabel={t`Close`}
+                icon={{ ios: "xmark", android: "close" }}
+                prominence="quiet"
+                style={{ minWidth: 40, minHeight: HEADER_CONTROL_SIZE }}
+                onPress={close}
+              />
+            ) : (
+              <SheetCloseButton onPress={close} />
+            ),
+          headerTitle: () => (
+            <GlassSurface style={styles.headerPill} fallbackStyle={styles.headerPillFallback}>
+              <Text numberOfLines={1} style={[styles.name, { color: botTint }]}>
+                {botName}
+              </Text>
+              <Text style={styles.muted}>⇄</Text>
+              <Text numberOfLines={1} style={[styles.name, { color: peerTint }]}>
+                {peerName}
+              </Text>
+            </GlassSurface>
+          ),
         }}
       />
       <ScrollView
         ref={scrollRef}
         style={[styles.screen, { opacity: !ready || positioned || count === 0 ? 1 : 0 }]}
-        contentContainerStyle={styles.content}
-        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={[styles.content, { paddingTop: headerInset + 16 }]}
+        contentInsetAdjustmentBehavior="never"
         onContentSizeChange={onContentSizeChange}
         onScroll={onScroll}
         scrollEventThrottle={64}
@@ -334,8 +366,7 @@ export default function PeerChat() {
                       style={[
                         styles.speaker,
                         {
-                          color:
-                            (sent ? params.botColor : params.peerBotColor) ?? tokens.foreground,
+                          color: sent ? botTint : peerTint,
                         },
                       ]}
                       numberOfLines={1}
@@ -466,6 +497,19 @@ export default function PeerChat() {
 function createStyles() {
   const tokens = mobileTokens();
   return StyleSheet.create({
+    headerPill: {
+      alignSelf: "center",
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      paddingHorizontal: 16,
+      // Match the native glass around the leading toolbar button.
+      ...(iosAtLeast(26)
+        ? { height: iosAtLeast(27) ? 48 : HEADER_CONTROL_SIZE }
+        : { paddingVertical: 8 }),
+    },
+    headerPillFallback: { borderRadius: 24, backgroundColor: tokens.muted },
+    name: { ...typeScale.footnote, fontWeight: "600", flexShrink: 1 },
     screen: { flex: 1, backgroundColor: native.page },
     content: { flexGrow: 1, paddingHorizontal: 16, paddingVertical: 16, gap: 4 },
     center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },
@@ -479,8 +523,8 @@ function createStyles() {
       backgroundColor: tokens.muted,
     },
     sent: { alignSelf: "flex-end" },
-    received: { alignSelf: "flex-start" },
     sentBubble: { backgroundColor: tokens.accent },
+    received: { alignSelf: "flex-start" },
     speaker: { color: tokens.mutedForeground, ...typeScale.footnote, marginBottom: 4 },
     time: {
       color: tokens.faintForeground,

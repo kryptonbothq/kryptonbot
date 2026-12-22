@@ -5,8 +5,12 @@ import type { BrowserWindow } from "electron";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   extractDeepLinkFromArgv,
+  extractMcpOAuthLinkFromArgv,
+  extractSsoLinkFromArgv,
   navigateWindowToDeepLink,
   parseDeepLink,
+  parseMcpOAuthLink,
+  parseSsoLink,
   resolveDeepLinkTarget,
 } from "./deep-link.js";
 
@@ -87,6 +91,81 @@ describe("extractDeepLinkFromArgv", () => {
     expect(
       extractDeepLinkFromArgv(["Krypton.exe", "--headless", "krypton://billing", "https://x.test"]),
     ).toBeNull();
+  });
+});
+
+describe("parseSsoLink", () => {
+  it("reads the attempt, the page to open, the provider's refusal and the one-time code", () => {
+    expect(
+      parseSsoLink(
+        "krypton://sso?nonce=6f1c&returnTo=https%3A%2F%2Fkrypton.example%2Fapp&code=code_1",
+      ),
+    ).toEqual({
+      nonce: "6f1c",
+      returnTo: "https://krypton.example/app",
+      error: null,
+      code: "code_1",
+    });
+    expect(
+      parseSsoLink(
+        "KRYPTON://SSO?nonce=6f1c&returnTo=https%3A%2F%2Fkrypton.example%2Fsign-in&error=access_denied",
+      ),
+    ).toEqual({
+      nonce: "6f1c",
+      returnTo: "https://krypton.example/sign-in",
+      error: "access_denied",
+      code: null,
+    });
+    // A code the server would not have issued is dropped, so the page lands without a session.
+    expect(
+      parseSsoLink(
+        "krypton://sso?nonce=6f1c&returnTo=https%3A%2F%2Fkrypton.example&code=has%20spaces",
+      ),
+    ).toMatchObject({ code: null });
+  });
+
+  it.each([
+    ["empty string", ""],
+    ["a bot deep link", "krypton://app/bot-1"],
+    ["no nonce", "krypton://sso?returnTo=https%3A%2F%2Fkrypton.example"],
+    ["no page to open", "krypton://sso?nonce=6f1c"],
+    [
+      "a nonce with other characters",
+      "krypton://sso?nonce=6f%2Fc&returnTo=https%3A%2F%2Fkrypton.example",
+    ],
+    ["two slashes", "krypton://sso//?nonce=6f1c&returnTo=https%3A%2F%2Fkrypton.example"],
+    ["a path under sso", "krypton://sso/done?nonce=6f1c&returnTo=https%3A%2F%2Fkrypton.example"],
+    ["a port", "krypton://sso:8443?nonce=6f1c&returnTo=https%3A%2F%2Fkrypton.example"],
+    ["credentials", "krypton://u:p@sso?nonce=6f1c&returnTo=https%3A%2F%2Fkrypton.example"],
+    ["leading whitespace", " krypton://sso?nonce=6f1c&returnTo=https%3A%2F%2Fkrypton.example"],
+  ])("rejects %s", (_label, input) => {
+    expect(parseSsoLink(input)).toBeNull();
+  });
+
+  it("is not a bot deep link", () => {
+    expect(
+      parseDeepLink("krypton://sso?nonce=6f1c&returnTo=https%3A%2F%2Fkrypton.example"),
+    ).toBeNull();
+  });
+});
+
+describe("extractSsoLinkFromArgv", () => {
+  it("picks the last valid sign-in return and ignores flags and bot links", () => {
+    expect(
+      extractSsoLinkFromArgv([
+        "Krypton.exe",
+        "--flag=krypton://sso?nonce=ignored&returnTo=https%3A%2F%2Fkrypton.example",
+        "krypton://app/bot-1",
+        "krypton://sso?nonce=first&returnTo=https%3A%2F%2Fkrypton.example",
+        "krypton://sso?nonce=&returnTo=https%3A%2F%2Fkrypton.example",
+      ]),
+    ).toEqual({
+      nonce: "first",
+      returnTo: "https://krypton.example",
+      error: null,
+      code: null,
+    });
+    expect(extractSsoLinkFromArgv(["Krypton.exe", "krypton://app/bot-1"])).toBeNull();
   });
 });
 
@@ -191,5 +270,36 @@ describe("navigateWindowToDeepLink", () => {
         error: failure,
       });
     });
+  });
+});
+
+describe("parseMcpOAuthLink", () => {
+  it("parses desktop MCP OAuth codes and refusals", () => {
+    expect(parseMcpOAuthLink("krypton://mcp-oauth?state=desktop-1&code=abc")).toEqual({
+      state: "desktop-1",
+      code: "abc",
+    });
+    expect(parseMcpOAuthLink("krypton://mcp-oauth/?state=desktop-1&code=abc")).toEqual({
+      state: "desktop-1",
+      code: "abc",
+    });
+    expect(parseMcpOAuthLink("KRYPTON://MCP-OAUTH?state=desktop-1&error=access_denied")).toEqual({
+      state: "desktop-1",
+      code: null,
+    });
+    expect(
+      extractMcpOAuthLinkFromArgv(["Krypton", "krypton://mcp-oauth?state=desktop-2&code=xyz"]),
+    ).toEqual({
+      state: "desktop-2",
+      code: "xyz",
+    });
+  });
+
+  it("rejects non-desktop states, duplicate parameters, and malformed links", () => {
+    expect(parseMcpOAuthLink("krypton://mcp-oauth?state=mobile-1&code=abc")).toBeNull();
+    expect(parseMcpOAuthLink("krypton://mcp-oauth?state=desktop-1&code=a&code=b")).toBeNull();
+    expect(parseMcpOAuthLink("krypton://mcp-oauth?state=desktop-1&code=a&error=denied")).toBeNull();
+    expect(parseMcpOAuthLink("krypton://mcp-oauth?state=desktop-1")).toBeNull();
+    expect(parseMcpOAuthLink("krypton://mcp-oauth?state=desktop-1&code=abc\n")).toBeNull();
   });
 });

@@ -8,6 +8,8 @@ import type {
 import type { ComputerProviderDescriptor, ComputerProviderField } from "@krypton/contracts";
 import type { KubernetesSandboxOptions } from "../providers/computer/kubernetes/kubernetes-sandbox.js";
 
+export { linuxComputerBrowsers } from "@krypton/core";
+
 export interface SandboxProviderOptions {
   hostComputerUrl?: string;
   hostComputerToken?: string;
@@ -45,6 +47,7 @@ export interface SandboxProviderOptions {
   kubernetesComputerImage?: string;
   kubernetesCpuLimit?: string;
   kubernetesMemoryLimit?: string;
+  kubernetesEphemeralStorageLimit?: string;
   kubernetesPodAnnotations?: KubernetesSandboxOptions["podAnnotations"];
   kubernetesPodLabels?: KubernetesSandboxOptions["podLabels"];
   kubernetesReadyTimeoutMs?: number;

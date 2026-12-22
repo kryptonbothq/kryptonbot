@@ -2,7 +2,7 @@
 import type { Bot, Group, RunActivityRow } from "@krypton/contracts";
 import { activitySections } from "@krypton/core";
 import { ACTIVITY_STATUSES } from "@krypton/core/activity-filters";
-import { activityPreview, runStatusLabel } from "@krypton/i18n/activity";
+import { activityBrowserRouteLabel, activityPreview, runStatusLabel } from "@krypton/i18n/activity";
 import {
   BotAvatar,
   Button,
@@ -247,7 +247,8 @@ function ActivityFilters({
   filters: ActivityListFilters;
   onChange: (next: ActivityListFilters) => void;
 }) {
-  const { t } = useLingui();
+  const { t, i18n } = useLingui();
+  const day = (isoDate: string) => i18n.date(`${isoDate}T00:00:00`, { dateStyle: "medium" });
   const statusId = useId();
   const fromId = useId();
   const toId = useId();
@@ -337,13 +338,13 @@ function ActivityFilters({
           ) : null}
           {filters.dateRange.from ? (
             <FilterChip
-              label={t`From ${filters.dateRange.from}`}
+              label={t`From ${day(filters.dateRange.from)}`}
               onClear={() => onChange(clearActivityFilterField(filters, "from"))}
             />
           ) : null}
           {filters.dateRange.to ? (
             <FilterChip
-              label={t`To ${filters.dateRange.to}`}
+              label={t`To ${day(filters.dateRange.to)}`}
               onClear={() => onChange(clearActivityFilterField(filters, "to"))}
             />
           ) : null}
@@ -430,6 +431,7 @@ export function ActivityRow({
   const { t } = useLingui();
   const title = run.groupName ? `${run.botName}, ${run.groupName}` : run.botName;
   const label = runStatusLabel(run.status);
+  const route = activityBrowserRouteLabel(run.browserEgressRoute);
   const preview = activityPreview(run);
   const activityLabel = !opensQuestion
     ? t`${title}, ${label}`
@@ -439,7 +441,7 @@ export function ActivityRow({
   return (
     <button
       type="button"
-      aria-label={activityLabel}
+      aria-label={route ? `${activityLabel}, ${route}` : activityLabel}
       onClick={onOpen}
       className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-start outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring active:bg-accent/70"
     >

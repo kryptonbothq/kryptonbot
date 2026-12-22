@@ -1,7 +1,7 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 import type { AgentRunRequest, AgentRuntime, JobPublisher } from "@krypton/adapter-kit";
 import { historyCompactJob } from "@krypton/adapter-kit";
-import { blocksToAgentHistoryText, botMessageContext } from "@krypton/core";
+import { blocksToAgentHistoryText, botMessageContext, sliceWellFormed } from "@krypton/core";
 import type { PrismaClient } from "@krypton/db";
 import { recordUsage, runAsTenant, storedMessageBlocks } from "@krypton/db";
 import { getLogger, unwrapJobPayload } from "@krypton/logging";
@@ -16,6 +16,7 @@ import {
   historyCompactionInstructions,
   historyCompactionPrompt,
   MAX_COMPACTED_SUMMARY_CHARS,
+  TRUNCATED_TRANSCRIPT_MESSAGE_NOTE,
 } from "./history-compaction.prompt.js";
 import {
   loadBotNames,
@@ -65,6 +66,7 @@ export type CompactedHistoryMessage = {
   speaker?: string;
   segments?: AgentRunRequest["history"][number]["segments"];
   transcript?: string;
+  turn?: AgentRunRequest["history"][number]["turn"];
   /** Still waiting for its own run: covered by the summary check, never sent as history. */
   waiting?: boolean;
 };
@@ -220,7 +222,14 @@ export async function compactHistory(
   requesterId?: string,
 ): Promise<void> {
   const thread = await deps.prisma.thread.findUniqueOrThrow({ where: { id: threadId } });
-  const botId = thread.botId ?? thread.memberBotId;
+  const anchor = thread.sideChatOfMessageId
+    ? await deps.prisma.message.findUnique({
+        where: { id: thread.sideChatOfMessageId },
+        select: { thread: { select: { botId: true, memberBotId: true } } },
+      })
+    : null;
+  const botId =
+    thread.botId ?? thread.memberBotId ?? anchor?.thread.botId ?? anchor?.thread.memberBotId;
   if (!botId) return;
   const isPrivateMemberThread = Boolean(thread.memberUserId || thread.memberBotId);
   // The member whose turn asked for the summary pays for it, as for the turn. One who has since
@@ -365,11 +374,27 @@ export async function compactHistory(
       transcriptLength += separatorLength + part.length;
     }
     if (fittingParts.length === 0) {
-      logHistoryCompactPermanentFailure(threadId, "message_exceeds_transcript_budget");
-      return;
+      const oversized = transcriptParts[0]!;
+      const marker = `\n\n${TRUNCATED_TRANSCRIPT_MESSAGE_NOTE}`;
+      const transcriptBudget = Math.min(
+        MAX_TRANSCRIPT_CHARS,
+        MAX_SUMMARIZE_PROMPT_CHARS - historyCompactionPrompt(previousSummary, "").length,
+      );
+      const prefixBudget = transcriptBudget - marker.length;
+      if (prefixBudget > 0) {
+        batch = batch.slice(0, 1);
+        transcript = `${sliceWellFormed(oversized, prefixBudget)}${marker}`;
+        getLogger().warn("history.compact truncated oversized message", {
+          "thread.id": threadId,
+          "history.compact.message_seq": batch[0]!.seq,
+          "history.compact.message_chars": oversized.length,
+          "history.compact.max_transcript_chars": transcriptBudget,
+        });
+      }
+    } else {
+      batch = batch.slice(0, fittingParts.length);
+      transcript = fittingParts.join("\n\n");
     }
-    batch = batch.slice(0, fittingParts.length);
-    transcript = fittingParts.join("\n\n");
   }
   const prompt = historyCompactionPrompt(previousSummary, transcript);
   if (prompt.length > MAX_SUMMARIZE_PROMPT_CHARS) {

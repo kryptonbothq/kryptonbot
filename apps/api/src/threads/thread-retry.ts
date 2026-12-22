@@ -5,6 +5,7 @@ import { ACTIVE_RUN_STATUSES, ClientError, canRetryRun } from "@krypton/core";
 import type { Prisma, PrismaClient, ThreadEvents } from "@krypton/db";
 import {
   appendEventInTransaction,
+  findNewerReplyInput,
   IsolationError,
   readJsonColumn,
   SpaceDeletionInProgressError,
@@ -15,8 +16,9 @@ import {
 } from "@krypton/db";
 import * as z from "zod";
 import { assertTeachingSendAllowed } from "../bots/taught-skills.js";
+import { enqueueRunsNeedingContinue } from "./send-receipt.js";
 import type { ThreadTarget } from "./thread-target.js";
-import { enqueueRunsNeedingContinue, lockAndLoadGroupMembers } from "./thread-target.js";
+import { lockAndLoadGroupMembers } from "./thread-target.js";
 
 class StaleRetryError extends ClientError {
   constructor() {
@@ -75,10 +77,7 @@ export async function findRetryableReplySource(
   });
   if (!source) return null;
   const [newerMessage, busyRun] = await Promise.all([
-    tx.message.findFirst({
-      where: { threadId, role: "user", seq: { gt: source.seq } },
-      select: { id: true },
-    }),
+    findNewerReplyInput(tx, { threadId, afterSeq: source.seq }),
     tx.run.findFirst({
       where: { threadId, botId, status: { in: [...ACTIVE_RUN_STATUSES] } },
       select: { id: true },

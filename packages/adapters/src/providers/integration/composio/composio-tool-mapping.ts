@@ -3,6 +3,7 @@ import type { ConnectorTool } from "@krypton/adapter-kit";
 import { humanizeToolName } from "@krypton/core";
 import { composioOutgoingDraft, composioSessionToolBatch } from "./composio-batch.js";
 import { returnsToolSchemas, withComputerFileInputs } from "./composio-file-inputs.js";
+import { COMPOSIO_TOOL_PREFIX, composioTagsDeclareRead } from "./composio-reads.js";
 
 export function asConnectorTools(input: unknown): ConnectorTool[] {
   const items = Array.isArray(input)
@@ -50,12 +51,12 @@ function mapOneTool(item: unknown): ConnectorTool | undefined {
     batch: composioSessionToolBatch(name),
     outgoingDraft: composioOutgoingDraft(name),
     ...(returnsToolSchemas(name) ? { toolDiscovery: true } : {}),
+    ...(composioTagsDeclareRead(raw.tags) ? { readOnly: true } : {}),
     ...composioToolLabel(name),
     route: { connectorId: "composio", toolName: name },
   };
 }
 
-const COMPOSIO_TOOL_PREFIX = "COMPOSIO_";
 const COMPOSIO_TOOL_LABELS: Record<string, string> = {
   COMPOSIO_SEARCH_TOOLS: "Searching your apps",
   COMPOSIO_GET_TOOL_SCHEMAS: "Checking app details",

@@ -349,6 +349,7 @@ export async function requestUserCall(
         botId: run.botId,
         botName: result.botName,
         expiresAt: request.expiresAt.toISOString(),
+        spaceId: run.spaceId,
       })
       .catch((error: unknown) => getLogger().warn("call.push_failed", { error }));
   return { ok: true, status: "ringing" };
@@ -361,13 +362,13 @@ export function incomingCallThreadWhere(userId: string): Prisma.ThreadWhereInput
     userId,
     groupId: null,
     externalConversationId: null,
+    // Account-wide calls depend on the ringing Space, not the current landing Space.
+    space: { pausedAt: null, deletingAt: null, memberships: { some: { userId } } },
     OR: [
       { bot: { userId, archivedAt: null, conversationMode: "shared" } },
-      // Only while they are still in the bot's Space: a removed member's call stops reaching them.
       {
         memberUserId: userId,
         memberBot: { archivedAt: null, conversationMode: "private" },
-        space: { memberships: { some: { userId } } },
       },
     ],
   };

@@ -1,7 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { Trans, useLingui } from "@lingui/react/macro";
 import { computerUsageDetails } from "@krypton/i18n/computer-usage";
-import { Disclosure } from "@krypton/ui-web/components/ui/disclosure";
+import { Disclosure } from "@krypton/ui-web";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useSpaceQueries } from "../../lib/query/query";

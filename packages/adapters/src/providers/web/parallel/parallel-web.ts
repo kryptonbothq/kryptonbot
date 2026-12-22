@@ -12,6 +12,7 @@ import { z } from "zod";
 import { combineSignals } from "../../../integrations/connector-safety.js";
 import type { RemoteTransportDependencies } from "../../../mcp/remote-mcp.js";
 import { callRemoteMcpTool } from "../../../mcp/remote-mcp.js";
+import { publishedDay } from "../../../web/json-web-search.js";
 import { rethrowWebProviderBusy } from "../../../web/web-fetch-fallback.js";
 import {
   clampMaxChars,
@@ -27,6 +28,7 @@ const MAX_SNIPPET_CHARS = 8_000;
 const pageSchema = z.object({
   url: z.string().max(8_192),
   title: z.string().nullable().optional(),
+  publish_date: z.unknown().transform(publishedDay).optional(),
   excerpts: z.array(z.string()),
   full_content: z.string().nullable().optional(),
 });
@@ -75,6 +77,7 @@ export class ParallelWebProvider implements WebProvider {
         url: publicPageUrl(page.url)!,
         title: page.title?.trim() || page.url,
         snippet: page.excerpts.join("\n\n"),
+        ...(page.publish_date && { published: page.publish_date }),
       }));
   }
 
@@ -159,6 +162,7 @@ export class ParallelWebProvider implements WebProvider {
               .map((page) => ({
                 url: page.url,
                 title: page.title?.slice(0, 1_000),
+                publish_date: page.publish_date,
                 excerpts: [
                   joinPrefix(
                     page.excerpts,

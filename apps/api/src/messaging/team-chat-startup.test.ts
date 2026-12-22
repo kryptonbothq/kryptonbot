@@ -1,8 +1,9 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 import type { MessagingInboundMessage } from "@krypton/adapter-kit";
+import { settleWithTimeout } from "@krypton/core";
 import { deferred } from "@krypton/core/test-async";
 import { describe, expect, it, vi } from "vitest";
-import { prefersTeamChatSurface, settleWithTimeout } from "./team-chat-startup.js";
+import { prefersTeamChatSurface } from "./team-chat-startup.js";
 
 function message(overrides: Partial<MessagingInboundMessage> = {}): MessagingInboundMessage {
   return {

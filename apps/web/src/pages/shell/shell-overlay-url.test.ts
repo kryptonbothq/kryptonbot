@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   readShellOverlay,
   searchString,
+  shellOverlayAnalyticsScreen,
   shellOverlaySearch,
   withShellOverlay,
 } from "./shell-overlay-url";
@@ -115,5 +116,22 @@ describe("shellOverlaySearch", () => {
     expect(shellOverlaySearch(new URLSearchParams("?integrations&github_error=cancelled"))).toBe(
       "?integrations&github_error=cancelled",
     );
+  });
+});
+
+describe("shellOverlayAnalyticsScreen", () => {
+  it("maps open shell overlays to allowlisted analytics screens", () => {
+    expect(shellOverlayAnalyticsScreen(null)).toBeUndefined();
+    expect(shellOverlayAnalyticsScreen({ kind: "settings", section: "voice", spaceId: null })).toBe(
+      "settings",
+    );
+    expect(
+      shellOverlayAnalyticsScreen({ kind: "settings", section: "computer", spaceId: null }),
+    ).toBe("computer");
+    expect(shellOverlayAnalyticsScreen({ kind: "integrations" })).toBe("integrations");
+    expect(shellOverlayAnalyticsScreen({ kind: "skills" })).toBe("skills");
+    expect(shellOverlayAnalyticsScreen({ kind: "templates" })).toBe("templates");
+    expect(shellOverlayAnalyticsScreen({ kind: "import" })).toBe("import");
+    expect(shellOverlayAnalyticsScreen({ kind: "mcp", serverId: "srv_1" })).toBe("mcp");
   });
 });

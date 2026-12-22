@@ -1,20 +1,13 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-
+import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 import type { ConnectorApp } from "@krypton/adapter-kit";
 import {
   MCP_APP_ARGUMENTS_MAX_BYTES,
-  MCP_APP_EXTENSION,
   MCP_APP_HTML_MAX_BYTES,
   MCP_APP_MIME_TYPE,
   MCP_APP_RESULT_MAX_BYTES,
 } from "@krypton/contracts";
 import { mcpAppCsp, redactSecrets } from "@krypton/core";
-import type { ClientCapabilities, Tool } from "@modelcontextprotocol/sdk/types.js";
-
-/** Told to every MCP server at initialize: this client shows apps (MCP Apps, SEP-1865). */
-export const MCP_APP_CLIENT_CAPABILITIES: ClientCapabilities = {
-  extensions: { [MCP_APP_EXTENSION]: { mimeTypes: [MCP_APP_MIME_TYPE] } },
-};
 
 type ToolUiMeta = { resourceUri?: unknown; visibility?: unknown };
 

@@ -4,7 +4,7 @@ Chat with your [Krypton](https://krypton.bot) bots and delegate tasks from a ter
 
 ## Install
 
-Requires Node.js 24 or later.
+Requires Node.js 24.24.0 or newer in the 24.x line, or Node.js 26.15.1 or newer.
 
 ```sh
 npm install --global @krypton/cli
@@ -12,11 +12,11 @@ npm install --global @krypton/cli
 
 ## Connect to Krypton
 
-In Krypton, open **Settings → API keys** and create a key. Run `krypton login`
-and enter your Krypton server URL and API key when prompted.
+In Krypton, open **Settings → API keys** and create a key. Enter the key
+when prompted. If you self-host, replace `https://app.krypton.bot` with your Krypton base URL.
 
 ```sh
-krypton login
+krypton login --url https://app.krypton.bot
 krypton bots
 ```
 

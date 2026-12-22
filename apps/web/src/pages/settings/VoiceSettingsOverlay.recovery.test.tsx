@@ -33,7 +33,7 @@ vi.mock("../../lib/query/rpc", () => ({
 }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("@krypton/ui-web", async (importOriginal) => {
-  const { Disclosure, Label, OptionSelect, Switch, useCopyText } =
+  const { Disclosure, FormActions, Label, OptionSelect, Switch, useCopyText } =
     await importOriginal<typeof UiWeb>();
   const Container = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
   return {
@@ -57,6 +57,7 @@ vi.mock("@krypton/ui-web", async (importOriginal) => {
     Switch,
     Label,
     Disclosure,
+    FormActions,
     useCopyText,
   };
 });

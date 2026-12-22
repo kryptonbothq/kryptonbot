@@ -1,8 +1,8 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { BOT_TEMPLATES } from "@krypton/core";
+import { botTemplateCopy } from "@krypton/i18n/bot-template-copy";
 import { afterEach, describe, expect, it } from "vitest";
 import { resetI18nForTests } from "../i18n/i18n";
-import { botTemplateCopy } from "./bot-template-copy";
 
 afterEach(() => resetI18nForTests());
 

@@ -20,6 +20,7 @@ describe("openCodeAgent", () => {
     files = mkdtempSync(join(tmpdir(), "krypton-opencode-test-"));
 
     const launch = await openCodeAgent.launch({
+      cwd: files,
       files,
       instructions: "You are Pip.",
       toolServer: "krypton",

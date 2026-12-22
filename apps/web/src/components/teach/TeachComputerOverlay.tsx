@@ -5,7 +5,7 @@ import { Button, Label, Popover, PopoverContent, PopoverTrigger, Textarea } from
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useEffect, useRef, useState } from "react";
 import { runsOnUserMachine } from "../../lib/computers/computer-sandbox";
-import { rpc } from "../../lib/query/rpc";
+import { useSpaceRpc } from "../../lib/query/space-rpc";
 import { errorText } from "../../lib/query/user-error";
 
 /**
@@ -24,6 +24,7 @@ export function TeachComputerOverlayControl({
   onRefresh: () => Promise<void>;
 }) {
   const { t } = useLingui();
+  const rpc = useSpaceRpc();
   const [goalOpen, setGoalOpen] = useState(false);
   const [goal, setGoal] = useState("");
   const [localBusy, setLocalBusy] = useState(false);
@@ -88,7 +89,7 @@ export function TeachComputerOverlayControl({
     return () => {
       cancelled = true;
     };
-  }, [botId, onRefresh]); // t omitted: identity churn must not re-lock Start
+  }, [botId, onRefresh, rpc]); // t omitted: identity churn must not re-lock Start
 
   // Hide only for desktop-host bots. Null computer still shows the control so teaching can boot.
   if (runsOnUserMachine(computer)) return null;

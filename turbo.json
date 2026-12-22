@@ -16,7 +16,8 @@
         "PUBLIC_CRISP_WEBSITE_ID",
         "PUBLIC_POSTHOG_HOST",
         "PUBLIC_POSTHOG_KEY",
-        "PUBLIC_SUPPORT_DISCORD_URL"
+        "PUBLIC_SUPPORT_DISCORD_URL",
+        "KRYPTON_DESKTOP_PUSH"
       ],
       "outputs": ["dist/**", "src/generated/**"]
     },
@@ -36,7 +37,12 @@
         "PUBLIC_SUPPORT_DISCORD_URL"
       ],
       "persistent": true,
-      "passThroughEnv": ["KRYPTON_HOST", "KRYPTON_DEV_HOST", "KRYPTON_ALLOWED_HOSTS"]
+      "passThroughEnv": [
+        "KRYPTON_HOST",
+        "KRYPTON_DEV_HOST",
+        "KRYPTON_ALLOWED_HOSTS",
+        "KRYPTON_REPLAYED_TOOL_TEXT_BUDGET_BYTES"
+      ]
     }
   }
 }

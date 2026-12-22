@@ -72,7 +72,7 @@ const NOT_PASSED: Record<string, string> = {
   KRYPTON_COMPOSE_PROJECT_NAME: "read by the updater sidecar, which has its own environment",
   KRYPTON_COMPUTER_PROXY_CONFIG: "built by the API and passed only to the computer prepare command",
   KRYPTON_IMAGE_TAG: "read by deployment tooling and the updater sidecar, not app processes",
-  KRYPTON_DEPLOYED_MIGRATIONS: "passed only to the migration CLI by the production deploy script",
+  KRYPTON_DEPLOYED_MIGRATIONS: "passed only to the migration CLI by the deploy script and updater",
   KRYPTON_IMAGE_TAG_PREVIOUS: "read by the updater sidecar, which has its own environment",
   KRYPTON_DB_PACKAGE_DIR: "passed only to the migration CLI by the desktop app's native stack",
   KRYPTON_ENV_FILE: "set by the desktop app's native stack so no stray .env is read",
@@ -87,6 +87,7 @@ const NOT_PASSED: Record<string, string> = {
   LOCAL_VM_CPUS: LOCAL_VM,
   LOCAL_VM_MEMORY: LOCAL_VM,
   KUBERNETES_SANDBOX_COMPUTER_IMAGE: KUBERNETES_SANDBOX,
+  KUBERNETES_SANDBOX_EPHEMERAL_STORAGE_LIMIT: KUBERNETES_SANDBOX,
   KUBERNETES_SANDBOX_HOME_CLAIM: KUBERNETES_SANDBOX,
   KUBERNETES_SANDBOX_HOME_COLOCATE_LABELS: KUBERNETES_SANDBOX,
   KUBERNETES_SANDBOX_HOME_COLOCATE_NAMESPACE: KUBERNETES_SANDBOX,
@@ -302,7 +303,13 @@ describe("api and worker environment allowlists", () => {
       ]) {
         expect(worker).not.toHaveProperty(key);
       }
-      expect(stackEnvironment(files, "api")).not.toHaveProperty("KRYPTON_UPDATER_TOKEN");
+      expect(stackEnvironment(files, "api").KRYPTON_UPDATER_TOKEN).toBe(
+        files.includes("docker-compose.images.yml")
+          ? // biome-ignore lint/suspicious/noTemplateCurlyInString: this is the literal Compose expression
+            "${KRYPTON_UPDATER_TOKEN:-}"
+          : // biome-ignore lint/suspicious/noTemplateCurlyInString: this is the literal Compose expression
+            "${KRYPTON_UPDATER_URL:+${KRYPTON_UPDATER_TOKEN:-}}",
+      );
       // The database password reaches both processes only inside DATABASE_URL.
       expect(stackEnvironment(files, "api")).not.toHaveProperty("POSTGRES_PASSWORD");
       // The owner login goes only to the migrate container, which gets nothing else.
@@ -310,6 +317,7 @@ describe("api and worker environment allowlists", () => {
       expect(Object.keys(stackEnvironment(files, "migrate")).sort()).toEqual([
         "DATABASE_MIGRATION_URL",
         "DATABASE_URL",
+        "KRYPTON_DEPLOYED_MIGRATIONS",
       ]);
     },
   );

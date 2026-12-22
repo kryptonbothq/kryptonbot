@@ -3,6 +3,8 @@
 import type { Routine } from "@krypton/contracts";
 import { ROUTINE_NAME_MAX_LENGTH } from "@krypton/contracts";
 import {
+  botChatApps,
+  chatConnections,
   cronFromPreset,
   defaultCronPreset,
   defaultRoutineEndDay,
@@ -12,10 +14,12 @@ import {
   isOneShotRoutineCrons,
   routineCanEnd,
   routineCopy,
+  routineMessagingApp,
   wallClock,
 } from "@krypton/core";
 import { ph } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
+import { routineMessageTriggerLabel } from "@krypton/i18n/routine-event";
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Alert, BackHandler, ScrollView, Text, View } from "react-native";
@@ -41,7 +45,9 @@ import { useDateLocale } from "../lib/i18n/i18n";
 import { useSideInsets } from "../lib/layout/side-insets";
 import { native, useMobileTokens } from "../lib/native/native";
 import { iosAtLeast } from "../lib/native/native-controls";
-import { useSave } from "../lib/query/query";
+import { rpcQuery, useSave } from "../lib/query/query";
+import { useScreenQuery } from "../lib/query/screen-query";
+import type { RoutineWebTrigger } from "../lib/routines/routine";
 import { deviceTimeZone, routineTriggerRows, routineWebTriggers } from "../lib/routines/routine";
 import type { MobileRoutineDraft } from "../lib/routines/routine-draft";
 import {
@@ -128,7 +134,10 @@ export default function RoutineDetail() {
           botName={botName ?? ""}
           routine={routine}
           template={template}
-          onCancel={() => setEditing(false)}
+          onCancel={() => {
+            if (creating) router.back();
+            else setEditing(false);
+          }}
           onSaved={(saved) => {
             if (creating) router.setParams({ routineId: saved.id });
             setEditing(false);
@@ -378,6 +387,15 @@ function RoutineEditor({
   const [saveError, setSaveError] = useState<string | null>(null);
   const busy = useRef(false);
   const email = useBotEmail(botId);
+  // Messages in a chat app connected to this bot, directly or through a workspace, can start it.
+  const messaging = useScreenQuery(rpcQuery("messaging/status")).data;
+  const messagingApp = routineMessagingApp(botId, messaging?.identities);
+  const installations = useScreenQuery(rpcQuery("messaging/installations/list")).data;
+  const chatApps = botChatApps(
+    botId,
+    chatConnections(messaging, installations?.installations),
+    messaging?.providers ?? [],
+  );
   const dirty = routineDraftChanged(draft, base);
   const locked = routineScheduleLocked(base);
   // Triggers set up on web stay listed here so the person sees them and can remove them.
@@ -478,14 +496,41 @@ function RoutineEditor({
     ...(email.address && !draft.emailSenders
       ? [{ key: "email", label: t({ message: "Email", context: "routine trigger" }) }]
       : []),
+    ...(!kept.messageProvider
+      ? chatApps.map((provider) => ({
+          key: `chat:${provider}`,
+          label: routineMessageTriggerLabel(provider),
+        }))
+      : []),
     ...(kept.webhookEnabled ? [] : [{ key: "webhook", label: t`Webhook` }]),
   ];
+  function removeWebTrigger(trigger: { key: RoutineWebTrigger; label: string }) {
+    const remove = () =>
+      update(
+        trigger.key === "webhookEnabled" || trigger.key === "githubEnabled"
+          ? { [trigger.key]: false }
+          : { [trigger.key]: null },
+      );
+    // The server drops a chat filter with its chat app, so say so before the trigger widens.
+    if (trigger.key !== "messageProvider" || !source?.eventFilters.chat) return remove();
+    Alert.alert(
+      t`Remove ${ph({ name: trigger.label })}?`,
+      t`This also removes its message filter.`,
+      [
+        { text: t`Cancel`, style: "cancel" },
+        { text: t`Remove`, style: "destructive", onPress: remove },
+      ],
+    );
+  }
   function addTrigger(key: string) {
     if (key === "schedule") update({ schedules: [...draft.schedules, defaultCronPreset()] });
     // A bot that outside events start never gets the owner's computer.
     // Turned off, not left unset, so the save revokes the approval as web does.
     if (key === "email") update({ emailSenders: "owner", useComputer: false });
     if (key === "webhook") update({ webhookEnabled: true, useComputer: false });
+    if (key.startsWith("chat:")) {
+      update({ messageProvider: key.slice("chat:".length), useComputer: false });
+    }
   }
   return (
     <>
@@ -515,18 +560,14 @@ function RoutineEditor({
           ),
           ...(iosAtLeast(26)
             ? {
-                ...(base
-                  ? {
-                      unstable_headerLeftItems: () => [
-                        {
-                          type: "button" as const,
-                          label: t`Cancel`,
-                          icon: { type: "sfSymbol" as const, name: "xmark" },
-                          onPress: onCancel,
-                        },
-                      ],
-                    }
-                  : {}),
+                unstable_headerLeftItems: () => [
+                  {
+                    type: "button" as const,
+                    label: t`Cancel`,
+                    icon: { type: "sfSymbol" as const, name: "xmark" },
+                    onPress: onCancel,
+                  },
+                ],
                 unstable_headerRightItems: () => [
                   {
                     type: "button" as const,
@@ -600,13 +641,7 @@ function RoutineEditor({
                       destructive: true,
                     },
                   ]}
-                  onChange={() =>
-                    update(
-                      trigger.key === "webhookEnabled" || trigger.key === "githubEnabled"
-                        ? { [trigger.key]: false }
-                        : { [trigger.key]: null },
-                    )
-                  }
+                  onChange={() => removeWebTrigger(trigger)}
                 >
                   <SettingsRow
                     title={trigger.label}
@@ -656,6 +691,15 @@ function RoutineEditor({
           onChange={(emailSenders) => update({ emailSenders })}
           onRemove={() => update({ emailSenders: null })}
         />
+      ) : null}
+      {messagingApp ? (
+        <SettingsGroup>
+          <SettingsSwitch
+            label={t`Also send replies to ${ph({ messagingApp })}`}
+            value={draft.sendToMessagingApp ?? true}
+            onChange={(sendToMessagingApp) => update({ sendToMessagingApp })}
+          />
+        </SettingsGroup>
       ) : null}
       {!(draft.useComputer ?? base?.useComputer) ? (
         <SettingsGroup>

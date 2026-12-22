@@ -3,6 +3,24 @@ import type { PrismaClient, ThreadEvents } from "@krypton/db";
 import { retryWhileDatabaseUnavailable, runAsSystem } from "@krypton/db";
 import { bestEffort } from "@krypton/logging";
 
+export function signalSpaceCapabilities(
+  events: Pick<ThreadEvents, "publishSpaceChange"> | undefined,
+  spaceId: string,
+) {
+  if (!events?.publishSpaceChange) return;
+  void bestEffort("publish capability change", events.publishSpaceChange(spaceId, "capabilities"));
+}
+
+export function signalCapabilitiesChange(
+  prisma: PrismaClient,
+  events: Pick<ThreadEvents, "publishSpaceChange"> | undefined,
+  spaceId: string,
+  organizationId?: string | null,
+) {
+  if (organizationId) void signalOrganizationCapabilities(prisma, events, organizationId);
+  else signalSpaceCapabilities(events, spaceId);
+}
+
 export async function signalOrganizationCapabilities(
   prisma: PrismaClient,
   events: Pick<ThreadEvents, "publishSpaceChange"> | undefined,

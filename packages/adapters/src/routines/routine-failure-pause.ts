@@ -1,6 +1,6 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { isServerRunError, normalizeRunError } from "@krypton/core";
-import type { Prisma, PrismaClient, ThreadEvents } from "@krypton/db";
+import type { Prisma, PrismaClient, Routine, ThreadEvents } from "@krypton/db";
 import { bestEffort, getLogger } from "@krypton/logging";
 import type { RoutineRunRef } from "./routine-backoff.js";
 import { routineHomeThreadId } from "./routine-thread.js";
@@ -115,7 +115,10 @@ export async function pauseRoutineAfterRepeatedFailures(
     deps.events.publishSpaceChange?.(run.spaceId, "routines"),
   );
   // The chat its next run would use, as a scheduled tick picks it.
-  const threadId = await routineHomeThreadId(deps.prisma, paused.routine, run.botId);
+  const threadId = await bestEffort(
+    "routine failure pause thread",
+    routineHomeThreadId(deps.prisma, paused.routine, run.botId),
+  );
   if (!threadId) return;
   await postRoutineWatchMessage(deps, {
     spaceId: run.spaceId,
@@ -127,19 +130,29 @@ export async function pauseRoutineAfterRepeatedFailures(
 }
 
 /**
- * How the last finished run failed, for each routine that failing runs paused and that has not
- * been turned back on since, in the words its chat was told.
+ * Report the owner's last failure without attributing an old error to a manual stop.
  */
 export async function failurePausedRunErrors(
   prisma: PrismaClient,
-  routines: { id: string; userId: string; active: boolean; failurePaused: boolean }[],
+  routines: Pick<
+    Routine,
+    "id" | "userId" | "active" | "failurePaused" | "failurePausedAt" | "updatedAt"
+  >[],
 ): Promise<Map<string, string>> {
   const errors = new Map<string, string>();
   // One at a time: a bot can keep any number of paused routines.
-  for (const { id, userId, active, failurePaused } of routines) {
-    if (active || !failurePaused) continue;
+  for (const { id, userId, active, failurePaused, failurePausedAt, updatedAt } of routines) {
+    if (active || (!failurePaused && !failurePausedAt)) continue;
     const last = await prisma.run.findFirst({
-      where: { routineId: id, userId, trigger: "routine", status: { in: ["completed", "failed"] } },
+      where: {
+        routineId: id,
+        userId,
+        trigger: "routine",
+        status: { in: ["completed", "failed"] },
+        // The original backfill mistook a test while off for a resume. Only a run after the
+        // last edit can explain a fresh failure without reviving a pre-resume error.
+        ...(!failurePaused && { createdAt: { gt: updatedAt } }),
+      },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       select: { status: true, error: true },
     });

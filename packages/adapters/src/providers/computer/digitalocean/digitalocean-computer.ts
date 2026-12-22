@@ -1,11 +1,14 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { DEFAULT_COMPUTER_SCREEN } from "@krypton/core";
 import type { ComputerProviderDefinition } from "../../../computers/computer-provider-descriptor.js";
+import { linuxComputerBrowsers } from "../../../computers/computer-provider-descriptor.js";
 
 export const digitaloceanComputer: ComputerProviderDefinition = {
   capabilities: {
+    browsers: linuxComputerBrowsers,
     terminal: true,
     inPlaceUpdate: true,
+    forceRestart: false,
     nativeShell: false,
     runsOnUserMachine: false,
     screen: DEFAULT_COMPUTER_SCREEN,

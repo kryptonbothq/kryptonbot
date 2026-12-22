@@ -6,6 +6,7 @@ export const wuyingComputer: ComputerProviderDefinition = {
   capabilities: {
     terminal: false,
     inPlaceUpdate: false,
+    forceRestart: false,
     nativeShell: true,
     runsOnUserMachine: false,
     screen: DEFAULT_COMPUTER_SCREEN,

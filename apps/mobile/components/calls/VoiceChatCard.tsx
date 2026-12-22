@@ -1,7 +1,9 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { useLingui } from "@lingui/react/macro";
+import type { CallClock } from "@krypton/chat-ui/hooks";
+import { useVoiceChatDuration } from "@krypton/chat-ui/hooks";
 import type { VoiceChatGroup } from "@krypton/core";
-import { speechFromBlocks, voiceChatDuration, voiceChatSummary } from "@krypton/core";
+import { speechFromBlocks, voiceChatSummary } from "@krypton/core";
 import { typeScale } from "@krypton/ui-tokens";
 import { Fragment, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -17,11 +19,13 @@ function clock(seconds: number): string {
 /** One call's exchange, collapsed to a card; expanding it shows the transcript. */
 export function VoiceChatCard({
   group,
+  callClock,
   selectedIds = null,
   onToggleSelection,
   onStartSelection,
 }: {
   group: VoiceChatGroup<MobileMessage>;
+  callClock: CallClock;
   /** The messages chosen to copy together; null while not choosing. */
   selectedIds?: ReadonlySet<string> | null;
   onToggleSelection?: (message: MobileMessage) => void;
@@ -36,7 +40,7 @@ export function VoiceChatCard({
   );
   const summary = voiceChatSummary(group);
   const title = t`Voice chat`;
-  const duration = clock(voiceChatDuration(group));
+  const duration = clock(useVoiceChatDuration(group, callClock));
   return (
     <View style={[styles.card, { backgroundColor: native.fill }]}>
       <Pressable

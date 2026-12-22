@@ -1,5 +1,6 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import type { Api, Model } from "@earendil-works/pi-ai";
+import { modelProviderDefinition } from "../models/model-provider-registry.js";
 import { antigravityAgent } from "../providers/agent-cli/antigravity/antigravity-agent.js";
 import { kimiCodeAgent } from "../providers/agent-cli/kimi-code/kimi-code-agent.js";
 import { openCodeAgent } from "../providers/agent-cli/opencode/opencode-agent.js";
@@ -10,6 +11,13 @@ const agentClis: readonly AcpAgentDescriptor[] = [openCodeAgent, antigravityAgen
 
 export function agentCli(provider: string): AcpAgentDescriptor | undefined {
   return agentClis.find((descriptor) => descriptor.id === provider);
+}
+
+/** Agent CLIs that also support ordinary personal connections in Settings → Models. */
+export function connectableAgentClis(): readonly AcpAgentDescriptor[] {
+  return agentClis.filter(
+    (descriptor) => modelProviderDefinition(descriptor.id)?.cliConnection !== undefined,
+  );
 }
 
 /**

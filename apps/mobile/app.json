@@ -26,14 +26,14 @@
         "expo-audio",
         {
           "enableBackgroundPlayback": false,
-          "microphonePermission": "Krypton Bot uses the microphone for voice calls with your bots."
+          "microphonePermission": "Krypton Bot uses the microphone for voice calls and to record meetings, including while the screen is locked."
         }
       ],
       [
         "expo-speech-recognition",
         {
           "speechRecognitionPermission": "Krypton Bot turns your speech into messages during voice calls.",
-          "microphonePermission": "Krypton Bot uses the microphone for voice calls with your bots."
+          "microphonePermission": "Krypton Bot uses the microphone for voice calls and to record meetings, including while the screen is locked."
         }
       ],
       "expo-localization",
@@ -57,7 +57,7 @@
         {
           "photosPermission": "Krypton Bot shows your recent photos and screenshots above the chat box and opens your library so you can attach images to a message. A photo is only sent when you attach it.",
           "cameraPermission": "Krypton Bot uses the camera so you can attach photos to a bot message.",
-          "microphonePermission": "Krypton Bot uses the microphone for voice calls with your bots."
+          "microphonePermission": "Krypton Bot uses the microphone for voice calls and to record meetings, including while the screen is locked."
         }
       ],
       [
@@ -106,6 +106,7 @@
           }
         }
       ],
+      "./plugins/with-ios-text-cache",
       "./plugins/with-worklets-headers",
       "./plugins/with-lan-cleartext",
       "./plugins/with-android-no-gwp-asan",

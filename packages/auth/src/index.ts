@@ -19,8 +19,8 @@ import {
 } from "@krypton/contracts";
 import {
   analyticsVisitorIdFromHeaders,
+  ClientError,
   displayName,
-  emailAllowed,
   isMessagingEmail,
   MAX_PASSWORD_LENGTH,
   MIN_PASSWORD_LENGTH,
@@ -30,14 +30,7 @@ import {
   signupPolicyFromEnv,
 } from "@krypton/core";
 import type { PrismaClient, SecurityEventType } from "@krypton/db";
-import {
-  bootstrapUserSpace,
-  clearAccountIdentity,
-  OwnedOrganizationHasMembersError,
-  recordSecurityEvent,
-  runAsSystem,
-  SpaceDeletionInProgressError,
-} from "@krypton/db";
+import { clearAccountIdentity, recordSecurityEvent, runAsSystem } from "@krypton/db";
 import { bestEffort } from "@krypton/logging";
 import type { BetterAuthOptions, BetterAuthPlugin } from "better-auth";
 import { betterAuth } from "better-auth";
@@ -69,7 +62,8 @@ import { ADD_PASSWORD_PATH, addPassword } from "./add-password.js"; // Krypton f
 import { API_KEY_RATE_LIMIT, apiKeyMethods, apiKeys, syncApiKeyRateLimit } from "./api-keys.js";
 import { createAppleClientSecretCache } from "./apple-client-secret.js";
 import { breachedPasswordCheck } from "./breached-password.js";
-import { DEACTIVATED_AT_FIELD } from "./directory.js";
+import type { DirectoryEnrollment } from "./directory.js";
+import { DEACTIVATED_AT_FIELD, directoryAdmission } from "./directory.js";
 import type { EmailLocaleOf } from "./email.js";
 import { emailLocale, passwordResetEmail, signInCodeEmail, verificationEmail } from "./email.js";
 import { EXACT_SIGN_IN_CODE_PREFIX, exactSignIn } from "./exact-sign-in.js";
@@ -82,9 +76,12 @@ import {
 import { kryptonDesktopReturn } from "./krypton-desktop-return.js"; // Krypton fork hook
 import { revokeAppleTokens } from "./krypton-apple-revoke.js"; // Krypton fork hook: Apple revoke on deletion
 import type { mcpOAuthPlugins } from "./mcp-oauth.js";
+import { MOBILE_PASSKEY_CODE_PREFIX, mobilePasskeySignIn } from "./mobile-passkey.js";
 import type { OidcConfig } from "./oidc.js";
 import { isCurrentOidcAccount, oidcDiscovery } from "./oidc.js";
 import { passkeyRelyingParty } from "./passkey.js";
+import { PHONE_PAIRING_CODE_PREFIX, phonePairing } from "./phone-pairing.js";
+import { signupAdmission } from "./signup/admission.js";
 import type { AppleProviderConfig, GoogleProviderConfig, SocialAuthConfig } from "./social.js";
 import {
   appleUserInfo,
@@ -97,6 +94,7 @@ import { socialCallbackProtection } from "./social-callback-protection.js";
 import type { TokenKey } from "./token-storage.js";
 import { encryptStoredOAuthTokens, openIdToken, sealIdToken } from "./token-storage.js";
 
+export { hashPassword, verifyPassword } from "better-auth/crypto";
 export { agentImportEmail } from "./agent-import-email.js";
 export type { VerifiedApiKey } from "./api-keys.js";
 export { API_KEY_PREFIX, API_KEY_RATE_LIMIT } from "./api-keys.js";
@@ -114,6 +112,7 @@ export type { HomeDeletionReason } from "./home-deletion-email.js";
 export { homeDeletionEmail } from "./home-deletion-email.js";
 export * from "./krypton-account-deletion.js"; // Krypton fork hook
 export * from "./krypton-desktop-return.js"; // Krypton fork hook
+export { MOBILE_PASSKEY_SIGN_IN_PATH } from "./mobile-passkey.js";
 export { modelCreditEmail } from "./model-connection-email.js";
 export type { OidcConfig } from "./oidc.js";
 export { oidcAuthorizationParams } from "./oidc.js";
@@ -148,8 +147,11 @@ export interface AuthEnv {
   webOrigin: string;
   signupsEnabled: string | undefined;
   signupAllowlist: string | undefined;
+  blockDisposableEmails?: boolean;
   /** When set, only a request it accepts may create an account, whatever the signup policy. */
   admitsSignup?: (headers: Headers | undefined) => boolean;
+  /** False on desktop `This computer` stacks while phone access is turned off. */
+  phonePairingEnabled?: boolean;
   extraOrigins?: string[];
   /** SHA-256 signing certificate fingerprints of Android apps allowed to use this server's passkeys. */
   androidAppCertFingerprints?: string[];
@@ -182,6 +184,7 @@ export interface AuthEnv {
   ) => Promise<SignupRefusal | undefined>;
   /** The operator provisions accounts from a directory over SCIM (see `createDirectory`). */
   directoryProvisioning?: boolean;
+  enrollMember?: DirectoryEnrollment;
   /** Requests one API key may make per minute; defaults to `API_KEY_RATE_LIMIT.maxRequests`. */
   apiKeyRequestsPerMinute?: number;
 }
@@ -227,7 +230,12 @@ function isUnusedEmailCodePath(path: string, body: { type?: unknown } | undefine
 export const CLIENT_IP_HEADER = "x-krypton-client-ip";
 
 /** Routes that end sessions other than the caller's own sign-out. Recorded per deleted session. */
-const REVOCATION_PATHS = new Set(["/revoke-session", "/revoke-sessions", "/revoke-other-sessions"]);
+const REVOCATION_PATHS = new Set([
+  "/revoke-session",
+  "/revoke-sessions",
+  "/revoke-other-sessions",
+  "/phone-pairing/revoke",
+]);
 
 /**
  * Whether a successful request ends every other sign-in, as someone does after losing a device.
@@ -284,13 +292,17 @@ export function authRateLimitOptions(
       "/passkey/verify-registration": rule,
       // Sign-in pages request a challenge on load for passkey autofill.
       "/passkey/generate-authenticate-options": { window: 60, max: 30 },
+      "/mobile-passkey/start": { window: 60, max: 30 },
+      "/mobile-passkey/exchange": rule,
+      "/phone-pairing/create": { window: 600, max: 10 },
+      "/phone-pairing/exchange": rule,
     },
   };
 }
 
 export function createAuth(prisma: PrismaClient, env: AuthEnv) {
-  if (env.passwordAuth === false && !env.oidc)
-    throw new Error("Password auth requires OIDC when disabled");
+  if (env.passwordAuth === false && !env.oidc && !env.social?.providers.length)
+    throw new Error("Disabling password auth requires OIDC, Google or Apple sign-in");
   // A failed lookup still sends the email, in the asking browser's language.
   const emailLocaleOf: EmailLocaleOf = async (account, headers) => {
     try {
@@ -301,35 +313,12 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
     }
   };
   const discovery = env.oidc ? oidcDiscovery(env.oidc) : undefined;
-  /** The signup policy as it applies to the request asking. */
-  const admission = (headers: Headers | undefined) => {
-    const policy = signupPolicyFromEnv(env);
-    return env.admitsSignup && !env.admitsSignup(headers) ? { ...policy, enabled: false } : policy;
-  };
-  /** The directory provisioned this account, so it is admitted whatever the signup policy. */
-  const provisioned = async (userId: string) =>
-    Boolean(env.directoryProvisioning) &&
-    Boolean(
-      await prisma.scimUser.findFirst({ where: { userId, active: true }, select: { id: true } }),
-    );
-  /**
-   * The directory created this account and nobody has signed in to it yet. Every first
-   * sign-in, by any method, gives the account its workspace, so one without a workspace has
-   * never been used. Its first SSO sign-in with the same verified email claims it.
-   */
-  const claimable = async (userId: string) => {
-    if (!env.directoryProvisioning) return false;
-    const [subject, membership, user] = await Promise.all([
-      prisma.scimSubject.findUnique({ where: { userId }, select: { profileSourceId: true } }),
-      prisma.spaceMember.findFirst({ where: { userId }, select: { userId: true } }),
-      prisma.user.findUnique({ where: { id: userId }, select: { deactivatedAt: true } }),
-    ]);
-    // A deactivated account takes no new login, so nothing is linked while it is off.
-    return Boolean(subject?.profileSourceId) && !membership && !user?.deactivatedAt;
-  };
-  // SSO-only deployments keep every email credential closed, codes included.
+  const { admission, signupEmailAllowed } = signupAdmission(env);
+  const { provisioned, claimable, setupWorkspace } = directoryAdmission(
+    prisma,
+    env.directoryProvisioning,
+  );
   const emailCodeSignIn = Boolean(env.email) && env.passwordAuth !== false;
-  // SSO-only deployments keep the identity provider as the only way in.
   const relyingParty =
     env.passwordAuth === false
       ? null
@@ -357,7 +346,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
     const normalized = email.trim().toLowerCase();
     if (env.signupAdmission) return env.signupAdmission(normalized, policy);
     if (!policy.enabled) return "REGISTRATION_CLOSED";
-    if (!emailAllowed(normalized, policy.allowlist)) return "EMAIL_NOT_ALLOWED";
+    if (!signupEmailAllowed(normalized, policy.allowlist)) return "EMAIL_NOT_ALLOWED";
     return undefined;
   };
   // The OIDC signup bypass skips the allowlist, never a closed registration.
@@ -400,6 +389,8 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
           [ACCOUNT_EXPORT_TOKEN_PREFIX]: "hashed",
           [BOTS_EXPORT_TOKEN_PREFIX]: "hashed",
           [EXACT_SIGN_IN_CODE_PREFIX]: "hashed",
+          [MOBILE_PASSKEY_CODE_PREFIX]: "hashed",
+          [PHONE_PAIRING_CODE_PREFIX]: "hashed",
         },
       },
     },
@@ -485,6 +476,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
       // Set by the directory; read with every session so a deactivated account is refused.
       additionalFields: {
         ...DEACTIVATED_AT_FIELD,
+        labs: { type: "string[]", required: false, input: false, returned: true },
         signupSurface: attributionField,
         signupUtmSource: attributionField,
         signupUtmMedium: attributionField,
@@ -582,10 +574,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
           try {
             await env.beforeDeleteUser?.(user.id);
           } catch (error) {
-            if (
-              error instanceof SpaceDeletionInProgressError ||
-              error instanceof OwnedOrganizationHasMembersError
-            )
+            if (error instanceof ClientError && error.kind === "CONFLICT")
               throw new APIError("CONFLICT", { message: error.message });
             throw error;
           }
@@ -623,8 +612,12 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
       socialCallbackProtection(),
       signedBearer,
       expo(),
-      exactSignIn(),
+      ...(env.passwordAuth !== false
+        ? [phonePairing(prisma, { enabled: env.phonePairingEnabled === true })]
+        : []),
       accountSwitching(),
+      // After account switching, so an app's return carries the cookies it changed as well.
+      exactSignIn(),
       accountSecurity(
         env.email,
         emailLocaleOf,
@@ -667,6 +660,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
               rpName: "Krypton",
               origin: relyingParty.origins,
             }) as BetterAuthPlugin,
+            mobilePasskeySignIn(env.webOrigin),
           ]
         : []),
       apiKeys(env.apiKeyRequestsPerMinute),
@@ -961,7 +955,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
                   message: SIGNUP_REFUSAL_MESSAGES[refusal],
                 });
               }
-              await bootstrapUserSpace(prisma, user);
+              await setupWorkspace(user, oidcSignIn && Boolean(env.oidc), env.enrollMember);
             }
           },
           after: async (session, ctx) => {
@@ -1345,7 +1339,10 @@ export function isBlockedAuthPath(path: string): boolean {
     path.startsWith("/api-key") ||
     path === "/oauth2/consent" ||
     // Krypton fork hook: Krypton ships no "exact" app; its sign-in exchange stays closed.
-    path.startsWith("/exact-sign-in")
+    path.startsWith("/exact-sign-in") ||
+    // Krypton fork hook: the browser passkey hand-off to the mobile app sends a session code to
+    // the app's URL scheme, which another installed app could claim. Store apps use native passkeys.
+    path.startsWith("/mobile-passkey")
   );
 }
 

@@ -3,7 +3,7 @@
 
 import type { ModelCatalogEntry, ModelRoleView as Settings } from "@krypton/contracts";
 import { i18n } from "@lingui/core";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { notifyManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ComponentProps } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -111,11 +111,24 @@ async function menu(name: string, item: string) {
   if (!found) throw new Error(`Missing menu item ${item}`);
   await click(found);
 }
+async function pickThinking(name: string, level: string) {
+  await click(
+    container.querySelector<HTMLElement>(
+      `button[aria-label^="Thinking: "][aria-label$=" (${name})"]`,
+    ),
+  );
+  await click(
+    [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(
+      (entry) => entry.textContent === level,
+    ),
+  );
+}
 const rows = () =>
   [...container.querySelectorAll('[data-testid^="model-role-row-"]')].map(
     (row) => row.querySelector("button:not([data-sort-handle])")?.textContent,
   );
 beforeEach(() => {
+  notifyManager.setScheduler((callback) => callback());
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   i18n.loadAndActivate({ locale: "en", messages: {} });
   vi.stubGlobal(
@@ -161,6 +174,51 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 describe("shared role editor", () => {
+  async function renderRoles() {
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={queryClient}>
+          <ModelRoleSettings {...props} />
+          <ModelRoleSettings {...props} modelRole="approval" title="Approval model" />
+          <ModelRoleSettings {...props} modelRole="computer" title="Computer model" />
+        </QueryClientProvider>,
+      ),
+    );
+  }
+
+  it("shares the main and computer catalogue in flight and reuses fresh catalogues on remount", async () => {
+    await renderRoles();
+    expect(api.forRole.mock.calls.map(([input]) => input.role).sort()).toEqual([
+      "approval",
+      "main",
+    ]);
+
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await renderRoles();
+    expect(api.forRole).toHaveBeenCalledTimes(2);
+  });
+
+  it("recovers both rows when a retry of their shared catalogue succeeds", async () => {
+    api.forRole.mockImplementation(async ({ role }) => {
+      if (role === "approval") return catalog;
+      throw new Error("Request timed out");
+    });
+    await renderRoles();
+    const computer = container.querySelector('[data-testid="model-role-computer"]');
+    await vi.waitFor(() => expect(computer?.textContent).toContain("Request timed out"));
+
+    api.forRole.mockResolvedValue(catalog);
+    const main = container.querySelector('[data-testid="model-role-main"]');
+    await click(
+      [...main!.querySelectorAll("button")].find((button) => button.textContent === "Retry"),
+    );
+    await vi.waitFor(() => {
+      expect(computer?.textContent).not.toContain("Request timed out");
+      expect(trigger("Change Computer model")?.disabled).toBe(false);
+    });
+  });
+
   it("selects an approval model through an existing connection and removes it back to the default", async () => {
     await render({ modelRole: "approval", title: "Approval model" });
     expect(container.querySelector('[data-testid="model-role-default"]')?.textContent).toContain(
@@ -184,6 +242,38 @@ describe("shared role editor", () => {
     expect(container.querySelector('[data-testid="model-role-default"]')).not.toBeNull();
     expect(trigger("Add fallback")).toBeNull();
   });
+  it.each(["deployment-a", "custom"])(
+    "shows the connected name for %s in the role and menu",
+    async (modelId) => {
+      const choice = { provider: "openai-compatible", modelId };
+      api.forRole.mockResolvedValue([
+        {
+          provider: choice.provider,
+          id: "custom",
+          label: "Custom model",
+          placeholder: true,
+          billing: "",
+        },
+      ]);
+      saved = { primary: pin(choice), backups: [] };
+      await render({
+        credentials: [
+          {
+            ...credentials[0]!,
+            ...choice,
+            enabledModelIds: [choice.modelId],
+            modelLabels: { [modelId]: "Local Chat" },
+          },
+        ],
+      });
+      expect(trigger("Change Local Chat")?.textContent).toContain("Local Chat");
+      await click(trigger("Change Local Chat"));
+      expect([...document.querySelectorAll('[role="option"]')].map(optionName)).toContain(
+        "Local Chat",
+      );
+    },
+  );
+
   it("runs the main model on an organization model until another model is picked", async () => {
     saved = { primary: pin(chat), backups: [] };
     await render();
@@ -407,13 +497,15 @@ describe("shared role editor", () => {
     );
     saved = { primary: { ...chat, thinkingLevel: "high" }, backups: [jev] };
     await render({ thinking: true });
-    expect(container.textContent).toContain("Thinking: High");
+    expect(container.querySelector('button[aria-label="Thinking: High (Chat)"]')?.textContent).toBe(
+      "High",
+    );
+    expect(container.textContent).not.toContain("Thinking:");
     await menu("Chat", "Manage provider");
     expect(onManage).toHaveBeenCalledWith("openrouter", "key");
-    await click(trigger("Jev 1.14 options"));
     expect(
-      [...document.querySelectorAll('[role="menuitem"]')].map((entry) => entry.textContent),
-    ).not.toContain("Thinking");
+      container.querySelector('button[aria-label^="Thinking: "][aria-label$=" (Jev 1.14)"]'),
+    ).toBeNull();
   });
   it("saves the main model's thinking with its list", async () => {
     api.forRole.mockResolvedValue(
@@ -423,12 +515,7 @@ describe("shared role editor", () => {
     );
     saved = { primary: { ...chat, thinkingLevel: "high" }, backups: [jev] };
     await render({ thinking: true });
-    await menu("Chat", "Thinking");
-    await click(
-      [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(
-        (entry) => entry.textContent === "Low",
-      ),
-    );
+    await pickThinking("Chat", "Low");
     expect(api.setRole).toHaveBeenLastCalledWith(
       {
         role: "main",
@@ -445,15 +532,14 @@ describe("shared role editor", () => {
         entry.id === "chat" ? { ...entry, thinkingLevels: ["off", "low", "high"] } : entry,
       ),
     );
-    saved = { primary: jev, backups: [{ ...chat, thinkingLevel: "high" }] };
+    saved = { primary: jev, backups: [chat] };
     await render({ thinking: true });
-    expect(container.textContent).toContain("Thinking: High");
-    await menu("Chat", "Thinking");
-    await click(
-      [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(
-        (entry) => entry.textContent === "Low",
-      ),
+    const row = container.querySelector('[data-testid="model-role-row-2"]');
+    expect(row?.querySelector('button[aria-label="Thinking: High (Chat)"]')?.textContent).toBe(
+      "High",
     );
+    expect(row?.textContent).not.toContain("Default");
+    await pickThinking("Chat", "Low");
     expect(api.setRole).toHaveBeenLastCalledWith(
       {
         role: "main",
@@ -623,4 +709,24 @@ it("reads and saves a Space's own list without mixing it with the account's", as
 
   await render({ scope: "account" });
   await vi.waitFor(() => expect(rows()).toEqual(["ChatOpenRouter"]));
+});
+
+it("names a managed OAuth-only role by its catalog name without a credential", async () => {
+  api.forRole.mockResolvedValue([
+    {
+      provider: "example",
+      providerName: "Example",
+      subscriptionName: "Example subscription",
+      auth: "oauth",
+      managed: true,
+      id: "model",
+      label: "Model",
+      billing: "",
+    },
+  ]);
+  saved = { primary: { provider: "example", modelId: "model" }, backups: [] };
+  await render({ credentials: [], providerLabel: () => "Example subscription" });
+  expect(rows()).toEqual(["ModelExample"]);
+  await click(trigger("Change Model"));
+  expect(document.body.textContent).not.toContain("Example subscription");
 });

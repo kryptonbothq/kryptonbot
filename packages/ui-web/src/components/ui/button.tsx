@@ -1,6 +1,6 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
-import { cn } from "@krypton/ui-web/lib/utils";
+import { stateClassName } from "@krypton/ui-web/lib/utils";
 import type { VariantProps } from "class-variance-authority";
 import { cva } from "class-variance-authority";
 import { controlHeight, controlSquare } from "../../lib/control-size.js";
@@ -22,6 +22,9 @@ const buttonVariants = cva(
         // Neutral until hovered or pressed, so a page of rows isn't lined with red.
         "destructive-secondary":
           "bg-secondary text-secondary-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:border-destructive/40 focus-visible:ring-destructive/20 active:bg-destructive/20 aria-expanded:bg-destructive/10 aria-expanded:text-destructive dark:hover:bg-destructive/20 dark:focus-visible:ring-destructive/40 dark:active:bg-destructive/30",
+        // Icon-only or low-emphasis destructive actions on ordinary rows: neutral until hovered or pressed.
+        "destructive-ghost":
+          "text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:border-destructive/40 focus-visible:ring-destructive/20 active:bg-destructive/20 aria-expanded:bg-destructive/10 aria-expanded:text-destructive dark:hover:bg-destructive/20 dark:focus-visible:ring-destructive/40 dark:active:bg-destructive/30",
         link: "text-primary underline-offset-4 hover:underline",
         text: "text-muted-foreground hover:text-foreground aria-expanded:text-foreground",
         // Floats over scrolling content, so it carries its own glass surface.
@@ -64,7 +67,7 @@ function Button({
   return (
     <ButtonPrimitive
       data-slot="button"
-      className={cn(buttonVariants({ variant, size, className }))}
+      className={stateClassName(buttonVariants({ variant, size }), className)}
       {...props}
     />
   );

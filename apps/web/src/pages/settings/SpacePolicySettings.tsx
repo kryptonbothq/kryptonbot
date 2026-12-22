@@ -4,7 +4,6 @@ import type { SpacePolicy } from "@krypton/contracts";
 import { parseModelOptionKey, spacePolicySettings } from "@krypton/core";
 import { writeSaved } from "@krypton/core/query";
 import { localizeModelEntry } from "@krypton/i18n/model-provider";
-import { Switch } from "@krypton/ui-web";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { SettingsGroup, SettingsSwitchRow } from "../../components/settings/SettingsRows";
 import { spaceQueries, useQueryUserId, useSave, useSpaceQueries } from "../../lib/query/query";
@@ -86,22 +85,17 @@ export function SpacePolicySettings({ spaceId }: { spaceId: string }) {
         onCheckedChange={(on) => save.run(settings.limitTools(on))}
       >
         {policy.allowedTools !== null && settings.tools.length ? (
-          <ul className="mt-3 divide-y divide-border rounded-lg border border-border">
+          <SettingsGroup className="mt-3">
             {settings.tools.map((tool) => (
-              <li
+              <SettingsSwitchRow
                 key={tool.key}
-                className="flex min-h-10 items-center justify-between gap-3 px-3 text-body"
-              >
-                <span className="min-w-0 truncate">{tool.name}</span>
-                <Switch
-                  aria-label={tool.name}
-                  checked={settings.toolAllowed(tool.key)}
-                  disabled={disabled}
-                  onCheckedChange={(on) => save.run(settings.allowTool(tool.key, on))}
-                />
-              </li>
+                label={tool.name}
+                checked={settings.toolAllowed(tool.key)}
+                disabled={disabled}
+                onCheckedChange={(on) => save.run(settings.allowTool(tool.key, on))}
+              />
             ))}
-          </ul>
+          </SettingsGroup>
         ) : null}
       </SettingsSwitchRow>
     </SettingsGroup>

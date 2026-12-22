@@ -2,6 +2,7 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { CronFreq, CronPreset } from "@krypton/core";
 import { CRON_FREQS, cronFromPreset, defaultCronPreset } from "@krypton/core";
+import { routineMessageTriggerLabel } from "@krypton/i18n/routine-event";
 import {
   Button,
   DropdownMenu,
@@ -30,6 +31,7 @@ export function AddTriggerMenu({
   draft: RoutineDraftState;
   onChange: (next: RoutineDraftState) => void;
   fieldId: string;
+  /** The chat apps connected to this bot; one message trigger each. */
   messageProviders: string[];
   /** Whether this server receives email for the bot. */
   emailAvailable: boolean;
@@ -37,8 +39,7 @@ export function AddTriggerMenu({
   onEnsureWebhook: () => Promise<void>;
 }) {
   const { t } = useLingui();
-  const slackAvailable = messageProviders.includes("slack");
-  const slackDisabledReasonId = `${fieldId}-slack-disabled-reason`;
+  const noChatAppReasonId = `${fieldId}-no-chat-app-reason`;
 
   function addSchedule(freq: CronFreq) {
     const base = defaultCronPreset();
@@ -87,21 +88,28 @@ export function AddTriggerMenu({
           </DropdownMenuSubContent>
         </DropdownMenuSub>
 
-        <span className="block" title={slackAvailable ? undefined : t`Slack not enabled`}>
-          <DropdownMenuItem
-            disabled={draft.messageProvider === "slack" || !slackAvailable}
-            aria-describedby={slackAvailable ? undefined : slackDisabledReasonId}
-            onClick={() => addMessageProvider("slack")}
-          >
-            <MessageSquare />
-            <Trans>Slack message</Trans>
-          </DropdownMenuItem>
-          {!slackAvailable ? (
-            <span id={slackDisabledReasonId} className="sr-only">
-              <Trans>Slack not enabled</Trans>
+        {messageProviders.length > 0 ? (
+          messageProviders.map((provider) => (
+            <DropdownMenuItem
+              key={provider}
+              disabled={Boolean(draft.messageProvider)}
+              onClick={() => addMessageProvider(provider)}
+            >
+              <MessageSquare />
+              {routineMessageTriggerLabel(provider)}
+            </DropdownMenuItem>
+          ))
+        ) : (
+          <span className="block" title={t`No chat app connected`}>
+            <DropdownMenuItem disabled aria-describedby={noChatAppReasonId}>
+              <MessageSquare />
+              <Trans>Chat message</Trans>
+            </DropdownMenuItem>
+            <span id={noChatAppReasonId} className="sr-only">
+              <Trans>No chat app connected</Trans>
             </span>
-          ) : null}
-        </span>
+          </span>
+        )}
 
         <DropdownMenuItem
           disabled={Boolean(draft.watch) || draft.schedules.length > 0}

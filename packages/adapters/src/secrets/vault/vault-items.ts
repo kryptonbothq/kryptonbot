@@ -8,6 +8,7 @@ import type {
 } from "@krypton/contracts";
 import {
   BotSecretAuth,
+  cardExpired,
   cardExpiry,
   cardSummary,
   cardTitle,
@@ -55,13 +56,8 @@ export async function findBotSecret(prisma: PrismaClient, scope: BotSecretScope,
   return { id: row.id, destination: normalizeSecretDestination(row), alsoOn: row.alsoOn ?? [] };
 }
 
-/**
- * The one login saved for exactly this HTTPS site, or when none is, the one with it among its other
- * sites, whatever its name. Bots name logins themselves, so a later request under another name for
- * the same site still finds it. None when two match.
- */
-export async function findSiteLogin(prisma: PrismaClient, scope: BotSecretScope, origin: string) {
-  if (!origin.startsWith("https://")) return null;
+export async function findSiteLogins(prisma: PrismaClient, scope: BotSecretScope, origin: string) {
+  if (!origin.startsWith("https://")) return [];
   const rows = await prisma.vaultCredential.findMany({
     where: {
       ...(await usableVaultFields(prisma, scope)),
@@ -71,7 +67,7 @@ export async function findSiteLogin(prisma: PrismaClient, scope: BotSecretScope,
     select: metadata,
   });
   // A row saved before today's name or site rules can't be filled, so it doesn't count.
-  const logins = rows.flatMap((row) => {
+  return rows.flatMap((row) => {
     try {
       const login = normalizeSecretDestination(row);
       return login.auth.type === "login" ? [login] : [];
@@ -79,6 +75,15 @@ export async function findSiteLogin(prisma: PrismaClient, scope: BotSecretScope,
       return [];
     }
   });
+}
+
+/**
+ * The one login saved for exactly this HTTPS site, or when none is, the one with it among its other
+ * sites, whatever its name. Bots name logins themselves, so a later request under another name for
+ * the same site still finds it. None when two match.
+ */
+export async function findSiteLogin(prisma: PrismaClient, scope: BotSecretScope, origin: string) {
+  const logins = await findSiteLogins(prisma, scope, origin);
   const own = logins.filter((login) => login.origin === origin);
   const found = own.length ? own : logins;
   return found.length === 1 ? found[0] : null;
@@ -121,7 +126,14 @@ export async function listBotSecrets(
         ...(title ? { title } : {}),
         ...(note ? { note } : {}),
         ...(preview?.card
-          ? { card: { ...preview.card, expiry: cardExpiry(preview.card) } }
+          ? {
+              card: {
+                ...preview.card,
+                expiry: cardExpiry(preview.card),
+                // The bot picks another card, or asks, before a checkout declines this one.
+                ...(cardExpired(preview.card, new Date()) ? { expired: true } : {}),
+              },
+            }
           : preview?.contact
             ? { contact: preview.contact }
             : {}),

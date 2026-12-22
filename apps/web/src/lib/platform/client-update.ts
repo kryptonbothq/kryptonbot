@@ -7,10 +7,10 @@ import {
 } from "@krypton/contracts";
 import { toast } from "@krypton/ui-web";
 import { t } from "@lingui/core/macro";
-import { getSnapshot as activeCall } from "../calls/call-session";
+import { voiceWorkInProgress } from "../calls/call-activity";
 import {
+  composerBlocksRequiredReload,
   composerHoldsUnsavedWork,
-  composerHoldsWorkInFlight,
   hasUnsentComposerDraft,
 } from "../composer/composer-draft";
 import { onRpcResponse } from "../query/rpc";
@@ -28,6 +28,18 @@ export const CLIENT_UPDATE_REQUIRED_RETRIES = 10;
 /** A visible tab asks `/build-id` this often, so a deploy is offered even with no API traffic. */
 export const CLIENT_UPDATE_POLL_MS = 5 * 60_000;
 const INPUT_EVENTS = ["keydown", "pointerdown", "input", "wheel", "touchstart"] as const;
+const NON_TEXT_INPUT_TYPES = new Set([
+  "button",
+  "checkbox",
+  "color",
+  "file",
+  "hidden",
+  "image",
+  "radio",
+  "range",
+  "reset",
+  "submit",
+]);
 
 /** `required`: the server refused this build. */
 type Moment = "hidden" | "navigation" | "idle" | "required";
@@ -47,11 +59,8 @@ export type ClientUpdateDeps = {
   userReload: () => void;
   /** Work a reload would lose at any moment: a call, a send in flight, attachments in memory. */
   holdsUnsavedWork: () => boolean;
-  /**
-   * The part of it that finishes on its own: a call or a send in flight. A refused build waits only
-   * for this, since the server rejects the requests that would send attachments.
-   */
-  holdsWorkInFlight: () => boolean;
+  /** Protect calls, pending sends and unsaved drafts. A refused build cannot send attachments. */
+  blocksRequiredReload: () => boolean;
   /** A refused build is waiting on work: let the user reload now instead. */
   offerReload: () => void;
   /** Also saved-but-unsent text, which blocks only the idle reload. */
@@ -104,15 +113,23 @@ export function createClientUpdates(deps: ClientUpdateDeps) {
 
   const editing = (): boolean => {
     const element = deps.document.activeElement as
-      | (Element & { value?: unknown; isContentEditable?: boolean })
+      | (Element & { value?: unknown; type?: unknown; isContentEditable?: boolean })
       | null;
     if (!element) return false;
-    if (typeof element.value === "string") return element.value !== "";
+    if (typeof element.value === "string") {
+      const tag = element.tagName?.toUpperCase();
+      if (tag && tag !== "TEXTAREA") {
+        if (tag !== "INPUT") return false;
+        const type = typeof element.type === "string" ? element.type.toLowerCase() : "text";
+        if (NON_TEXT_INPUT_TYPES.has(type)) return false;
+      }
+      return element.value !== "";
+    }
     return Boolean(element.isContentEditable && element.textContent);
   };
   const safe = (moment: Moment): boolean => {
     if (moment === "hidden" && deps.document.visibilityState !== "hidden") return false;
-    const held = moment === "required" ? deps.holdsWorkInFlight() : deps.holdsUnsavedWork();
+    const held = moment === "required" ? deps.blocksRequiredReload() : deps.holdsUnsavedWork();
     if (editing() || held) return false;
     if (hasOpenDialog(deps.document)) {
       return false;
@@ -308,8 +325,8 @@ export function clientUpdates(): ReturnType<typeof createClientUpdates> {
     },
     reload: recoveryReload,
     userReload: () => window.location.reload(),
-    holdsUnsavedWork: () => activeCall() !== null || composerHoldsUnsavedWork(),
-    holdsWorkInFlight: () => activeCall() !== null || composerHoldsWorkInFlight(),
+    holdsUnsavedWork: () => voiceWorkInProgress() || composerHoldsUnsavedWork(),
+    blocksRequiredReload: () => voiceWorkInProgress() || composerBlocksRequiredReload(),
     offerReload: () =>
       toast(t`Update required`, {
         id: "client-update-required",

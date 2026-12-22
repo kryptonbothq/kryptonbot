@@ -258,6 +258,8 @@ export async function chooseTargetSession(checks: {
   defaultHasCookies: () => Promise<boolean>;
   partitionHasCookies: () => Promise<boolean>;
   defaultHasData: () => Promise<boolean>;
+  /** Optional: an unused partition that already holds cookies is the sign-in (no legacy probe). */
+  partitionHoldsCookies?: () => Promise<boolean>;
 }): Promise<{ choice: SessionChoice; writeFlag: boolean; clearFlag: boolean }> {
   const stay = { writeFlag: false, clearFlag: false };
   if (checks.legacyFlag) {
@@ -272,14 +274,21 @@ export async function chooseTargetSession(checks: {
     return { choice: "default", ...stay };
   }
   if (checks.partitionUsed) return { choice: "partition", ...stay };
-  if ((await checks.defaultHasCookies()) || (await checks.defaultHasData())) {
+  if (await checks.defaultHasCookies()) {
+    return { choice: "default", writeFlag: true, clearFlag: false };
+  }
+  if (await checks.partitionHoldsCookies?.()) return { choice: "partition", ...stay };
+  if (await checks.defaultHasData()) {
     return { choice: "default", writeFlag: true, clearFlag: false };
   }
   return { choice: "partition", ...stay };
 }
 
-/** External pages are opened by the OS, never in a privileged Electron child window. */
+const SAFE_SMS_URL = /^sms:\+[1-9]\d{6,14}(?:\?&?body=[A-Za-z0-9%._-]+)?$/;
+
+/** External pages and strict E.164 SMS drafts open via the OS, never in a privileged Electron window. */
 export function safeExternalUrl(targetUrl: string): string | null {
+  if (SAFE_SMS_URL.test(targetUrl)) return targetUrl;
   try {
     const url = new URL(targetUrl);
     if (url.protocol !== "http:" && url.protocol !== "https:") return null;

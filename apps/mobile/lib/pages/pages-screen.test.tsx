@@ -67,6 +67,7 @@ vi.mock("@expo/ui/community/menu", () => ({
     return createElement("div", {}, children);
   },
 }));
+vi.mock("../layout/side-insets", () => ({ useSideInsets: () => ({}) }));
 vi.mock("@krypton/chat-ui/native", () => ({ PageIcon: () => null }));
 vi.mock("expo-clipboard", () => ({ setStringAsync: async () => true }));
 vi.mock("expo-router", () => ({
@@ -209,7 +210,7 @@ it("shows what the server has after a rename, pin or delete whose answer was los
   expect(rows(container)).toEqual(["Could not pin the page.", "Launch | now"]);
   // Pinned on the server, so its menu now offers Unpin.
   const pin = host.menus.get("Launch")!.actions.find((action) => action.id === "pin");
-  expect(pin).toMatchObject({ title: "Unpin" });
+  expect(pin).toMatchObject({ title: "Unpin from chat list" });
 
   await act(async () => host.menus.get("Launch")!.press("delete"));
   await act(async () => host.alert!.find((each) => each.text === "Delete")!.onPress?.());

@@ -2,6 +2,12 @@
 import type { DecisionProvider, DecisionProviderOptions } from "@krypton/adapter-kit";
 import type { ModelCatalogEntry } from "@krypton/contracts";
 
+/** The hosts that serve the decision protocol. */
+export const DECISION_HOSTS = ["openrouter", "typesafe", "opencode-go", "opencode"] as const;
+export type DecisionHost = (typeof DECISION_HOSTS)[number];
+export const isDecisionHost = (value: string): value is DecisionHost =>
+  (DECISION_HOSTS as readonly string[]).includes(value);
+
 /** How a decision model's `confidence` relates to p, the probability of the answer it chose. */
 export interface DecisionCalibration {
   /** `linear`: confidence is 2p - 1. */
@@ -11,8 +17,8 @@ export interface DecisionCalibration {
 }
 
 /** Provider-owned decision protocol identifiers, pricing provenance and calibration. */
-export interface DecisionModelDescriptor {
-  provider: string;
+export interface DecisionModelSpec {
+  provider: DecisionHost;
   id: string;
   aliases?: readonly string[];
   inputUsdPerMillion: number;
@@ -20,9 +26,12 @@ export interface DecisionModelDescriptor {
   pricingUrl: string;
   calibration: DecisionCalibration;
   catalog?: ModelCatalogEntry;
-  create: (options: DecisionProviderOptions) => DecisionProvider;
   deploymentApiKey: (env: NodeJS.ProcessEnv) => string | undefined;
   /** Whether its host can keep requests to endpoints that retain no prompts. */
   dataRetentionControl?: true;
   includedByDefault?: boolean;
+}
+
+export interface DecisionModelDescriptor extends DecisionModelSpec {
+  create: (options: DecisionProviderOptions) => DecisionProvider;
 }

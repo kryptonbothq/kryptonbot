@@ -16,7 +16,7 @@ import {
 import { Skeleton } from "@krypton/ui-web/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@krypton/ui-web/components/ui/tooltip";
 import { useIsMobile } from "@krypton/ui-web/hooks/use-mobile";
-import { cn } from "@krypton/ui-web/lib/utils";
+import { cn, stateClassName } from "@krypton/ui-web/lib/utils";
 import type { VariantProps } from "class-variance-authority";
 import { cva } from "class-variance-authority";
 import { PanelLeftIcon } from "lucide-react";
@@ -235,7 +235,7 @@ function SidebarTrigger({ className, onClick, ...props }: React.ComponentProps<t
       data-slot="sidebar-trigger"
       variant="ghost"
       size="icon-sm"
-      className={cn(className)}
+      className={className}
       onClick={(event) => {
         onClick?.(event);
         toggleSidebar();
@@ -324,7 +324,7 @@ function SidebarSeparator({ className, ...props }: React.ComponentProps<typeof S
     <Separator
       data-slot="sidebar-separator"
       data-sidebar="separator"
-      className={cn("mx-2 w-auto bg-sidebar-border", className)}
+      className={stateClassName("mx-2 w-auto bg-sidebar-border", className)}
       {...props}
     />
   );

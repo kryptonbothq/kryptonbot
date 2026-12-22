@@ -3,7 +3,7 @@ import { i18n } from "@lingui/core";
 import { ph, t } from "@lingui/core/macro";
 import type { RoutineRun, RunActivityRow } from "@krypton/contracts";
 import { formatShortHistoryDate, isRunWorking, routineRunLateness } from "@krypton/core";
-import { activityPreviewText } from "./activity-preview.js";
+import { activityBrowserRouteMessage, activityPreviewText } from "./activity-preview.js";
 import { runStatusMessages } from "./run-status.js";
 
 /** "5m ago" for the last week, then a short date in `locale`. */
@@ -33,6 +33,12 @@ export function routineRunLateLabel(run: RoutineRun): string | undefined {
 export function runStatusLabel(status: RunActivityRow["status"]): string {
   const message = runStatusMessages[status];
   if (!message) return status;
+  return i18n.locale ? i18n._(message) : message.message;
+}
+
+export function activityBrowserRouteLabel(route: RunActivityRow["browserEgressRoute"]) {
+  const message = activityBrowserRouteMessage(route);
+  if (!message) return undefined;
   return i18n.locale ? i18n._(message) : message.message;
 }
 

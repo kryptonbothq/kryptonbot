@@ -15,6 +15,7 @@ import { bestEffort } from "@krypton/logging/best-effort";
 import type { RefObject } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ComputerMaintenanceActions } from "../../../components/computers/ComputerMaintenanceActions";
+import { ComputerRestartButton } from "../../../components/computers/ComputerRestartButton";
 import { computersAreUnavailable } from "../../../components/computers/ComputersUnavailableHint";
 import { runsOnUserMachine } from "../../../lib/computers/computer-sandbox";
 import {
@@ -32,6 +33,7 @@ import { errorText } from "../../../lib/query/user-error";
 import { useEventListener } from "../../../lib/use-event-listener";
 import type { Panel } from "../right-panel-state";
 import { useKryptonComputerBooting } from "../krypton-computer-sleep"; // Krypton fork hook
+import { hasOpenDismissOverlay, isComposingKey } from "../shell-shortcuts";
 import type { ComputerState } from "./use-computer";
 
 /** Booting, opening, taking over and releasing the computer, and what its views show. */
@@ -90,6 +92,7 @@ export function useComputerControls({
     computerOpenRef,
     computerBotIdRef,
     computerRef,
+    inputLease,
     computerError,
     setComputerError,
     computerErrorFromScreen,
@@ -98,6 +101,7 @@ export function useComputerControls({
     setScreenLoadError,
     screenAwaitsRetry,
     resetScreenReconnect,
+    restartComputerScreen,
     computerVisible,
     refreshComputerScreen,
     refreshOwnControlScreen,
@@ -122,9 +126,11 @@ export function useComputerControls({
   useEffect(() => {
     setScreenLoadError(null);
   }, [computerBot?.id, screenUrl]);
-  const computerBootEpoch = useRef(0);
+  const computerBoot = useRef<{ botId: string } | null>(null);
   const [refusedBootBotId, setRefusedBootBotId] = useState<string | null>(null);
   const controlRequests = useRef(new Set<string>());
+  // A restart owns the next screen read; skip the panel read its cleared URL would start once.
+  const skippedPanelScreenRead = useRef<string | null>(null);
 
   async function bootComputer({
     botId: targetBotId,
@@ -139,8 +145,9 @@ export function useComputerControls({
     if (takeControl) controlRequests.current.add(targetBotId);
     setScreenUrlLoadedBotId(null);
     screenAwaitsRetry.current = false;
-    const epoch = ++computerBootEpoch.current;
-    const stillThisBoot = () => computerBootEpoch.current === epoch;
+    const boot = { botId: targetBotId };
+    computerBoot.current = boot;
+    const stillThisBoot = () => computerBoot.current === boot;
     const stillThisBot = () =>
       computerBotIdRef.current === targetBotId || activeBotId.current === targetBotId;
     const cached = computerCacheRef.current.get(targetBotId);
@@ -275,8 +282,26 @@ export function useComputerControls({
       ? computer.botId
       : undefined;
   useEffect(() => {
+    const skipped = skippedPanelScreenRead.current;
+    if (!skipped) return;
+    if (
+      screenUrl ||
+      panel !== "settings" ||
+      computerOpen ||
+      computer?.botId !== skipped ||
+      computer?.state !== "running" ||
+      activeBotId.current !== skipped
+    ) {
+      skippedPanelScreenRead.current = null;
+    }
+  }, [screenUrl, panel, computerOpen, computer?.botId, computer?.state, active?.id]);
+  useEffect(() => {
     if (!panelScreenBotId || activeBotId.current !== panelScreenBotId) return;
     if (screenAwaitsRetry.current) return;
+    if (skippedPanelScreenRead.current === panelScreenBotId) {
+      skippedPanelScreenRead.current = null;
+      return;
+    }
     void refreshComputerScreen(panelScreenBotId).catch(() => undefined);
   }, [panelScreenBotId]);
 
@@ -306,14 +331,16 @@ export function useComputerControls({
 
   useEventListener(computerOpen ? document : null, "keydown", (event) => {
     if (
-      event.key === "Escape" &&
-      !event.defaultPrevented &&
-      !event.isComposing &&
-      event.keyCode !== 229
+      event.key !== "Escape" ||
+      event.repeat ||
+      event.defaultPrevented ||
+      isComposingKey(event) ||
+      hasOpenDismissOverlay(document)
     ) {
-      event.preventDefault();
-      setComputerOpen(false);
+      return;
     }
+    event.preventDefault();
+    setComputerOpen(false);
   });
 
   const hasControl = userHoldsComputerControl(computer, computerBot?.id);
@@ -324,7 +351,13 @@ export function useComputerControls({
     // control, which lapses about a minute and a half after it was hidden.
     const ping = () => {
       if (document.visibilityState !== "visible") return;
-      void rpc.computer.heartbeat({ botId: heartbeatBotId }).catch((error) => {
+      const lease = inputLease.current;
+      inputLease.current = undefined;
+      const activity =
+        hasControl && lease && lease === computerRef.current?.controlLeaseId
+          ? { controlLeaseId: lease, userInput: true }
+          : {};
+      void rpc.computer.heartbeat({ botId: heartbeatBotId, ...activity }).catch((error) => {
         if (!isRetryableError(error)) window.clearInterval(timer);
       });
     };
@@ -339,7 +372,15 @@ export function useComputerControls({
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", ping);
     };
-  }, [computerOpen, computerBot?.id, active?.id, computer?.state, hasControl]);
+  }, [
+    computerOpen,
+    computerBot?.id,
+    active?.id,
+    computer?.state,
+    hasControl,
+    computerRef,
+    inputLease,
+  ]);
 
   // Control ends with the screen: closing it, switching chats, or leaving the page hands it back.
   // The server tells the holder their lease, from Take control or teaching alike; the hand back
@@ -493,7 +534,7 @@ export function useComputerControls({
       ? computerError
       : (frameError ??
         (screenFailure
-          ? t`Could not connect to the computer screen`
+          ? t`Screen not connected`
           : !booting && computer?.state === "error"
             ? t`Computer failed to boot`
             : null));
@@ -501,62 +542,95 @@ export function useComputerControls({
   const allowanceUsed = computer?.state !== "running" && isComputerAllowanceUsed(computerFailure);
   const busyBotName =
     !running && refusedBootBotId === computer?.botId ? computer?.busyBotName : null;
+  // A force restart replaces the machine, so the screen starts over like an explicit reconnect.
+  // This bot's boot still in flight is superseded: its late failure must not mask the new screen.
+  const afterComputerRestart = async () => {
+    if (!computerBot) return;
+    const targetShown =
+      computerBotIdRef.current === computerBot.id &&
+      (!computerRef.current || computerRef.current.botId === computerBot.id);
+    if (!targetShown) {
+      // Drop the restarted bot's cached screen even while another bot is shown.
+      restartComputerScreen(computerBot.id);
+      await refreshComputerFor(computerBot.id);
+      return;
+    }
+    skippedPanelScreenRead.current = computerBot.id;
+    if (computerBoot.current?.botId === computerBot.id) computerBoot.current = null;
+    setBootingBotId((current) => (current === computerBot.id ? null : current));
+    setComputerError(null);
+    setComputerErrorFromScreen(false);
+    setScreenLoadError(null);
+    setScreenUrlLoadedBotId((current) => (current === computerBot.id ? null : current));
+    restartComputerScreen(computerBot.id);
+    screenAwaitsRetry.current = false;
+    resetScreenReconnect();
+    await refreshComputerFor(computerBot.id);
+  };
   const computerScreenError = computerFailure ? (
     <div role="alert" className="flex flex-col items-center gap-3 px-6 text-center text-body">
-      {screenFailure ? (
-        <p>
-          <Trans>Screen not connected</Trans>
-        </p>
-      ) : null}
-      <p className="text-destructive">{computerFailure}</p>
-      {allowanceUsed ? (
-        <Button variant="outline" size="sm" onClick={onUpgrade}>
-          <Trans>Upgrade</Trans>
-        </Button>
-      ) : (
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            if (!computerBot) return;
-            setScreenLoadError(null);
-            setScreenUrlLoadedBotId(null);
-            // An explicit retry clears any error and starts the screen's reconnects over;
-            // background screen reads clear only their own error.
-            screenAwaitsRetry.current = false;
-            resetScreenReconnect();
-            if (computer?.state === "running") {
-              setComputerError(null);
-              setComputerErrorFromScreen(false);
-              void refreshComputerScreen(computerBot.id);
-            } else
-              void bootComputer({
-                botId: computerBot.id,
-                takeControl: false,
-                force: true,
-              }).catch(() => undefined);
-          }}
-        >
-          {computer?.state === "running" ? (
-            <Trans>Reconnect</Trans>
-          ) : (
-            <Trans>Restart computer</Trans>
-          )}
-        </Button>
-      )}
-      {computerBot &&
-      // A screen that will not load on a running computer offers Recover, never a Reset that
-      // wipes unsaved work; a failed computer offers whichever repair it has.
-      ((screenFailure && computer?.state === "running" && computer.canUpdate) ||
-        (computer?.state === "error" && !allowanceUsed)) ? (
-        <ComputerMaintenanceActions
-          botId={computerBot.id}
-          computer={computer}
-          onChanged={async () => {
-            await refreshComputerFor(computerBot.id);
-          }}
-        />
-      ) : null}
+      <p className={screenFailure ? "text-muted-foreground" : "text-destructive"}>
+        {computerFailure}
+      </p>
+      <div className="flex items-center gap-1">
+        {allowanceUsed ? (
+          <Button variant="outline" size="sm" onClick={onUpgrade}>
+            <Trans>Upgrade</Trans>
+          </Button>
+        ) : (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              if (!computerBot) return;
+              setScreenLoadError(null);
+              setScreenUrlLoadedBotId(null);
+              // An explicit retry clears any error and starts the screen's reconnects over;
+              // background screen reads clear only their own error.
+              screenAwaitsRetry.current = false;
+              resetScreenReconnect();
+              // A paused guest with a mounted disk can still report running without a screen.
+              if (computer?.state === "running" && screenUrl) {
+                setComputerError(null);
+                setComputerErrorFromScreen(false);
+                void refreshComputerScreen(computerBot.id);
+              } else
+                void bootComputer({
+                  botId: computerBot.id,
+                  takeControl: false,
+                  force: true,
+                }).catch(() => undefined);
+            }}
+          >
+            {computer?.state === "running" ? (
+              <Trans>Reconnect</Trans>
+            ) : (
+              <Trans>Restart computer</Trans>
+            )}
+          </Button>
+        )}
+        {computerBot &&
+        // A screen that will not load on a running computer offers Recover, never a Reset that
+        // wipes unsaved work; a failed computer offers whichever repair it has.
+        ((screenFailure && computer?.state === "running" && computer.canUpdate) ||
+          (computer?.state === "error" && !allowanceUsed)) ? (
+          <ComputerMaintenanceActions
+            onRestarted={afterComputerRestart}
+            botId={computerBot.id}
+            computer={computer}
+            onChanged={async () => {
+              await refreshComputerFor(computerBot.id);
+            }}
+          />
+        ) : computerBot && computer && !allowanceUsed ? (
+          <ComputerRestartButton
+            variant="menu"
+            botId={computerBot.id}
+            computer={computer}
+            onChanged={afterComputerRestart}
+          />
+        ) : null}
+      </div>
     </div>
   ) : busyBotName ? (
     <p role="status" className="px-6 text-center text-body text-muted-foreground">
@@ -564,7 +638,20 @@ export function useComputerControls({
     </p>
   ) : null;
   // Booting shows inline with the screen's own Close; leaving it lets the boot finish.
-  const computerBooting = useKryptonComputerBooting(computer, booting, computerOpen, openComputer); // Krypton fork hook
+  const kryptonBooting = useKryptonComputerBooting(computer, booting, computerOpen, openComputer); // Krypton fork hook
+  const computerBooting =
+    kryptonBooting && computerBot && computer && computer.state === "booting" ? (
+      <span className="flex flex-col items-center gap-3">
+        {kryptonBooting}
+        <ComputerRestartButton
+          botId={computerBot.id}
+          computer={computer}
+          onChanged={afterComputerRestart}
+        />
+      </span>
+    ) : (
+      kryptonBooting
+    );
   const computerPreviewScreen =
     !computerOpen &&
     !runsOnUserMachine(computer) &&
@@ -587,6 +674,7 @@ export function useComputerControls({
     screenFrameRef: state.setScreenFrame,
     computerScreenError,
     computerBooting,
+    onComputerRestarted: afterComputerRestart,
   };
   /** The bot panel's computer for `bot`, apart from settings and recovery, which the shell owns. */
   function panelProps(bot: Bot) {

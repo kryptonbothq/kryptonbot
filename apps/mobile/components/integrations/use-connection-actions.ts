@@ -1,15 +1,18 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { useLingui } from "@lingui/react/macro";
 import type { Connection, ConnectionCatalogItem } from "@krypton/contracts";
+import { MCP_OAUTH_CLIENT_REQUIRED } from "@krypton/contracts";
 import type { CatalogConnectionTarget } from "@krypton/core";
 import {
   catalogConnectionBegin,
   catalogItemAccounts,
   catalogItemKey,
   connectCatalogItem,
+  errorCode,
 } from "@krypton/core";
 import { bestEffort } from "@krypton/logging/best-effort";
 import type { DataTag, QueryKey } from "@tanstack/react-query";
+import { useRouter } from "expo-router";
 import type { Dispatch, SetStateAction } from "react";
 import { useCallback, useEffect, useRef } from "react";
 import { Alert, AppState } from "react-native";
@@ -219,17 +222,23 @@ export function useConnectionActions({
     });
     return () => subscription.remove();
   }, []);
+  const router = useRouter();
   const authorize = useSave({
     save: async (serverId: string) => {
+      const focused = captureFocus();
       browserOpen.current = true;
       try {
         const result = await signInMcp(serverId);
         if (result !== "opened") browserOpen.current = false;
-        return result;
-      } catch (reason) {
+      } catch (error) {
         browserOpen.current = false;
-        throw reason;
+        if (errorCode(error) !== MCP_OAUTH_CLIENT_REQUIRED) throw error;
+        return { serverId, focused };
       }
+    },
+    onSaved: (setup) => {
+      if (setup?.focused())
+        router.push({ pathname: "/mcp-server", params: { id: setup.serverId } });
     },
     stale,
   });

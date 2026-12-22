@@ -1,5 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { setupI18n } from "@lingui/core";
+import { i18n } from "@lingui/core";
 import { I18nProvider } from "@lingui/react";
 import { DEFAULT_BOT_AVATAR_COLOR } from "@krypton/ui-web";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -7,7 +7,8 @@ import { createRoot } from "react-dom/client";
 import { PeerMessagesOverlay } from "../../src/pages/settings/PeerMessagesOverlay";
 import "../../src/styles.css";
 
-const i18n = setupI18n({ locale: "en", messages: { en: {} } });
+i18n.load("en", {});
+i18n.activate("en");
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 createRoot(document.getElementById("root")!).render(
   <I18nProvider i18n={i18n}>

@@ -53,6 +53,8 @@ import {
   SpaceAvailabilityPicker,
   useOwnSpaces,
 } from "../../components/settings/space-availability";
+import { LoadFailure } from "../../components/ui/load-failure";
+import { LoadingIndicator } from "../../components/ui/loading-indicator";
 import { useLiveStream } from "../../lib/api/roster-signals";
 import { errorText } from "../../lib/api/user-error";
 import { mobileTokens } from "../../lib/appearance/appearance";
@@ -406,7 +408,7 @@ function PluginScreen() {
     : managed
       ? managedConnected || organizationName
         ? {
-            label: managedConnected ? t`Added` : t`Connect`,
+            label: managedConnected ? t`Manage` : t`Connect`,
             onPress: () =>
               router.navigate({
                 pathname: "/integrations",
@@ -549,27 +551,22 @@ function PluginScreen() {
           </View>
         ) : null}
 
-        {error ? (
+        {error && !installed && !preview && !previewLoading && loaded ? (
+          <LoadFailure
+            message={error}
+            // Back to the spinner while it reads again.
+            onRetry={() => {
+              if (change.error) change.reset();
+              void queryClient.resetQueries({ queryKey: previewRead.queryKey });
+            }}
+          />
+        ) : error ? (
           <View style={styles.errorRow}>
             <Text style={styles.error}>{error}</Text>
-            {!installed && !preview && !previewLoading && loaded ? (
-              <NativeActionButton
-                fill={false}
-                label={t`Retry`}
-                // Back to the spinner while it reads again.
-                onPress={() => {
-                  if (change.error) change.reset();
-                  void queryClient.resetQueries({ queryKey: previewRead.queryKey });
-                }}
-                prominence="secondary"
-              />
-            ) : null}
           </View>
         ) : null}
 
-        {!loaded || previewLoading ? (
-          <ActivityIndicator color={native.secondaryLabel} accessibilityLabel={t`Loading…`} />
-        ) : null}
+        {!loaded || previewLoading ? <LoadingIndicator accessibilityLabel={t`Loading…`} /> : null}
 
         {!skillsOnly && (managed || connectorCount) ? (
           <View style={styles.section}>

@@ -2,8 +2,13 @@
 import { ph } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import type { PageComment, PageReview, PageSectionAnchor } from "@krypton/contracts";
-import type { PageCommentSubmission } from "@krypton/core";
-import { pageCommentActions, pageCommentSubmission, pageSectionChoices } from "@krypton/core";
+import type { PageCommentSubmission, PageSelection } from "@krypton/core";
+import {
+  pageCommentActions,
+  pageCommentSubmission,
+  pageCommentTarget,
+  pageSectionChoices,
+} from "@krypton/core";
 import { pageCommentStatusLabel } from "@krypton/i18n/page-review";
 import { useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
@@ -27,12 +32,14 @@ type CommentAction =
 
 export function PageReviewComments({
   page,
+  selection,
   sections,
   onRevision,
   onLatest,
   onDraft,
 }: {
   page: PageReview;
+  selection?: PageSelection;
   sections: PageSectionAnchor[];
   onRevision: (version: number, anchor: PageSectionAnchor) => void;
   onLatest: () => void;
@@ -44,15 +51,9 @@ export function PageReviewComments({
   const [cursor, setCursor] = useState<string>();
   const [section, setSection] = useState("");
   const [sectionName, setSectionName] = useState("");
+  const [quote, setQuote] = useState(selection);
   const [body, setBody] = useState("");
   const lastSubmission = useRef<PageCommentSubmission>(undefined);
-  const [composingVersion, setComposingVersion] = useState(page.version);
-  if (composingVersion !== page.version) {
-    setComposingVersion(page.version);
-    setSection("");
-    setSectionName("");
-    setBody("");
-  }
   const pageId = page.id;
   const read = targetRpcQuery(ACCOUNT_SETTINGS, "pageReviews/comments", { pageId, cursor });
   const comments = useScreenQuery(read);
@@ -84,6 +85,7 @@ export function PageReviewComments({
     stale: [targetRpcQuery(ACCOUNT_SETTINGS, "pageReviews/comments", { pageId }).queryKey],
     onSaved: (_, action) => {
       if (action.kind === "add") {
+        setQuote(undefined);
         setBody("");
         lastSubmission.current = undefined;
         setCursor(undefined);
@@ -96,13 +98,18 @@ export function PageReviewComments({
   const failure = save.error ?? comments.error;
   const choices = pageSectionChoices(sections);
   const selected = choices.find(({ value }) => value === section);
-  const anchor = choices.length ? selected?.anchor : { section: sectionName };
+  const { anchor, prefix, maxLength } = pageCommentTarget(
+    quote,
+    choices.length ? selected?.anchor : { section: sectionName },
+  );
   const canPost = !save.pending && Boolean(anchor?.section.trim() && body.trim());
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
       {current ? (
         <SettingsGroup>
-          {sections.length ? (
+          {quote ? (
+            <SettingsRow key="quote" title={quote.text} />
+          ) : sections.length ? (
             <MenuPicker
               key="section"
               label={t`Section`}
@@ -128,7 +135,8 @@ export function PageReviewComments({
             accessibilityLabel={t`Comment`}
             placeholder={t`Write a comment`}
             multiline
-            maxLength={4000}
+            maxLength={maxLength}
+            autoFocus={Boolean(quote)}
             value={body}
             editable={!save.pending}
             onChangeText={setBody}
@@ -141,7 +149,7 @@ export function PageReviewComments({
             onPress={() => {
               if (!canPost || !anchor) return;
               const submission = pageCommentSubmission(
-                { version: page.version, ...anchor, body },
+                { version: page.version, ...anchor, body: prefix + body.trim() },
                 lastSubmission.current,
               );
               lastSubmission.current = submission;

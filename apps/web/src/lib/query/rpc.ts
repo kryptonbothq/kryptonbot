@@ -1,7 +1,6 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 
 import type { AppContract, ProductEvent } from "@krypton/contracts";
-import { CLIENT_BUILD_HEADER, formatClientBuild } from "@krypton/contracts";
 import { displayIdentityEvent, displayIdentityResult } from "@krypton/core";
 import { identityLabels } from "@krypton/i18n/identity-display";
 import { clientCorrelationHeaders, responseCorrelation } from "@krypton/logging/monitoring";
@@ -10,13 +9,14 @@ import { RPCLink } from "@orpc/client/fetch";
 import type { ContractRouterClient } from "@orpc/contract";
 import { authClient } from "../auth/auth";
 import { i18n } from "../locale/i18n";
-import { CLIENT_BUILD } from "../platform/client-build";
+import { CLIENT_BUILD_HEADERS } from "../platform/client-build";
 import { reportClientError } from "../platform/monitoring";
 
 const SPACE_STORAGE_KEY = "krypton:space-id";
 export const ORGANIZATION_SPACES_STORAGE_KEY = "krypton:org-spaces";
 
 type RpcClientContext = {
+  expectedUserId?: string;
   spaceId?: string | null;
   /** Finish the call even if the page is closing. */
   keepalive?: boolean;
@@ -64,8 +64,10 @@ export function clearSpaceSelection(): void {
 export function withSpaceHeaders(
   init?: HeadersInit,
   spaceId: string | null = selectedSpaceId(),
+  expectedUserId?: string,
 ): Headers {
   const headers = new Headers(init);
+  if (expectedUserId !== undefined) headers.set("x-krypton-expected-user-id", expectedUserId);
   if (spaceId) headers.set("x-krypton-space-id", spaceId);
   else headers.delete("x-krypton-space-id");
   return headers;
@@ -84,13 +86,13 @@ export function onRpcResponse(listener: (response: Response) => void): () => voi
 const link = new RPCLink<RpcClientContext>({
   url: () =>
     typeof window === "undefined" ? "http://127.0.0.1:5173/rpc" : `${window.location.origin}/rpc`,
-  fetch: async (input, init, options) => {
+  fetch: async (input, init, options, path) => {
     const request = new Request(input, init);
     const spaceId =
       options.context.spaceId === undefined ? selectedSpaceId() : options.context.spaceId;
     const correlation = clientCorrelationHeaders();
-    const headers = withSpaceHeaders(request.headers, spaceId);
-    if (CLIENT_BUILD) headers.set(CLIENT_BUILD_HEADER, formatClientBuild("web", CLIENT_BUILD));
+    const headers = withSpaceHeaders(request.headers, spaceId, options.context.expectedUserId);
+    for (const [key, value] of Object.entries(CLIENT_BUILD_HEADERS)) headers.set(key, value);
     for (const [key, value] of Object.entries(correlation)) headers.set(key, value);
     let response: Response;
     try {
@@ -108,8 +110,12 @@ const link = new RPCLink<RpcClientContext>({
     }
     // Server exceptions are reported by the API; do not report every HTTP failure twice.
     recheckSessionOnUnauthorized(response.status);
-    if (response.status === 401 && spaceId && spaceId === selectedSpaceId())
-      void leaveUnavailableSpace(spaceId);
+    if (response.status === 401 && spaceId) {
+      const selection = selectedSpaceId();
+      // The open roster also pins the landing Space when none was selected.
+      if (selection === spaceId || (selection === null && path.join("/") === "spaces/list"))
+        void leaveUnavailableSpace(spaceId, selection);
+    }
     for (const listener of responseListeners) listener(response);
     return response;
   },
@@ -132,7 +138,10 @@ let leavingSpace: Promise<void> | null = null;
  * spaces the user has in any organization; if the selected one is not among them, reload into
  * their default space.
  */
-export function leaveUnavailableSpace(spaceId: string): Promise<void> {
+export function leaveUnavailableSpace(
+  spaceId: string,
+  selection: string | null = spaceId,
+): Promise<void> {
   leavingSpace ??= (async () => {
     try {
       const { organizations } = await rpc.organizations.list(undefined, {
@@ -140,7 +149,7 @@ export function leaveUnavailableSpace(spaceId: string): Promise<void> {
       });
       if (
         organizations.some((organization) => organization.spaceIds.includes(spaceId)) ||
-        selectedSpaceId() !== spaceId
+        selectedSpaceId() !== selection
       )
         return;
       try {
@@ -179,7 +188,7 @@ const displayLink = {
 export const rpc: RpcClient = createORPCClient(displayLink);
 
 /** Keep late async follow-up requests in the shell's original auth boundary. */
-export function createSpaceRpc(spaceId: string | null): typeof rpc {
+export function createSpaceRpc(spaceId: string | null, expectedUserId?: string): typeof rpc {
   return createORPCClient({
     call: (path, input, options) =>
       displayLink.call(path, input, {
@@ -187,6 +196,7 @@ export function createSpaceRpc(spaceId: string | null): typeof rpc {
         // A call that names its own space (e.g. renaming another space's section) keeps it.
         context: {
           ...options.context,
+          expectedUserId: expectedUserId ?? options.context.expectedUserId,
           spaceId: options.context.spaceId === undefined ? spaceId : options.context.spaceId,
         },
       }),

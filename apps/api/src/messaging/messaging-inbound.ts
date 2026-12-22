@@ -13,7 +13,11 @@ import type {
   ProvisionedMessagingIdentity,
   ThreadEvents,
 } from "@krypton/db";
-import type { InboundAttachmentStore } from "./inbound-attachments.js";
+import type {
+  InboundAttachmentStore,
+  InboundVoiceTranscriber,
+  StoredInboundAttachment,
+} from "./inbound-attachments.js";
 import type { DirectIntake } from "./intake/direct-intake.js";
 import {
   beginShutdown,
@@ -50,23 +54,11 @@ export interface MessagingInboundDeps {
    * a throw only the file reference is delivered. `signal` aborts when the
    * budget runs out.
    */
-  transcribe?: (input: {
-    spaceId: string;
-    userId: string;
-    audio: Uint8Array;
-    mimeType: string;
-    signal: AbortSignal;
-  }) => Promise<string | null>;
+  transcribe?: InboundVoiceTranscriber;
 }
 
 /** A stored inbound attachment, with spoken words when audio was transcribed. */
-export type StoredAttachment = {
-  id: string;
-  name: string;
-  mimeType: string;
-  size: number;
-  transcript?: string;
-};
+export type StoredAttachment = StoredInboundAttachment;
 
 export type IdentityRow = {
   id: string;
@@ -93,6 +85,8 @@ export function createMessagingInboundHandler(deps: MessagingInboundDeps) {
     closing: false,
   };
   const handle = async (event: MessagingInboundMessage): Promise<void> => {
+    // Groups here answer every message whether or not it mentions the bot, so the edit adds nothing.
+    if (event.editId) return;
     if (!event.isDirect) {
       await handleChannelEvent(deps, event);
       return;

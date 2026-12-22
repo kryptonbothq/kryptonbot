@@ -12,7 +12,7 @@ import {
 import { Trans } from "@lingui/react/macro";
 import type { ComponentType, ReactNode } from "react";
 import { Component } from "react";
-import { lazyComponent } from "../lib/platform/preload-recovery";
+import { lazyComponent, recoverFailedView } from "../lib/platform/preload-recovery";
 
 type ErrorBoundaryProps = {
   children: ReactNode;
@@ -25,6 +25,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, { failed: boole
 
   static getDerivedStateFromError() {
     return { failed: true };
+  }
+
+  override componentDidCatch(error: Error) {
+    recoverFailedView(error);
   }
 
   override render() {

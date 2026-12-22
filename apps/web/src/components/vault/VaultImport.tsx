@@ -6,7 +6,7 @@ import type {
 } from "@krypton/contracts";
 import { newVaultImportRows, vaultImportCounts, vaultImportProblems } from "@krypton/contracts";
 import { vaultImportProblemLines, vaultImportText } from "@krypton/i18n/vault";
-import { Button } from "@krypton/ui-web";
+import { Button, FormActions } from "@krypton/ui-web";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useState } from "react";
 import { Notice } from "../Notice";
@@ -96,7 +96,7 @@ export function VaultImportPage({
           {error}
         </Notice>
       ) : null}
-      <div className="flex justify-end">
+      <FormActions>
         {result || !plan ? (
           <Button size="sm" onClick={onBack}>
             <Trans>Done</Trans>
@@ -106,7 +106,7 @@ export function VaultImportPage({
             <Trans>Import</Trans>
           </Button>
         )}
-      </div>
+      </FormActions>
     </div>
   );
 }

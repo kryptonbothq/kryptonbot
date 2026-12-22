@@ -15,7 +15,7 @@ type CatalogEntry = { provider: string; id: string; contextWindow?: number | und
 type Credential = {
   id: string;
   provider: string;
-  authKind?: "api_key" | "oauth" | "openai_compatible" | undefined;
+  authKind?: "api_key" | "oauth" | "openai_compatible" | "cli" | undefined;
   contextWindow?: number | undefined;
 };
 

@@ -17,6 +17,7 @@ import { HostAwareSandbox } from "./sandbox/host-aware-sandbox.js";
 vi.mock("@krypton/db", async (importOriginal) => ({
   ...(await importOriginal<typeof Db>()),
   planComputerSize: vi.fn(async () => "standard"),
+  planComputerStart: vi.fn(async () => ({ size: "standard", trial: false })),
 }));
 
 const context = {

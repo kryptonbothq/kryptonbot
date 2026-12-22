@@ -4,6 +4,7 @@ import type { ActionApprovalRule } from "@krypton/core";
 import {
   BACKGROUND_HELPER_TRIGGER,
   connectorKindFromToolName,
+  containsMeetingTranscript,
   HELPER_RESULT_TRIGGER,
   inboundRoutinePrompts,
   isQuestionAskBlock,
@@ -28,7 +29,7 @@ import {
   REVIEW_OWNER_MESSAGES_WINDOW_MS,
 } from "../../approvals/review-owner-messages.js";
 import type { EffectiveModelRole } from "../../models/model-roles.js";
-import { effectiveModelRole } from "../../models/model-roles.js";
+import { effectiveApprovalModel } from "../../models/model-roles.js";
 import { routineTaskInstructions } from "../../routines/routine-watch.js";
 import type { ExecutorDeps } from "../executor/executor-deps.js";
 import { CATALOG_APPROVAL_TOOL, PASSED_EFFECT_STATUSES } from "../lifecycle/run-effects.js";
@@ -73,7 +74,7 @@ export function connectorTrustKeys(
   });
 }
 
-/** Approval and trust lookups a run's tool calls share, each loaded at most once. */
+/** A run can cache restrictions, but a new organization policy can revoke a grant mid-run. */
 export function createRunTrustLoaders(
   deps: ExecutorDeps,
   input: {
@@ -112,15 +113,26 @@ export function createRunTrustLoaders(
     approvalRulesPromise ??= listApprovalRules(deps.prisma, {
       userId: run.userId,
       spaceId: run.spaceId,
-    }).then((rules) => rules as ActionApprovalRule[]);
+    }).then((rules) => {
+      if (rules.some((rule) => rule.effect === "always_allow")) approvalRulesPromise = undefined;
+      return rules as ActionApprovalRule[];
+    });
     return approvalRulesPromise;
+  };
+  // After the run itself changes a rule, later calls in this attempt read the rules again.
+  const forgetApprovalRules = () => {
+    approvalRulesPromise = undefined;
   };
   let approvalModelPromise: Promise<EffectiveModelRole> | undefined;
   const loadApprovalModel = () =>
     (approvalModelPromise ??= modelCreditBillingEnabled(deps).then((includedApproval) =>
-      effectiveModelRole(deps.prisma, { userId: run.userId, spaceId: run.spaceId }, "approval", {
-        includedApproval,
-      }),
+      effectiveApprovalModel(
+        deps,
+        { userId: run.userId, spaceId: run.spaceId },
+        {
+          includedApproval,
+        },
+      ),
     ));
   let autoReviewPreferencePromise:
     | Promise<{ enabled: boolean; skipApprovals: boolean }>
@@ -129,11 +141,12 @@ export function createRunTrustLoaders(
     autoReviewPreferencePromise ??= findAutoReviewPreference(deps.prisma, {
       userId: run.userId,
       spaceId: run.spaceId,
-    }).then((row) => ({
-      enabled: row?.enabled ?? true,
+    }).then((row) => {
       // Krypton fork: KRYPTON_SKIP_APPROVALS turns the owner setting on for the whole deployment.
-      skipApprovals: (row?.skipApprovals ?? false) || deploymentSkipsApprovals(),
-    }));
+      const skipApprovals = (row?.skipApprovals ?? false) || deploymentSkipsApprovals();
+      if (skipApprovals) autoReviewPreferencePromise = undefined;
+      return { enabled: row?.enabled ?? true, skipApprovals };
+    });
     return autoReviewPreferencePromise;
   };
   const startingOwnerWords = async () => {
@@ -145,7 +158,7 @@ export function createRunTrustLoaders(
           ? ownerChatMessageBlocks
           : undefined;
     if (ownerBlocks) {
-      return ownerBlocks.flatMap((block) => (block.kind === "text" ? [block.text] : [])).join("\n");
+      return ownerText(ownerBlocks);
     }
     // Saved when the routine fired, so a later edit cannot change what this run judges.
     if (run.trigger === "routine") return routineTaskInstructions(taskPrompt);
@@ -204,9 +217,7 @@ export function createRunTrustLoaders(
           message.threadId !== origin?.threadId
         )
           return "";
-        return storedMessageBlocks(message)
-          .flatMap((block) => (block.kind === "text" ? [block.text] : []))
-          .join("\n");
+        return ownerText(storedMessageBlocks(message));
       }
       const started = await startingOwnerWords();
       if (!ownerStartedRun || messagingChannelRun) return started;
@@ -262,9 +273,7 @@ export function createRunTrustLoaders(
         // A message that lost entries may have lost the owner's limits, so the reviewer gets no
         // earlier messages rather than a partial history that reads as permission.
         if (!read.intact) return [];
-        const text = read.blocks
-          .flatMap((block) => (block.kind === "text" ? [block.text] : []))
-          .join("\n");
+        const text = ownerText(read.blocks);
         if (text.trim()) kept.push(text);
         if (kept.length === REVIEW_OWNER_MESSAGES) break;
       }
@@ -366,6 +375,7 @@ export function createRunTrustLoaders(
     );
   return {
     loadApprovalRules,
+    forgetApprovalRules,
     loadApprovalModel,
     loadAutoReviewPreference,
     loadOwnerWords,
@@ -375,4 +385,12 @@ export function createRunTrustLoaders(
     loadTrustedConnectors,
     receivedOutsideMessage,
   };
+}
+
+function ownerText(blocks: readonly MessageBlock[]) {
+  return blocks
+    .flatMap((block) =>
+      block.kind === "text" && !containsMeetingTranscript(block.text) ? [block.text] : [],
+    )
+    .join("\n");
 }

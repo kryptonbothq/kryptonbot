@@ -11,6 +11,7 @@ import {
   prepareManagedConnectorForTransaction,
 } from "./integration-provider-settings.js";
 
+const jobs = { enqueue: vi.fn(), enqueueIn: vi.fn(), cancel: vi.fn(), cancelIn: vi.fn() };
 const context: AdapterContext = {
   operationId: "test",
   traceId: "test",
@@ -27,7 +28,9 @@ function fixture() {
         rows.set(create.id, create);
         return create;
       }),
+      delete: vi.fn(async ({ where }: { where: { id: string } }) => rows.delete(where.id)),
     },
+    $transaction: (fn: (tx: unknown) => unknown) => fn(prisma),
   };
   const adapter = {
     listConnectedExternalIds: vi.fn(async () => []),
@@ -52,7 +55,7 @@ describe("integration provider settings", () => {
     const listAppTools = vi.fn(async () => tools);
     if (hasCatalog) f.adapter.listAppTools = listAppTools;
     vi.mocked(f.adapter.discoverTools).mockResolvedValue(tools);
-    await f.settings.save({ provider: "composio", apiKey: "fake-key" }, context);
+    await f.settings.save({ provider: "composio", apiKey: "fake-key" }, context, jobs);
     const provider = f.settings.providers().find((entry) => entry.describe().id === "composio")!;
     expect(await provider.listAppTools!(context, "example")).toEqual(tools);
     if (hasCatalog) {
@@ -72,11 +75,11 @@ describe("integration provider settings", () => {
       f.factory,
     );
     expect(await worker.resolve("composio")).toBeUndefined();
-    await f.settings.save({ provider: "composio", apiKey: "fake-first-key" }, context);
+    await f.settings.save({ provider: "composio", apiKey: "fake-first-key" }, context, jobs);
     expect(JSON.stringify([...f.rows.values()])).not.toContain("fake-first-key");
     expect(await worker.resolve("composio")).toBe(f.adapter);
     expect(f.factory).toHaveBeenLastCalledWith({ provider: "composio", apiKey: "fake-first-key" });
-    await f.settings.save({ provider: "composio", apiKey: "fake-replacement-key" }, context);
+    await f.settings.save({ provider: "composio", apiKey: "fake-replacement-key" }, context, jobs);
     await worker.resolve("composio");
     expect(f.factory).toHaveBeenLastCalledWith({
       provider: "composio",
@@ -101,13 +104,17 @@ describe("integration provider settings", () => {
   it("refuses to save an unknown provider or the wrong credentials, as the caller's mistake", async () => {
     const f = fixture();
     await expect(
-      f.settings.save({ provider: "a-provider-added-later", apiKey: "fake-key" }, context),
+      f.settings.save({ provider: "a-provider-added-later", apiKey: "fake-key" }, context, jobs),
     ).rejects.toMatchObject({
       name: "ClientError",
       kind: "BAD_REQUEST",
       message: "Unknown integration provider",
     });
-    const refused = f.settings.save({ provider: "composio", token: "fake-other-field" }, context);
+    const refused = f.settings.save(
+      { provider: "composio", token: "fake-other-field" },
+      context,
+      jobs,
+    );
     await expect(refused).rejects.toMatchObject({ name: "ClientError", kind: "BAD_REQUEST" });
     await expect(refused).rejects.not.toThrow(/fake-other-field/);
     expect(f.factory).not.toHaveBeenCalled();
@@ -116,7 +123,7 @@ describe("integration provider settings", () => {
   it("lists connected plugin slugs for the user, or none before setup", async () => {
     const f = fixture();
     expect(await f.settings.listConnectedPlugins("user-1")).toEqual({ slugs: [] });
-    await f.settings.save({ provider: "composio", apiKey: "fake-plugin-key" }, context);
+    await f.settings.save({ provider: "composio", apiKey: "fake-plugin-key" }, context, jobs);
     vi.mocked(f.adapter.listConnectedExternalIds).mockResolvedValueOnce(["gmail"]);
     expect((await f.settings.listConnectedPlugins("user-1")).slugs).toEqual(["gmail"]);
     expect(f.adapter.listConnectedExternalIds).toHaveBeenLastCalledWith(
@@ -125,13 +132,13 @@ describe("integration provider settings", () => {
   });
   it("preserves working settings and hides provider error details on failed verification", async () => {
     const f = fixture();
-    await f.settings.save({ provider: "composio", apiKey: "fake-working-key" }, context);
+    await f.settings.save({ provider: "composio", apiKey: "fake-working-key" }, context, jobs);
     const before = f.rows.get("composio");
     vi.mocked(f.adapter.listConnectedExternalIds).mockRejectedValueOnce(
       new Error("fake-secret-in-provider-response"),
     );
     await expect(
-      f.settings.save({ provider: "composio", apiKey: "fake-bad-key" }, context),
+      f.settings.save({ provider: "composio", apiKey: "fake-bad-key" }, context, jobs),
     ).rejects.toThrow("Could not verify these credentials");
     expect(f.rows.get("composio")).toBe(before);
   });
@@ -159,7 +166,7 @@ describe("integration provider settings", () => {
     const error = new Error("Tool access denied");
     const resolveCall = vi.fn().mockRejectedValue(error);
     f.adapter.resolveCall = resolveCall;
-    await f.settings.save({ provider: "composio", apiKey: "fake-key" }, context);
+    await f.settings.save({ provider: "composio", apiKey: "fake-key" }, context, jobs);
     const provider = f.settings.providers().find((entry) => entry.describe().id === "composio")!;
     const call = { tool: "read", args: {}, executionId: "watch" };
     await expect(provider.resolveCall?.(call, context)).rejects.toBe(error);
@@ -190,7 +197,7 @@ describe("integration provider settings", () => {
     settings.warmDirectories();
     await vi.waitFor(() => expect(fallbackWarm).toHaveBeenCalledOnce());
     expect(warm).not.toHaveBeenCalled();
-    await settings.save({ provider: "composio", apiKey: "fake-warm-key" }, context);
+    await settings.save({ provider: "composio", apiKey: "fake-warm-key" }, context, jobs);
     settings.warmDirectories();
     await vi.waitFor(() => expect(warm).toHaveBeenCalledOnce());
   });
@@ -200,7 +207,7 @@ describe("integration provider settings", () => {
       const f = fixture();
       const needsReconnect = vi.fn(async () => reconnect ?? false);
       if (reconnect !== undefined) f.adapter.needsReconnect = needsReconnect;
-      await f.settings.save({ provider: "composio", apiKey: "fake-key" }, context);
+      await f.settings.save({ provider: "composio", apiKey: "fake-key" }, context, jobs);
       const wrapper = f.settings
         .providers()
         .find((provider) => provider.describe().id === "composio")!;
@@ -226,7 +233,7 @@ describe("integration provider settings", () => {
       }
     }
     f.factory.mockReturnValue(new AccountAdapter() as unknown as ManagedConnectorProvider);
-    await f.settings.save({ provider: "composio", apiKey: "fake-key" }, context);
+    await f.settings.save({ provider: "composio", apiKey: "fake-key" }, context, jobs);
     const wrapper = f.settings
       .providers()
       .find((provider) => provider.describe().id === "composio");
@@ -262,6 +269,7 @@ describe("integration credentials with Infisical", () => {
           return row;
         }),
       },
+      $transaction: (fn: (tx: unknown) => unknown) => fn(prisma),
     };
     const adapter = {
       listConnectedExternalIds: vi.fn(async () => []),
@@ -275,7 +283,11 @@ describe("integration credentials with Infisical", () => {
       factory,
     );
     try {
-      const pending = settings.save({ provider: "composio", apiKey: "fake-initial" }, context);
+      const pending = settings.save(
+        { provider: "composio", apiKey: "fake-initial" },
+        context,
+        jobs,
+      );
       await saving.promise;
       fake.values.set(
         row!.ciphertext.split(":").at(-1)!,

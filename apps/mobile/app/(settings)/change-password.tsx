@@ -4,30 +4,22 @@ import { MAX_PASSWORD_LENGTH, PASSWORD_RULES } from "@krypton/core";
 import { useLingui } from "@lingui/react/macro";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useContext, useEffect, useRef, useState } from "react";
-import {
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { KeyboardAvoidingView, Platform, StyleSheet, Text } from "react-native";
 import { NativeActionButton } from "../../components/native/native-action-button";
 import { useIdentityConfirmation } from "../../components/vault/confirm-identity";
+import { SettingsGroup, SettingsInputRow } from "../../components/settings/settings-group";
+import { SettingsScreen } from "../../components/settings/settings-screen";
 import { errorText } from "../../lib/api/user-error";
 import { mobileTokens } from "../../lib/appearance/appearance";
 import { addPassword, changePassword } from "../../lib/auth/api-auth";
 import { CallKeyboardContext } from "../../lib/calls/call-keyboard-context";
 import { endCallBeforeSessionEnd } from "../../lib/calls/call-session";
-import { useSideInsets } from "../../lib/layout/side-insets";
 import { announceToScreenReader } from "../../lib/native/announce";
-import { native, useThemedStyles } from "../../lib/native/native";
+import { useThemedStyles } from "../../lib/native/native";
 
 /** Change password; with `?set=1`, a first password for an account that signs in another way. */
 export default function ChangePassword() {
   const call = useContext(CallKeyboardContext);
-  const sideInsets = useSideInsets();
   const router = useRouter();
   const { t } = useLingui();
   const adding = useLocalSearchParams<{ set?: string }>().set === "1";
@@ -91,20 +83,15 @@ export default function ChangePassword() {
   }
 
   return (
-    <SafeAreaView edges={["bottom"]} style={styles.screen}>
+    <KeyboardAvoidingView
+      enabled={!call}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      style={styles.avoiding}
+    >
       {adding ? <Stack.Screen options={{ title: t`Set a password` }} /> : null}
       {identityDialog}
-      <KeyboardAvoidingView
-        enabled={!call}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={styles.screen}
-      >
-        <ScrollView
-          style={sideInsets}
-          contentInsetAdjustmentBehavior="automatic"
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={styles.content}
-        >
+      <SettingsScreen keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+        <SettingsGroup>
           {[
             ...(adding
               ? []
@@ -129,7 +116,7 @@ export default function ChangePassword() {
               current: false,
             },
           ].map((field) => (
-            <TextInput
+            <SettingsInputRow
               key={field.label}
               accessibilityLabel={field.label}
               autoCapitalize="none"
@@ -141,43 +128,32 @@ export default function ChangePassword() {
               editable={!pending}
               onChangeText={field.onChange}
               placeholder={field.label}
-              placeholderTextColor={native.tertiaryLabel}
               secureTextEntry
-              style={styles.input}
               value={field.value}
             />
           ))}
-          {error ? (
-            <Text accessibilityRole="alert" style={styles.error}>
-              {error}
-            </Text>
-          ) : null}
-          <NativeActionButton
-            busy={pending}
-            disabled={!ready}
-            label={adding ? t`Set a password` : t`Change password`}
-            onPress={() => void save()}
-          />
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+        </SettingsGroup>
+        {error ? (
+          <Text accessibilityRole="alert" style={styles.error}>
+            {error}
+          </Text>
+        ) : null}
+        <NativeActionButton
+          busy={pending}
+          disabled={!ready}
+          label={adding ? t`Set a password` : t`Change password`}
+          onPress={() => void save()}
+        />
+      </SettingsScreen>
+    </KeyboardAvoidingView>
   );
 }
 
 function createStyles() {
   const tokens = mobileTokens();
   return StyleSheet.create({
-    screen: { flex: 1, backgroundColor: native.page },
-    content: { padding: 20, gap: 12 },
-    input: {
-      minHeight: 48,
-      borderRadius: 12,
-      backgroundColor: native.fill,
-      color: native.label,
-      paddingHorizontal: 14,
-      paddingVertical: 12,
-      fontSize: 16,
-    },
+    avoiding: { flex: 1 },
+    content: { gap: 16 },
     error: { color: tokens.destructive, fontSize: 14 },
   });
 }

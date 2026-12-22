@@ -3,6 +3,7 @@ import {
   ModelAccountError,
   ModelOutputError,
   SandboxAllowanceUsedError,
+  SandboxDiskTooLargeError,
   SandboxProviderAccountError,
   SandboxRateLimitError,
   TransientModelError,
@@ -13,6 +14,7 @@ import {
   displayName,
   MISSING_TOOL_FINAL_RESPONSE_ERROR,
   normalizeRunError,
+  parseModelFallbackFailure,
   redactSecrets,
   userRunError,
 } from "@krypton/core";
@@ -29,6 +31,7 @@ import { pauseRoutineAfterRepeatedFailures } from "../../routines/routine-failur
 import { isStrategicInitiativeRun } from "../../routines/strategic-initiative.js";
 import { rejectedRequestsOf } from "../../runtime/provider-request-shape.js";
 import { returnHelperOutcome } from "../../tasks/background-helpers.js";
+import { BrowserEgressUnavailableError } from "../assembly/run-browser-routing.js";
 import {
   computerNeedsRecovery,
   computerRunError,
@@ -55,15 +58,6 @@ export function handoffEndedTurn(state: Pick<RunState, "handedOff">, error: unkn
   );
 }
 
-/**
- * Groups failures by provider and the kind and status the provider reported, never by message
- * text, which quotes ids and user content.
- */
-function runFailureFingerprint(provider: string, message: string): string[] {
-  const { kind, status } = normalizeRunError(message);
-  return ["run.failed", provider || "unknown", kind ?? "unclassified", String(status ?? "none")];
-}
-
 /** The shape of a request the provider rejected for a reason nothing classified. */
 function requestDetails(error: unknown): { "error.details"?: string } {
   const rejected = rejectedRequestsOf(error);
@@ -78,9 +72,6 @@ function requestDetails(error: unknown): { "error.details"?: string } {
  */
 export async function requeueRunAfterDatabaseOutage(ctx: RunContext): Promise<void> {
   const { deps, runId, workerId, fence } = ctx;
-  if (!ctx.state.terminalCheckpointComplete) {
-    await ctx.computer.checkpoint.flush().catch(() => undefined);
-  }
   const wakeAt = new Date(Date.now() + computerRetryDelay(fence));
   try {
     ctx.state.lease.handedBack = await retryWhileDatabaseUnavailable(
@@ -120,6 +111,7 @@ export async function failRun(
       ...(computerError instanceof AggregateError ? computerError.errors : []),
     ].find(
       (cause) =>
+        cause instanceof BrowserEgressUnavailableError ||
         cause instanceof SandboxRateLimitError ||
         cause instanceof SandboxAllowanceUsedError ||
         cause instanceof SandboxProviderAccountError,
@@ -128,10 +120,7 @@ export async function failRun(
       throw new RunComputerFailedError(computerError);
     error = refusal ?? computerError;
     if (refusal && refusal !== computerError) startFailure = computerError;
-    computerFailed = true;
-  }
-  if (!ctx.state.terminalCheckpointComplete) {
-    await ctx.computer.checkpoint.flush().catch(() => undefined);
+    computerFailed = !(error instanceof BrowserEgressUnavailableError);
   }
   const message = redactSecrets(
     computerFailed ? computerRunError(error) : userRunError(error),
@@ -179,8 +168,27 @@ export async function failRun(
     ...(partialReply.length > 0 ? { partialReply } : {}),
   });
   if (!failed) return;
+  const active = model.active;
+  const fallback = parseModelFallbackFailure(message);
+  const activeFailure = fallback?.backups.findLast(
+    (item) =>
+      item.status === "failed" &&
+      item.provider === active["model.provider"] &&
+      item.modelId === active["model.id"],
+  );
+  const { kind, status } = normalizeRunError(activeFailure?.reason ?? message);
+  const failureFields = {
+    "run.outcome": "failed",
+    "run.failure": error instanceof Error ? error.name : "UnknownFailure",
+    ...(kind ? { "run.failureKind": kind } : {}),
+    ...(status !== undefined ? { "run.failureStatus": status } : {}),
+    "run.toolStarted": ctx.state.toolStarted === true,
+    ...active,
+  };
+
   if (
     (computerFailed && !(error instanceof SandboxProviderAccountError)) ||
+    (error instanceof BrowserEgressUnavailableError && error.cause === undefined) ||
     error instanceof TransientModelError ||
     error instanceof ModelAccountError ||
     error instanceof ModelOutputError ||
@@ -192,10 +200,8 @@ export async function failRun(
     // a spent computer allowance and a computer awaiting Recover are not server faults; the
     // run error tells the user.
     getLogger().warn("run.failed", {
-      "run.outcome": "failed",
-      "run.failure": error instanceof Error ? error.name : "UnknownFailure",
+      ...failureFields,
       reason: message,
-      ...model.active,
       ...(startFailure
         ? { error: sanitizedError(startFailure, (text) => redactSecrets(text, ctx.secrets)) }
         : {}),
@@ -205,9 +211,13 @@ export async function failRun(
       "run.failed",
       sanitizedError(error, (text) => redactSecrets(text, ctx.secrets)),
       {
-        "run.outcome": "failed",
-        ...model.active,
-        "error.fingerprint": runFailureFingerprint(model.active["model.provider"], message),
+        ...failureFields,
+        "error.fingerprint": [
+          "run.failed",
+          active["model.provider"] || "unknown",
+          kind ?? "unclassified",
+          String(status ?? "none"),
+        ],
         ...requestDetails(error),
       },
     );
@@ -262,7 +272,9 @@ export async function failRun(
       (error instanceof TransientModelError ||
         error instanceof ModelAccountError ||
         error instanceof ModelOutputError)) ||
-      error instanceof SandboxAllowanceUsedError)
+      error instanceof SandboxAllowanceUsedError ||
+      error instanceof SandboxDiskTooLargeError ||
+      computerNeedsRecovery(error))
   ) {
     await pauseRoutineAfterRepeatedFailures(deps, {
       routineId: run.routineId,

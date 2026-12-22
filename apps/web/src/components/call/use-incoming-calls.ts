@@ -1,7 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import type { IncomingBotCall } from "@krypton/contracts";
+import { followStream } from "@krypton/core";
 import { useEffect, useState } from "react";
-import { followStream } from "../../lib/query/follow-stream";
 import { rpc } from "../../lib/query/rpc";
 
 const NO_CALLS: IncomingBotCall[] = [];

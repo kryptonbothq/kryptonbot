@@ -20,6 +20,7 @@ export async function openBrowserAuth(
     signal: AbortSignal;
     openExternal: (url: string) => Promise<unknown>;
     onCallback: (callback: KryptonDesktopOAuthCallback) => void;
+    onRefusal?: (state: string) => void;
     onClose?: () => void;
   },
 ): Promise<void> {
@@ -120,6 +121,7 @@ export async function openBrowserAuth(
           ) {
             consumed = true;
             response.end(t("You can close this tab and return to Krypton."), close);
+            options.onRefusal?.(state);
             return;
           }
           if (
@@ -183,8 +185,8 @@ export async function openBrowserAuth(
  */
 export function createBrowserAuthHandlers(
   openExternal: (url: string) => Promise<unknown>,
-  // Krypton fork hook: called after the callback reaches the page, to raise the app window.
-  onCallbackDelivered?: (sender: WebContents) => void,
+  // Raises the app window once the callback reaches the page (Krypton fork: also used for the deep link).
+  reveal?: (sender: WebContents) => void,
 ) {
   const attempts = new Map<string, AbortController>();
   const open: IpcHandler<"desktop.oauth.open"> = async (event, url) => {
@@ -216,8 +218,8 @@ export function createBrowserAuthHandlers(
         openExternal,
         onCallback: (callback) => {
           if (event.sender.isDestroyed()) return;
+          reveal?.(event.sender);
           event.sender.send("desktop.oauth.callback", callback);
-          onCallbackDelivered?.(event.sender);
         },
       });
     } catch {

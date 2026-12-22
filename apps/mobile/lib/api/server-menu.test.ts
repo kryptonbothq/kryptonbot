@@ -3,19 +3,18 @@ import { describe, expect, it } from "vitest";
 import { defaultApiBase, displaySavedServer } from "./endpoint";
 import type { SavedServer } from "./saved-servers";
 import {
-  ACCOUNT_ACTION_PREFIX,
-  accountFromAction,
+  accountTitle,
   accountToDropForNew,
   otherAccounts,
   serverMenuActions,
   serverMenuEntries,
   serverMenuTarget,
-  showsServerTitle,
+  showsServerRow,
 } from "./server-menu";
 import type { ParkedAccount } from "./server-sessions";
 
 describe("server menu", () => {
-  const titles = { addServer: "Add server…", addAccount: "Add account…" };
+  const titles = { addServer: "Add server…" };
   const saved: SavedServer[] = [
     { apiBase: "https://krypton.example.com", headers: {} },
     { apiBase: "https://other.example.net", headers: { "x-a": "1" } },
@@ -35,26 +34,22 @@ describe("server menu", () => {
     expect(entries).toHaveLength(4);
   });
 
-  it("keeps the organization title for someone on the default server alone", () => {
+  it("hides the server row on the default server when no other server is saved", () => {
     const current = defaultApiBase();
-    expect(showsServerTitle(current, serverMenuEntries(current, []))).toBe(false);
-    expect(showsServerTitle(current, serverMenuEntries(current, saved))).toBe(true);
+    expect(showsServerRow(current, serverMenuEntries(current, []))).toBe(false);
+    expect(showsServerRow(current, serverMenuEntries(current, saved))).toBe(true);
+    expect(showsServerRow("https://krypton.example.com", [])).toBe(true);
   });
 
-  it("checks the current server, keeps organizations, and ends with Add server", () => {
+  it("checks the current server and ends with Add server", () => {
     const entries = serverMenuEntries("https://krypton.example.com", saved);
-    const organizations = [{ id: "organization:o1", title: "Team", state: "on" as const }];
-    const actions = serverMenuActions("https://krypton.example.com", entries, organizations, titles);
+    const actions = serverMenuActions("https://krypton.example.com", entries, titles);
     expect(actions[0]?.subactions?.map((a) => [a.title, a.state])).toEqual([
       ["krypton.example.com", "on"],
       ["other.example.net", "off"],
       [displaySavedServer(defaultApiBase()), "off"],
     ]);
-    expect(actions[1]?.subactions).toEqual(organizations);
-    expect(actions.slice(2)).toMatchObject([
-      { id: "add-account", title: "Add account…" },
-      { id: "add-server", title: "Add server…" },
-    ]);
+    expect(actions.slice(1)).toMatchObject([{ id: "add-server", title: "Add server…" }]);
   });
 
   const me = { userId: "u1", email: "me@example.com" };
@@ -69,33 +64,11 @@ describe("server menu", () => {
     },
   ];
 
-  it("keeps a server row for a session kept per server beside an account parked there", () => {
-    const current = defaultApiBase();
-    const actions = serverMenuActions(current, serverMenuEntries(current, saved), [], titles, {
-      current: me,
-      others: otherAccounts(current, me, parked),
-      hasPerServerSession: (apiBase) => apiBase === "https://krypton.example.com",
-    });
-    expect(actions[0]?.subactions?.map((a) => a.title)).toContain("krypton.example.com");
-  });
-
-  it("lists signed-in accounts in place of their servers, with the server when not the default", () => {
-    const current = defaultApiBase();
-    const others = otherAccounts(current, me, parked);
-    expect(showsServerTitle(current, serverMenuEntries(current, []), others)).toBe(true);
-    const actions = serverMenuActions(current, serverMenuEntries(current, saved), [], titles, {
-      current: me,
-      others,
-    });
-    expect(actions[0]?.subactions?.map((a) => [a.title, a.state])).toEqual([
-      ["me@example.com", "on"],
-      ["work@example.com", "off"],
-      ["home@example.com on krypton.example.com", "off"],
-      ["other.example.net", "off"],
+  it("names an account by its server only when not the default", () => {
+    expect(parked.map(accountTitle)).toEqual([
+      "work@example.com",
+      "home@example.com on krypton.example.com",
     ]);
-    const id = actions[0]?.subactions?.[2]?.id ?? "";
-    expect(id.startsWith(ACCOUNT_ACTION_PREFIX)).toBe(true);
-    expect(accountFromAction(id, parked)).toBe(parked[1]);
   });
 
   it("does not count a parked copy of the account in use as another account", () => {

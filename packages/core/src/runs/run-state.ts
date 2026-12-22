@@ -1,5 +1,16 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
-import type { RunStatus, RunTrigger } from "@krypton/contracts";
+import type { RunStatus, RunTrigger, ThreadMessage } from "@krypton/contracts";
+
+/** Only persisted running cards identify independent background helpers. */
+export function isRunningHelperCard(
+  message: Pick<ThreadMessage, "id" | "blocks"> | null | undefined,
+) {
+  return (
+    !!message &&
+    !message.id.startsWith("subagent:") &&
+    message.blocks.some((block) => block.kind === "subagent" && block.status === "running")
+  );
+}
 
 /** Runs the bot is working on, which the chat shows as working. */
 export const WORKING_RUN_STATUSES = [

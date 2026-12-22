@@ -2,11 +2,12 @@
 // popup is not a cancelled sign-in (provider pages with COOP make popup.closed read true while the
 // window is still open), so the flow keeps waiting for the real result until timeout, Cancel, or
 // the popup reading closed while this page has focus again (the user really closed it).
+import type { RpcInput, RpcOutput } from "@krypton/contracts";
 import { MCP_SIGNIN_WINDOW_PREFIX } from "@krypton/contracts";
 import { MCP_OAUTH_CALLBACK_PATH } from "../auth/sign-in-next";
 import { desktopBridge } from "../platform/desktop";
 import type { RpcClient } from "../query/rpc";
-import { createSpaceRpc, rpc, selectedSpaceId } from "../query/rpc";
+import { createSpaceRpc, selectedSpaceId } from "../query/rpc";
 import { desktopConnect, usesDesktopBrowserConnect } from "../desktop-connect"; // Krypton fork hook
 import { MCP_OAUTH_CHANNEL } from "./mcp-oauth-channel";
 
@@ -17,6 +18,8 @@ const MCP_OAUTH_TIMEOUT_MS = 2 * 60 * 1000;
 const MCP_OAUTH_STATUS_POLL_MS = 2500;
 /** How often a closed-looking popup is checked against this page's focus. */
 const MCP_OAUTH_FOCUS_POLL_MS = 500;
+/** Re-enable retry in the UI if a system-browser sign-in has not returned quickly. */
+const SYSTEM_BROWSER_SLOW_MS = 5_000;
 /** The main process closes a captured popup just before its message reaches us. */
 const CAPTURE_GRACE_MS = 500;
 
@@ -63,37 +66,51 @@ function capturesLoopback(): true | undefined {
 /** `redirectIfBlocked` is false for a sign-in started without a click of its own: a blocked popup then stays put. */
 type SignInOptions = { redirectIfBlocked?: boolean };
 
-/** Run the browser OAuth popup flow for an MCP server: request an
- * authorization URL, open the popup, and wait until the callback page
- * broadcasts completion or the popup is closed without finishing.
+type ConnectOptions = SignInOptions & {
+  botId?: string;
+  expectedEndpoint?: string;
+  signal?: AbortSignal;
+  onSlow?: () => void;
+};
+
+/** Desktop apps whose OS delivers `krypton://` links sign in through the user's regular browser. */
+function desktopBrowserClient(): "desktop" | undefined {
+  return desktopBridge()?.mcpBrowser?.open ? "desktop" : undefined;
+}
+
+/** Run the browser OAuth flow for an MCP server: request an authorization URL,
+ * open the user's regular browser (on desktop when supported) or a popup, and
+ * wait until completion arrives or the sign-in is cancelled.
  *
- * The BroadcastChannel (not window.opener) is the completion signal because
- * provider login pages with COOP sever the opener link. The desktop shell
- * gives each server its own browser session, so its popup never reaches the
- * callback page; the main process captures the code and reports it instead.
+ * The BroadcastChannel (not window.opener) is the completion signal in web
+ * popups because provider login pages with COOP sever the opener link.
  *
  * The second argument is the Space the sign-in is for (unset follows the selected one); the
- * Krypton callers may pass `SignInOptions` there instead. */
+ * Krypton callers may pass `ConnectOptions` there instead. */
 export async function connectMcpOauth(
   serverId: string,
-  spaceOrOptions?: string | null | SignInOptions,
-  card?: { botId: string; threadId: string; messageId: string },
-  moreOptions: SignInOptions = {},
+  spaceOrOptions?: string | null | ConnectOptions,
+  card?: RpcInput<"mcp/oauth/begin">["card"],
+  moreOptions: ConnectOptions = {},
 ): Promise<McpOauthResult> {
   const optionsInSecond = typeof spaceOrOptions === "object" && spaceOrOptions !== null;
-  const spaceId = optionsInSecond ? undefined : spaceOrOptions;
+  const spaceId =
+    optionsInSecond || spaceOrOptions === undefined ? selectedSpaceId() : spaceOrOptions;
   const options = optionsInSecond ? spaceOrOptions : moreOptions;
-  const client = spaceId === undefined ? rpc : createSpaceRpc(spaceId);
+  const client = createSpaceRpc(spaceId);
   // Krypton fork hook: the desktop app signs in in the system browser (desktop-connect.ts).
-  if (usesDesktopBrowserConnect()) return connectMcpOauthInBrowser(serverId, client, card);
+  if (usesDesktopBrowserConnect()) return connectMcpOauthInBrowser(serverId, client, card, options);
   const started = await client.mcp.oauth.begin({
     serverId,
+    expectedEndpoint: options?.expectedEndpoint,
+    botId: options?.botId,
     card,
+    client: desktopBrowserClient(),
     redirectUri: mcpOAuthRedirectUri(),
     capturesLoopback: capturesLoopback(),
   });
   if (started.status !== "authorization_required") return started.status;
-  return await signInInPopup(serverId, started, options, client, spaceId);
+  return await signIn(serverId, started, client, spaceId, options);
 }
 
 /** True once the server holds a grant for this server (the callback finished somewhere). */
@@ -111,22 +128,122 @@ async function signedIn(serverId: string, client: RpcClient): Promise<boolean> {
 export async function connectMcpEndpoint(
   input: {
     name: string;
+    card?: RpcInput<"mcp/servers/connect">["card"];
+    account?: RpcInput<"mcp/servers/connect">["account"];
+    offerSetup?: boolean;
+    onServer?: (result: RpcOutput<"mcp/servers/connect">) => void;
     endpoint: string;
     botId?: string;
+    spaceId?: string | null;
+    signal?: AbortSignal;
+    onSlow?: () => void;
   },
   options: SignInOptions = {},
 ): Promise<McpOauthResult> {
-  const { server, signIn } = await rpc.mcp.servers.connect({
-    ...input,
+  const { spaceId = selectedSpaceId(), signal, onSlow, onServer, ...rest } = input;
+  const client = createSpaceRpc(spaceId);
+  const result = await client.mcp.servers.connect({
+    ...rest,
+    client: desktopBrowserClient(),
     redirectUri: mcpOAuthRedirectUri(),
     capturesLoopback: capturesLoopback(),
   });
-  if (signIn.status !== "authorization_required") return signIn.status;
+  onServer?.(result);
+  if (result.setupRequired) return "cancelled";
+  const { server, signIn: started } = result;
+  if (started.status !== "authorization_required") return started.status;
   // Krypton fork hook: the desktop app signs in in the system browser (desktop-connect.ts), with
   // a fresh app-return session for the server that was just added.
-  if (usesDesktopBrowserConnect()) return connectMcpOauthInBrowser(server.id);
-  // The popup opens only now: on desktop its name carries the server id.
-  return await signInInPopup(server.id, signIn, options);
+  if (usesDesktopBrowserConnect())
+    return connectMcpOauthInBrowser(server.id, client, input.card, { botId: input.botId, signal });
+  return await signIn(server.id, started, client, spaceId, { ...options, signal, onSlow });
+}
+
+async function signIn(
+  serverId: string,
+  started: { sessionId: string; authorizationUrl: string },
+  client: RpcClient,
+  spaceId: string | null,
+  options?: SignInOptions & { signal?: AbortSignal; onSlow?: () => void },
+): Promise<McpOauthResult> {
+  const browser = desktopBridge()?.mcpBrowser;
+  if (browser?.open) {
+    return await signInInSystemBrowser(
+      { open: browser.open, cancel: browser.cancel, onOAuthCallback: browser.onOAuthCallback },
+      serverId,
+      started,
+      client,
+      options,
+    );
+  }
+  return await signInInPopup(serverId, started, client, spaceId, options);
+}
+
+type DesktopMcpBrowser = NonNullable<NonNullable<ReturnType<typeof desktopBridge>>["mcpBrowser"]>;
+
+async function signInInSystemBrowser(
+  browser: {
+    open: NonNullable<DesktopMcpBrowser["open"]>;
+    cancel: DesktopMcpBrowser["cancel"];
+    onOAuthCallback: DesktopMcpBrowser["onOAuthCallback"];
+  },
+  serverId: string,
+  started: { sessionId: string; authorizationUrl: string },
+  client: RpcClient,
+  options?: { signal?: AbortSignal; onSlow?: () => void },
+): Promise<McpOauthResult> {
+  if (options?.signal?.aborted) return "cancelled";
+  return await new Promise<McpOauthResult>((resolve, reject) => {
+    const channel = new BroadcastChannel(MCP_OAUTH_CHANNEL);
+    let settled = false;
+    let captured = false;
+    const onAbort = () => finish("cancelled");
+    const finish = (result: McpOauthResult | Error) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeoutTimer);
+      window.clearTimeout(slowTimer);
+      options?.signal?.removeEventListener("abort", onAbort);
+      channel.close();
+      releaseCallback();
+      if (!captured) void browser.cancel?.(started.sessionId);
+      if (result instanceof Error) reject(result);
+      else resolve(result);
+    };
+    options?.signal?.addEventListener("abort", onAbort, { once: true });
+    const slowTimer = options?.onSlow
+      ? window.setTimeout(() => {
+          if (!settled && !captured) options.onSlow?.();
+        }, SYSTEM_BROWSER_SLOW_MS)
+      : 0;
+    const timeoutTimer = window.setTimeout(() => {
+      finish("cancelled");
+    }, MCP_OAUTH_TIMEOUT_MS);
+    const releaseCallback = browser.onOAuthCallback((callback) => {
+      if (callback.serverId !== serverId || callback.state !== started.sessionId) return;
+      if (captured || settled) return;
+      captured = true;
+      window.clearTimeout(timeoutTimer);
+      window.clearTimeout(slowTimer);
+      if (callback.code === null) return finish("cancelled");
+      void client.mcp.oauth
+        .complete({ sessionId: started.sessionId, code: callback.code, state: started.sessionId })
+        .then(
+          (result) => {
+            if (settled) return;
+            if (result.cardError) return finish(new Error(result.cardError));
+            channel.postMessage({ type: "mcp-oauth-complete", sessionId: started.sessionId });
+            finish("connected");
+          },
+          (error: unknown) => finish(error instanceof Error ? error : new Error(String(error))),
+        );
+    });
+    void browser
+      .open(serverId, started.authorizationUrl, started.sessionId)
+      .catch((error: unknown) => {
+        finish(error instanceof Error ? error : new Error(String(error)));
+      });
+  });
 }
 
 /** Run the browser OAuth popup flow for an MCP server: request an authorization URL, open the
@@ -140,10 +257,12 @@ export async function connectMcpEndpoint(
 async function signInInPopup(
   serverId: string,
   started: { sessionId: string; authorizationUrl: string },
-  options: SignInOptions,
-  client: RpcClient = rpc,
-  spaceId: string | null = selectedSpaceId(),
+  client: RpcClient,
+  spaceId: string | null,
+  options: SignInOptions & { signal?: AbortSignal } = {},
 ): Promise<McpOauthResult> {
+  const { signal } = options;
+  if (signal?.aborted) return "cancelled";
   // The callback page finishes the sign-in in this Space, in a popup or after this tab leaves.
   const spaceKey = `${MCP_OAUTH_CHANNEL}:${started.sessionId}`;
   try {
@@ -170,6 +289,10 @@ async function signInInPopup(
     const channel = new BroadcastChannel(MCP_OAUTH_CHANNEL);
     let settled = false;
     let checking = false;
+    const onAbort = () => {
+      popup.close();
+      finish("cancelled");
+    };
     let captured = false;
     let pollTimer = 0;
     let timeoutTimer = 0;
@@ -177,6 +300,7 @@ async function signInInPopup(
     const finish = (result: McpOauthResult | Error) => {
       if (settled) return;
       settled = true;
+      signal?.removeEventListener("abort", onAbort);
       // The desktop shell finishes here; a browser sign-in leaves it for the callback page.
       if (browser) {
         try {
@@ -193,6 +317,7 @@ async function signInInPopup(
       if (result instanceof Error) reject(result);
       else resolve(result);
     };
+    signal?.addEventListener("abort", onAbort, { once: true });
     const cancel = () => {
       try {
         popup.close();
@@ -213,7 +338,7 @@ async function signInInPopup(
         // turn before counting the closed window as a cancel.
         window.clearInterval(pollTimer);
         window.setTimeout(() => {
-          if (captured) return;
+          if (captured || settled) return;
           popup.close();
           finish("cancelled");
         }, CAPTURE_GRACE_MS);
@@ -241,14 +366,16 @@ async function signInInPopup(
     };
     const complete = (code: string | null) => {
       // A sign-in session completes only once; ignore a repeated report.
-      if (captured) return;
+      if (captured || settled) return;
       captured = true;
       window.clearTimeout(timeoutTimer);
       if (code === null) return finish("cancelled");
       void client.mcp.oauth
         .complete({ sessionId: started.sessionId, code, state: started.sessionId })
         .then(
-          () => {
+          (result) => {
+            if (settled) return;
+            if (result.cardError) return finish(new Error(result.cardError));
             // Other open views refresh on the same signal the callback page sends.
             channel.postMessage({ type: "mcp-oauth-complete", sessionId: started.sessionId });
             finish("connected");
@@ -281,11 +408,15 @@ async function signInInPopup(
  */
 async function connectMcpOauthInBrowser(
   serverId: string,
-  client: RpcClient = rpc,
-  card?: { botId: string; threadId: string; messageId: string },
+  client: RpcClient,
+  card?: RpcInput<"mcp/oauth/begin">["card"],
+  options: ConnectOptions = {},
 ): Promise<McpOauthResult> {
+  if (options.signal?.aborted) return "cancelled";
   const started = await client.mcp.oauth.begin({
     serverId,
+    expectedEndpoint: options.expectedEndpoint,
+    botId: options.botId,
     card,
     redirectUri: mcpOAuthRedirectUri(),
     client: "mobile",
@@ -293,6 +424,7 @@ async function connectMcpOauthInBrowser(
   if (started.status !== "authorization_required") return started.status;
   waiting?.cancel();
   const controller = new AbortController();
+  options.signal?.addEventListener("abort", () => controller.abort(), { once: true });
   const { answer } = await desktopConnect("mcp", started.authorizationUrl, controller.signal);
   setWaiting({ serverId, cancel: () => controller.abort() });
   try {

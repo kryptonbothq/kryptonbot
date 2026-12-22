@@ -20,6 +20,24 @@ vi.mock("@krypton/ui-web", () => {
     CommandGroup: Container,
     CommandList: Container,
     CommandSeparator: () => null,
+    ListSearchInput: ({
+      query,
+      setQuery,
+      label,
+      placeholder,
+    }: {
+      query: string;
+      setQuery: (value: string) => void;
+      label: string;
+      placeholder: string;
+    }) => (
+      <input
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        aria-label={label}
+        placeholder={placeholder}
+      />
+    ),
     CommandItem: ({
       children,
       onSelect,
@@ -55,6 +73,7 @@ it("matches the French New bot label without losing English aliases or bot searc
   const bots = [{ id: "research", name: "Research helper", color: "blue" }] as Bot[];
   const onCreateBot = vi.fn();
   const onImportAgent = vi.fn();
+  const onCreateSection = vi.fn();
   const onOpenBot = vi.fn();
   const container = document.createElement("div");
   document.body.append(container);
@@ -69,6 +88,7 @@ it("matches the French New bot label without losing English aliases or bot searc
           onImportAgent={onImportAgent}
           onOpenBot={onOpenBot}
           onCreateGroup={vi.fn()}
+          onCreateSection={onCreateSection}
           onCreateSpace={vi.fn()}
         />,
       ),
@@ -93,6 +113,9 @@ it("matches the French New bot label without losing English aliases or bot searc
     }
     await act(async () => row("create-new-bot")!.click());
     expect(onCreateBot).toHaveBeenCalledOnce();
+
+    await act(async () => row("create-new-section")!.click());
+    expect(onCreateSection).toHaveBeenCalledOnce();
 
     await search("import");
     expect(row("create-new-bot")).toBeNull();

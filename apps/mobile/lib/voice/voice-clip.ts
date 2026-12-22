@@ -1,7 +1,9 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { t } from "@lingui/core/macro";
+import { AI_CONSENT_REQUIRED } from "@krypton/contracts";
 import {
   abortableDelay,
+  ClientError,
   MAX_TRANSCRIPTION_RESPONSE_BYTES,
   readJsonObjectWithin,
   recognitionLocaleTag,
@@ -162,9 +164,13 @@ export async function transcribeClip(
   clip: VoiceClip,
   signal: AbortSignal,
   requestContext: ApiRequestContext,
-  { callId, autoLanguage = false }: { callId?: string; autoLanguage?: boolean } = {},
+  {
+    callId,
+    autoLanguage = false,
+    prompt = true,
+  }: { callId?: string; autoLanguage?: boolean; prompt?: boolean } = {},
 ): Promise<string> {
-  await ensureVoiceConsent(requestContext);
+  await ensureVoiceConsent(requestContext, undefined, signal, prompt);
   const { apiBase, headers } = requestContext;
   const language = autoLanguage
     ? undefined
@@ -190,6 +196,8 @@ export async function transcribeClip(
     signal,
   });
   if (!res.ok) {
+    if (body.code === "AI_CONSENT_REQUIRED")
+      throw new ClientError("FORBIDDEN", AI_CONSENT_REQUIRED, body.code);
     throw new ExpectedTurnFailure(
       voiceAccountErrorText(body) ?? errorText(body.error ?? "", t`Could not transcribe that.`),
     );

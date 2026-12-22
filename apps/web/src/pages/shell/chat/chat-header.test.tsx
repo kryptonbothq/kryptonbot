@@ -4,31 +4,30 @@ import type { Bot } from "@krypton/contracts";
 import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
+import { MemoryRouter } from "react-router-dom";
 import { expect, it, vi } from "vitest";
 import { ChatHeader } from "./chat-header";
 
-it("puts the phone's context ring in the header's end group, after the call button", async () => {
+it("puts the phone's context ring in the header's end group", async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   const host = document.createElement("div");
   const root = createRoot(host);
   await act(async () =>
     root.render(
-      <ChatHeader
-        voiceReady={false}
-        inGroup={false}
-        active={undefined}
-        activeGroup={undefined}
-        activeSnapshot={null}
-        phoneCallsEnabled={false}
-        inCall={false}
-        panelOpen={false}
-        computerOpen={false}
-        onOpenNavigation={() => {}}
-        onTogglePanel={() => {}}
-        onToggleComputer={() => {}}
-        onCall={() => {}}
-        trailing={<button type="button" data-testid="ring" />}
-      />,
+      <MemoryRouter>
+        <ChatHeader
+          inGroup={false}
+          active={undefined}
+          activeGroup={undefined}
+          activeSnapshot={null}
+          panelOpen={false}
+          computerOpen={false}
+          onOpenNavigation={() => {}}
+          onTogglePanel={() => {}}
+          onToggleComputer={() => {}}
+          trailing={<button type="button" data-testid="ring" />}
+        />
+      </MemoryRouter>,
     ),
   );
   const columns = host.firstElementChild?.children ?? [];
@@ -66,38 +65,36 @@ async function renderHeader(props: {
   const root = createRoot(host);
   await act(async () =>
     root.render(
-      <ChatHeader
-        voiceReady={false}
-        inGroup={props.inGroup ?? false}
-        active={bot}
-        activeGroup={undefined}
-        activeSnapshot={null}
-        phoneCallsEnabled={true}
-        inCall={false}
-        panelOpen={false}
-        computerOpen={props.computerOpen ?? false}
-        onOpenNavigation={() => {}}
-        onTogglePanel={() => {}}
-        onToggleComputer={props.onToggleComputer ?? (() => {})}
-        onCall={() => {}}
-        trailing={
-          props.noRing ? undefined : (props.trailing ?? <button type="button" data-testid="ring" />)
-        }
-      />,
+      <MemoryRouter>
+        <ChatHeader
+          inGroup={props.inGroup ?? false}
+          active={bot}
+          activeGroup={undefined}
+          activeSnapshot={null}
+          panelOpen={false}
+          computerOpen={props.computerOpen ?? false}
+          onOpenNavigation={() => {}}
+          onTogglePanel={() => {}}
+          onToggleComputer={props.onToggleComputer ?? (() => {})}
+          trailing={
+            props.noRing ? undefined : (props.trailing ?? <button type="button" data-testid="ring" />)
+          }
+        />
+      </MemoryRouter>,
     ),
   );
   return { host, unmount: () => act(async () => root.unmount()) };
 }
 
 // Krypton fork hook: the floating Agent computer button upstream removed.
-it("shows the Agent computer button between call and ring, pressed while the Computer tab is open", async () => {
+it("shows the Agent computer button before the ring, pressed while the Computer tab is open", async () => {
   const onToggleComputer = vi.fn();
   const { host, unmount } = await renderHeader({ computerOpen: true, onToggleComputer });
   const end = host.firstElementChild?.children[2];
-  const order = [...(end?.children ?? [])].map(
-    (el) => el.getAttribute("data-testid") ?? el.firstElementChild?.getAttribute("data-testid"),
-  );
-  expect(order).toEqual(["call-button", "computer-button", "header-end-pill"]);
+  const order = [...(end?.children ?? [])]
+    .map((el) => el.getAttribute("data-testid") ?? el.firstElementChild?.getAttribute("data-testid"))
+    .filter(Boolean);
+  expect(order).toEqual(["computer-button", "header-end-pill"]);
   const button = host.querySelector<HTMLButtonElement>("[data-testid=computer-button]")!;
   expect(button.getAttribute("aria-label")).toBe("Agent computer");
   expect(button.getAttribute("aria-pressed")).toBe("true");

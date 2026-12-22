@@ -1,5 +1,4 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
-import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import type { RequestListener, Server } from "node:http";
@@ -10,6 +9,10 @@ import type { KryptonDesktop } from "@krypton/contracts";
 import type { ElectronApplication } from "@playwright/test";
 import { _electron as electron, expect, test } from "@playwright/test";
 import { prepareHostComputer } from "../src/main/this-computer/host-computer.js";
+import {
+  hostConfigIdentity,
+  STACK_HOST_CONFIG_FILE,
+} from "../src/main/this-computer/stack-config.js";
 import { shownWindow } from "./shown-window.js";
 
 const APP_MARKER = "Local Krypton stack ready";
@@ -399,13 +402,14 @@ test("a saved local stack that is down is started again without asking", async (
   expect((await readLog()).some((line) => line.includes(" pull"))).toBe(true);
 });
 
-test("a saved local stack is reused only after its private identity matches", async () => {
+async function seedSavedStack() {
   const stackDir = path.join(userData, "stack");
   await mkdir(stackDir, { recursive: true });
   const host = await prepareHostComputer(userData, "docker");
+  await writeFile(path.join(stackDir, ".env"), "", { mode: 0o600 });
   await writeFile(
-    path.join(stackDir, ".desktop-host-config"),
-    createHash("sha256").update(JSON.stringify(host.connection)).digest("hex"),
+    path.join(stackDir, STACK_HOST_CONFIG_FILE),
+    hostConfigIdentity(host.connection, new Map(), ""),
   );
   await host.close();
   await writeFile(path.join(stackDir, ".desktop-stack-token"), `${"ab".repeat(32)}\n`, {
@@ -419,6 +423,10 @@ test("a saved local stack is reused only after its private identity matches", as
     JSON.stringify({ imageTag: IMAGE_TAG, computerImageTag: COMPUTER_IMAGE_TAG }),
     { encoding: "utf8", mode: 0o600 },
   );
+}
+
+test("a saved local stack is reused only after its private identity matches", async () => {
+  await seedSavedStack();
   await writeFile(
     path.join(userData, "setup.json"),
     `${JSON.stringify({ mode: "new", serverUrl }, null, 2)}\n`,
@@ -475,12 +483,7 @@ test("a saved local target is the exact origin authenticated before reuse", asyn
     if (address === null || typeof address === "string") {
       throw new Error("unchecked server has no port");
     }
-    const stackDir = path.join(userData, "stack");
-    await mkdir(stackDir, { recursive: true });
-    await writeFile(path.join(stackDir, ".desktop-stack-token"), `${"ab".repeat(32)}\n`, {
-      encoding: "utf8",
-      mode: 0o600,
-    });
+    await seedSavedStack();
     await writeFile(
       path.join(userData, "setup.json"),
       `${JSON.stringify(

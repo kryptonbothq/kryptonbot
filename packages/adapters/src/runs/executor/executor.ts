@@ -4,6 +4,7 @@ import type { ThreadEvents } from "@krypton/db";
 import { retryWhileDatabaseUnavailable } from "@krypton/db";
 import { bestEffort } from "@krypton/logging";
 import { createBrowserProvider } from "../../browser/browser-provider-factory.js";
+import { createCredentialProxyProvider } from "../../credential-proxy/credential-proxy-factory.js";
 import { createMediaGenerationProvider } from "../../media/media-generation-factory.js";
 import { createPaidServiceProvider } from "../../payments/paid-services-factory.js";
 import { promptTaskCallback } from "../../tasks/task-callbacks.js";
@@ -32,6 +33,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
   const web = executorDeps.web ?? createWebProvider();
   const mediaGeneration = executorDeps.mediaGeneration ?? createMediaGenerationProvider();
   const paidServices = executorDeps.paidServices ?? createPaidServiceProvider();
+  const credentialProxy = executorDeps.credentialProxy ?? createCredentialProxyProvider();
   const browser =
     executorDeps.browser ?? createBrowserProvider(undefined, { sandbox: executorDeps.sandbox });
   const resolveConnectedModel = resolveConnectedRunModel.bind(undefined, executorDeps);
@@ -47,12 +49,12 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
   // it depends on the run row, not on this attempt. A rejected finalizeRun left
   // the run unfinished, so its state survives the retry. The write is fenced by the
   // lease, so it waits out a database failover instead of losing the run's outcome.
-  const events: ThreadEvents = {
-    ...executorDeps.events,
-    finalizeRun: async (input) => {
+  const finalizeFor =
+    (scope: ExecutorDeps): ThreadEvents["finalizeRun"] =>
+    async (input) => {
       const result = await retryWhileDatabaseUnavailable(
         () => executorDeps.events.finalizeRun(input),
-        { source: "run finalize", signal: executorDeps.shutdownSignal },
+        { source: "run finalize", signal: scope.shutdownSignal },
       );
       if (result || (await runEndedForThisWorker(executorDeps.prisma, input))) {
         endRunConnectorState(input.runId);
@@ -61,8 +63,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
       if (result)
         await bestEffort("prompt task callback", promptTaskCallback(executorDeps, input.taskId));
       return result;
-    },
-  };
+    };
+  const events = { ...executorDeps.events, finalizeRun: finalizeFor(executorDeps) };
   const baseDeps: ExecutorDeps = { ...executorDeps, events };
   const services: RunExecutorServices = {
     executorDeps,
@@ -70,6 +72,7 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
     web,
     mediaGeneration,
     paidServices,
+    credentialProxy,
     browser,
     resolveConnectedModel,
   };
@@ -93,6 +96,8 @@ export function createRunExecutor(executorDeps: ExecutorDeps) {
         return;
       }
       const hold = holdRun(baseDeps, claim);
+      // The attempt can switch deadlines while saving its workspace.
+      hold.deps.events.finalizeRun = finalizeFor(hold.deps);
       try {
         // Durable run ownership and its heartbeat now carry recovery. Model,
         // integration and computer setup must not occupy a queue dispatch slot.

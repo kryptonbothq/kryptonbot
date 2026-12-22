@@ -326,7 +326,7 @@ createRoot(document.getElementById("root") as HTMLElement).render(
             onSectionChange={() => undefined}
             labs={[]}
             labsAvailable={[]}
-            onLabsChange={async () => undefined}
+            onLabToggle={async () => undefined}
             onClose={() => undefined}
             timezone={null}
             onTimezoneChange={async () => undefined}

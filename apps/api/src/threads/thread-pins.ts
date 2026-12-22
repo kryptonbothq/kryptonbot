@@ -4,8 +4,11 @@ import { MessageBlock, MessageRole } from "@krypton/contracts";
 import { ClientError, canPinMessage } from "@krypton/core";
 import { messageReplyPreview } from "@krypton/core/message-quote";
 import type { Prisma, PrismaClient } from "@krypton/db";
-import { readMessageBlocks, THREAD_LOCK_TRANSACTION_OPTIONS } from "@krypton/db";
-import { withoutPeerRunMessages } from "./thread-message-pages.js";
+import {
+  readMessageBlocks,
+  THREAD_LOCK_TRANSACTION_OPTIONS,
+  withoutPeerRunMessages,
+} from "@krypton/db";
 
 const maxPins = 20;
 const pinSelection = {

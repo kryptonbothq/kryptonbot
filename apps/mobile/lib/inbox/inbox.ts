@@ -1,5 +1,6 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { snoozeWakeDay } from "@krypton/core";
+import { t } from "@lingui/core/macro";
+import { formatShortHistoryDate, snoozeWakeDay } from "@krypton/core";
 import { dateLocaleForUi } from "../i18n/i18n";
 
 const DAY_MS = 86_400_000;
@@ -29,10 +30,13 @@ export function formatThreadTime(iso: string, now = new Date(), locale = dateLoc
   if (dayDiff <= 0) {
     return clockTime(date, locale);
   }
+  if (dayDiff === 1) {
+    return t`Yesterday`;
+  }
   if (dayDiff < 7) {
     return date.toLocaleDateString(locale, { weekday: "long" });
   }
-  return date.toLocaleDateString(locale, { month: "short", day: "numeric" });
+  return formatShortHistoryDate(date, now, locale);
 }
 
 /** When a snoozed chat wakes: the time today, the weekday within a week, or the date. */

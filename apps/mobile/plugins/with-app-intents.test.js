@@ -100,6 +100,7 @@ describe("withAppIntents prebuild", () => {
       },
     });
     module.exports(config);
+    config.ios.bundleIdentifier = "com.example.rebuilt";
     module.exports(config);
     expect(plist.modResults.KryptonDefaultApiBase).toBe("https://api.example.test");
     expect(plist.modResults.UIBackgroundModes).toEqual(["audio"]);
@@ -112,6 +113,9 @@ describe("withAppIntents prebuild", () => {
       "Krypton/VoiceMessageRecorder.swift",
       "Krypton/VoiceMessageActivity.swift",
       "KryptonWidgets.swift",
+      "HomeBots.swift",
+      "PageWidget.swift",
+      "PageWidgetStore.swift",
       "WorkLiveActivity.swift",
       "VoiceMessageActivity.swift",
       "WorkActivityAttributes.swift",
@@ -120,13 +124,16 @@ describe("withAppIntents prebuild", () => {
     expect(added.slice(3).every((input) => input.targetUuid === "widget-target")).toBe(true);
     expect(added.slice(3).every((input) => input.groupName === "KryptonWidgets")).toBe(true);
     expect(widgetSettings).toMatchObject({
+      CODE_SIGN_ENTITLEMENTS: "KryptonWidgets/KryptonWidgets.entitlements",
+      KRYPTON_APP_ID: "com.example.rebuilt",
+      PRODUCT_BUNDLE_IDENTIFIER: '"com.example.rebuilt.widgets"',
       CURRENT_PROJECT_VERSION: "7",
       MARKETING_VERSION: "2.0.0",
     });
   });
 });
 
-describe("voice message Live Activity", () => {
+describe("widget extension", () => {
   // EAS signs only the extensions the config lists, under the bundle id the plugin gives them.
   // Modified for the Krypton fork: app.config.ts lists it next to the EAS project id, not app.json.
   it("lists the widget extension for EAS signing", () => {
@@ -135,5 +142,8 @@ describe("voice message Live Activity", () => {
     expect(targetName).toBeTruthy();
     expect(read("plugins/with-app-intents.js")).toContain(`"${targetName}"`);
     expect(config).toContain("bundleIdentifier: `${result.ios?.bundleIdentifier}.widgets`");
+    expect(config).toMatch(
+      /\.widgets`,\s*entitlements: \{\s*"com\.apple\.security\.application-groups": \[\s*`group\.\$\{result\.ios\?\.bundleIdentifier\}`/,
+    );
   });
 });

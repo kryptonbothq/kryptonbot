@@ -7,8 +7,8 @@ import { currentDbContext, runAsTenant, withTransactionRetry } from "@krypton/db
 import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import { describe, expect, it, vi } from "vitest";
 import { McpConnector } from "../mcp/mcp-connector.js";
-import { McpOAuthBroker } from "../mcp/mcp-oauth.js";
 import { McpSession } from "../mcp/mcp-transport.js";
+import { McpOAuthBroker } from "../mcp/oauth/mcp-oauth.js";
 import { retireToReconnectMarker } from "../models/model-credential-refresh.js";
 import { InfisicalSecretStore } from "../providers/secret-store/infisical/infisical-secret-store.js";
 import { InMemoryJobQueue } from "../runs/wakeups/wakeup.js";

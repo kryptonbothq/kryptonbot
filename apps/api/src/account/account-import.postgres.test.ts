@@ -15,7 +15,7 @@ import { PAGE_SOURCE_MAX_BYTES } from "@krypton/contracts";
 import type { PrismaClient } from "@krypton/db";
 import { asSystem, createDb, createOrganizationForUser } from "@krypton/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { AccountImportError, importAccount } from "./account-import.js";
+import { importAccount } from "./account-import.js";
 import {
   buildArchive,
   chunked,
@@ -23,6 +23,7 @@ import {
   incompressibleBytes,
   manifestFor,
 } from "./account-import.test-support.js";
+import { AccountImportError } from "./account-import-archive.js";
 
 const databaseUrl = process.env.DATABASE_URL;
 const describePostgres = process.env.VERIFY_DATABASE && databaseUrl ? describe : describe.skip;
@@ -255,6 +256,7 @@ function sourceRecords(): AccountExportRecord[] {
       timezone: "UTC",
       active: true,
       notify: true,
+      sendToMessagingApp: true,
       inChat: false,
       messageProvider: "slack",
       eventFilters: {

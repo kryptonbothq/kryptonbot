@@ -30,6 +30,7 @@ vi.mock("./api-auth", () => ({ changePassword: session.changePassword, addPasswo
 vi.mock("../appearance/appearance", () => ({ mobileTokens: () => ({ destructive: "red" }) }));
 vi.mock("../native/native", () => ({
   native: { page: "white", fill: "gray", tertiaryLabel: "gray", label: "black" },
+  useMobileTokens: () => ({ destructive: "red" }),
   useThemedStyles: (create: () => unknown) => create(),
 }));
 vi.mock("../layout/side-insets", () => ({ useSideInsets: () => ({}) }));
@@ -51,6 +52,7 @@ vi.mock("../../components/vault/confirm-identity", () => ({
 vi.mock("react-native-safe-area-context", () => ({
   SafeAreaView: ({ children }: { children?: ReactNode }) => createElement("div", null, children),
 }));
+vi.mock("../../components/native/native-symbol", () => ({ NativeSymbol: () => null }));
 vi.mock("../../components/native/native-action-button", () => ({
   NativeActionButton: ({
     label,
@@ -66,9 +68,15 @@ vi.mock("react-native", () => {
   const View = ({ children }: { children?: ReactNode }) => createElement("div", null, children);
   return {
     KeyboardAvoidingView: View,
-    Platform: { OS: "ios" },
+    Platform: {
+      OS: "ios",
+      select: <T,>(values: { ios?: T; default?: T }) => values.ios ?? values.default,
+    },
+    Pressable: View,
     ScrollView: View,
     StyleSheet: { create: <T,>(styles: T) => styles },
+    useWindowDimensions: () => ({ width: 390, height: 844, scale: 2, fontScale: 1 }),
+    View,
     Text: ({ children }: { children?: ReactNode }) => createElement("p", null, children),
     TextInput: ({
       accessibilityLabel,

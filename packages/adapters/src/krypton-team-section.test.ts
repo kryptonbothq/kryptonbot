@@ -25,9 +25,10 @@ const spawnedBy = { id: "chief-1", name: "Chief", spaceId: "space-1", userId: "u
 
 describe("team bot section", () => {
   beforeEach(() => {
-    repos.createBot
-      .mockReset()
-      .mockResolvedValue({ id: "bot-1", name: "Developer 3", threadId: "t-1" });
+    repos.createBot.mockReset().mockImplementation(async (_actor, input) => {
+      await input.seed?.(undefined, "bot-1");
+      return { id: "bot-1", name: "Developer 3", threadId: "t-1" };
+    });
     repos.createBotSection.mockReset().mockResolvedValue({ id: "section-1" });
     bot.findUnique.mockReset();
     bot.findFirst.mockReset().mockResolvedValue(null);

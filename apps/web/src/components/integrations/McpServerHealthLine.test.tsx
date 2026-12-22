@@ -1,5 +1,4 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
-// @vitest-environment jsdom
 
 import type { McpServerHealth } from "@krypton/contracts";
 import { renderToStaticMarkup } from "react-dom/server";

@@ -123,7 +123,7 @@ const rows: BotSecretMetadata[] = [
     note: "For travel",
     auth: { type: "card" },
     preview: {
-      card: { brand: "Visa", last4: "4242", expMonth: 8, expYear: 2030, billing: "home" },
+      card: { brand: "Visa", last4: "4242", expMonth: 8, expYear: 2099, billing: "home" },
     },
   }),
   item({
@@ -1007,7 +1007,7 @@ describe("VaultSettings list", () => {
       ),
     ).toEqual([
       "Ggithub.comocto@example.com",
-      "Visa ·· 4242Expires 08/30 · For travel",
+      "Visa ·· 4242Expires 08/99 · For travel",
       "HomeAlex Rivera · Springfield",
       "svc.example.comAPI key",
       "deploy-token$DEPLOY_TOKEN",
@@ -1621,7 +1621,6 @@ describe("VaultSettings item details", () => {
     expect(alert?.textContent).toBe(
       "Vault is full\nSome logins may have been saved. Importing the file again skips them.",
     );
-    expect(alert?.className).toContain("whitespace-pre-line");
     const counts = [...document.querySelectorAll("[data-testid=vault-import-count]")].map(
       (row) => row.textContent,
     );

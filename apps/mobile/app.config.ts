@@ -3,35 +3,22 @@
 // Modified for the Krypton fork, October 2026: EAS Update on when the EAS project is linked.
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { isLoopbackAddress, isLoopbackHost, normalizeHost } from "@krypton/contracts/network-host";
 import type { ConfigContext, ExpoConfig } from "expo/config";
 
 // The HTTPS return of a mobile integration sign-in (KRYPTON_APP_RETURN_PATH in @krypton/contracts).
 const APP_RETURN_PATH = "/api/v1/krypton/app-return/integrations";
 
-const RELEASE_PROFILES = new Set(["production", "android-apk", "diagnostic"]);
+const RELEASE_PROFILES = new Set(["production", "preview", "android-apk", "diagnostic"]);
 const BUNDLE_ID = /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
 const APPLE_TEAM_ID = /^[A-Z0-9]{10}$/;
 const EXPO_PROJECT_ID = /^[A-Za-z0-9-]+$/;
 
 export default ({ config, projectRoot }: ConfigContext): ExpoConfig => {
   const defaultApiUrl = process.env.EXPO_PUBLIC_API_URL;
-  if (RELEASE_PROFILES.has(process.env.EAS_BUILD_PROFILE ?? "")) {
-    const apiUrl = defaultApiUrl;
-    if (!apiUrl) {
-      throw new Error(
-        "EXPO_PUBLIC_API_URL must be set in the EAS production environment before building a release.",
-      );
-    }
-
-    let parsed: URL;
-    try {
-      parsed = new URL(apiUrl);
-    } catch {
-      throw new Error("EXPO_PUBLIC_API_URL must be a valid URL.");
-    }
-    if (parsed.protocol !== "https:") {
-      throw new Error("EXPO_PUBLIC_API_URL must use HTTPS for production builds.");
-    }
+  const releaseContext = releaseApiUrlContext();
+  if (releaseContext) {
+    assertDeviceApiUrl(defaultApiUrl, releaseContext);
   }
 
   let result = config as ExpoConfig;
@@ -170,6 +157,11 @@ export default ({ config, projectRoot }: ConfigContext): ExpoConfig => {
                   {
                     targetName: "KryptonWidgets",
                     bundleIdentifier: `${result.ios?.bundleIdentifier}.widgets`,
+                    entitlements: {
+                      "com.apple.security.application-groups": [
+                        `group.${result.ios?.bundleIdentifier}`,
+                      ],
+                    },
                   },
                   // Apple Watch app and its complications (plugins/with-apple-watch.js); both
                   // share the app's App Group.
@@ -363,4 +355,56 @@ function detachUpstreamExpoProject(config: ExpoConfig): ExpoConfig {
     ...(nextExtra !== undefined ? { extra: nextExtra } : {}),
     ...(nextUpdates !== undefined ? { updates: nextUpdates } : {}),
   };
+}
+
+/** Identifies EAS device profiles and Xcode iOS device Release builds that need a live API URL. */
+function releaseApiUrlContext(): string | null {
+  const profile = env("EAS_BUILD_PROFILE");
+  if (profile && RELEASE_PROFILES.has(profile)) {
+    return `EAS ${profile} environment`;
+  }
+  if (process.env.CONFIGURATION === "Release" && process.env.PLATFORM_NAME === "iphoneos") {
+    return "Xcode iOS device Release build";
+  }
+  return null;
+}
+
+function assertDeviceApiUrl(rawApiUrl: string | undefined, releaseContext: string): void {
+  const apiUrl = rawApiUrl?.trim();
+  if (!apiUrl) {
+    throw new Error(
+      `EXPO_PUBLIC_API_URL must be set in the ${releaseContext} before building for physical devices.`,
+    );
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(apiUrl);
+  } catch {
+    throw new Error("EXPO_PUBLIC_API_URL must be a valid URL.");
+  }
+
+  if (parsed.protocol !== "https:") {
+    throw new Error("EXPO_PUBLIC_API_URL must use HTTPS for physical-device builds.");
+  }
+
+  // Match the mobile client's endpoint normalizer, which requires an explicit `https://` prefix;
+  // WHATWG `new URL()` accepts forms like `https:app.example.com` or `https:///host` that fail
+  // runtime normalization or native URL parsing and fall back to localhost.
+  if (/\s/.test(rawApiUrl ?? "") || !/^https:\/\/[^/\\]/i.test(apiUrl) || !parsed.hostname) {
+    throw new Error("EXPO_PUBLIC_API_URL must be a valid https:// URL.");
+  }
+
+  const host = normalizeHost(parsed.hostname);
+  if (
+    isLoopbackHost(host) ||
+    isLoopbackAddress(parsed.hostname) ||
+    host === "0.0.0.0" ||
+    host === "::" ||
+    host === "::ffff:0:0"
+  ) {
+    throw new Error(
+      "EXPO_PUBLIC_API_URL must not target localhost or a loopback address for physical-device builds.",
+    );
+  }
 }

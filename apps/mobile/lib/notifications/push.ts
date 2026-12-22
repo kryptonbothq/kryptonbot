@@ -76,6 +76,7 @@ export async function registerPushToken(): Promise<PushProblem | null> {
     } catch {
       return null;
     }
+    if (generation !== currentSessionGeneration() || apiBase !== currentApiBase()) return null;
     await rpc("notifications/registerPush", {
       token,
       ...(Platform.OS === "android" &&

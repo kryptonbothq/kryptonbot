@@ -43,6 +43,25 @@ it("reserves 72px for the macOS traffic lights and forwards the class name", () 
   expect(spacer?.classList).toContain("md:hidden");
 });
 
+it("omits the inline width for macOS when rendered inside the narrow rail", () => {
+  window.kryptonDesktop = { platform: "darwin" } as KryptonDesktop;
+  act(() => root.render(<WindowChrome className="mb-2" inRail />));
+  const spacer = host.querySelector<HTMLDivElement>('div.app-drag[aria-hidden="true"]');
+  expect(spacer?.style.width).toBe("");
+  expect(spacer?.classList).toContain("mb-2");
+});
+
+it("reserves only the macOS traffic light overflow beside the narrow rail from md up", () => {
+  window.kryptonDesktop = { platform: "darwin" } as KryptonDesktop;
+  act(() => root.render(<WindowChrome besideRail />));
+  const spacers = [...host.querySelectorAll<HTMLDivElement>('div.app-drag[aria-hidden="true"]')];
+  expect(spacers).toHaveLength(2);
+  expect(spacers[0]?.style.width).toBe("72px");
+  expect(spacers[0]?.classList).toContain("md:hidden");
+  expect(spacers[1]?.style.width).toBe("12px");
+  expect(spacers[1]?.classList).toContain("md:block");
+});
+
 it.each(["win32", "linux"])("renders three controls on frameless %s", (platform) => {
   window.kryptonDesktop = { platform } as KryptonDesktop;
   act(() => root.render(<WindowChrome />));

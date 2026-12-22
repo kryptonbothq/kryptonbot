@@ -22,6 +22,7 @@ import {
   toolAlwaysAsksPerson,
   savedContextWriteNeedsReview,
   textEditsGiven,
+  toolAsksInEveryMode,
   toolRequiresApproval,
   toolRequiresExplicitApproval,
   unattendedTriggerToolRequiresApproval,
@@ -30,7 +31,7 @@ import {
 import { normalizedHttpUrl, urlSite } from "@krypton/core/egress";
 import { approvalEffectKey, toolEffectIdempotencyKey } from "@krypton/core/node/approval-effect-key";
 import type { Prisma } from "@krypton/db";
-import { readJsonColumn, runSecretKind } from "@krypton/db";
+import { organizationPolicyForSpace, readJsonColumn, runSecretKind } from "@krypton/db";
 import { z } from "zod";
 import type { ApprovalCardOptions } from "../../approvals/approval-ask.js";
 import {
@@ -60,11 +61,11 @@ import { findConnectedModelCredential } from "../../models/model-selection.js";
 import { paidRequestEffect } from "../../payments/paid-request.js";
 import type { PurchaseApproval } from "../../payments/purchase-gate.js";
 import { PURCHASE_CHECKED_TOOLS, purchaseApprovalOf } from "../../payments/purchase-gate.js";
+import { recoverNativeWrite } from "../../personal-calendar/recover-native-write.js";
 import { asksRoutineEvents } from "../../routines/routine-triggers.js";
 import { resolveCompletedSecretLeftover } from "../../secrets/run-secret.js";
 import { scheduleRunSecretsExpiry } from "../../secrets/run-secrets-expiry.js";
 import { KRYPTON_DOCS_URLS } from "../../tools/builtin-skills.prompt.js";
-import { CATALOG_LOAD, CATALOG_SEARCH } from "../../tools/lazy-tool-catalog.js";
 import { watchFromTool } from "../../tools/schedule-tools.js";
 import type { RunContext } from "../assembly/run-context.js";
 import {
@@ -90,12 +91,14 @@ import {
 } from "../lifecycle/run-lifecycle.js";
 import { notifyRun } from "../lifecycle/run-notifications.js";
 import { publishNarrationBeforeAsk } from "../lifecycle/run-progress.js";
-import { refusal } from "../turn/tool-refusal.js";
+import { locationInputRefusal, refusal } from "../turn/tool-refusal.js";
+import { connectorReads } from "./connector-reads.js";
 import { auditToolCall } from "./run-tool-audit.js";
 import type { ToolRequest } from "./run-tool-request.js";
 import { prepareScheduleUpdateApproval } from "./run-tool-request.js";
 import { reviewToolCall } from "./run-tool-review.js";
 import { BUILTIN_AGENT_TOOL_NAMES, READ_ONLY_AGENT_TOOLS } from "./run-tool-selection.js";
+import { SUGGEST_APPROVAL_RULE } from "./run-tools-approval-rules.js";
 import { callMediaTool } from "./run-tools-files.js";
 import { callPaidService } from "./run-tools-integrations.js";
 import {
@@ -169,7 +172,6 @@ export async function gateToolCall(
   // flag). Install config is immutable per route resource, so it cannot drift before
   // execute; a catalog call uses the tool it was just resolved to.
   const connectorTool = viaConnector ? (resolvedTool ?? ctx.tools.connector.get(name)) : undefined;
-  const declaredReadOnly = connectorTool?.readOnly;
   // A batch tool names the actions it runs in its arguments, so rules and the read/write
   // check look at each action, never the batch tool. An entry naming no action asks.
   const batch = connectorTool?.batch ? batchActions(connectorTool.batch, args) : undefined;
@@ -201,19 +203,8 @@ export async function gateToolCall(
     : [approvalName, ...(attachesScreenshot ? ["computer_observe"] : [])];
   const explicitApproval =
     toolRequiresExplicitApproval(name) || connectorTool?.explicitApproval === true;
-  // Search and load return a list or a schema. They never read or change user data.
-  const catalogControlRead =
-    !connectorCall.route?.connectionId &&
-    !connectorCall.route?.resourceId &&
-    (connectorCall.route?.toolName === CATALOG_SEARCH ||
-      connectorCall.route?.toolName === CATALOG_LOAD);
-  // A batch tool declared as a write makes each of its actions one.
-  const declaredReadOnlyFor = (toolName: string) =>
-    approvalScope
-      ? false
-      : toolName === approvalName || toolName === name || declaredReadOnly === false
-        ? declaredReadOnly
-        : ctx.tools.connector.get(toolName)?.readOnly;
+  const { toolDiscoveryRead, declaredReadOnlyFor, vettedReadFor, catalogControlRead } =
+    await connectorReads(ctx, connectorCall, connectorTool, batch, approvalName, name);
   // Krypton fork: a webhook run is text from outside the account, so its writes ask the owner
   // whatever their rules or approvals mode say (Always allow and Never ask included).
   const requiresUnattendedApproval =
@@ -227,18 +218,15 @@ export async function gateToolCall(
           declaredReadOnlyFor(toolName),
         ),
       ));
-  const toolDiscoveryRead =
-    catalogControlRead ||
-    (connectorTool?.toolDiscovery === true && declaredReadOnly !== false && !batch);
   const connectorProviders = ctx.tools.connectedPlugins.map((plugin) => plugin.provider);
   const connectorKind = connectorKindFromToolName(approvalName, connectorProviders);
   const watch = name === "schedule_create" ? watchFromTool(args.watch) : undefined;
-  const httpWatch = watch?.kind === "http";
+  const urlWatch = watch?.kind === "http" || watch?.kind === "restock";
   // paid_request with only a purchase id sends the request its approval already named.
   const sendsToSite =
-    httpWatch || (SITE_SENDING_TOOLS.has(name) && (name === "web_fetch" || args.url !== undefined));
+    urlWatch || (SITE_SENDING_TOOLS.has(name) && (name === "web_fetch" || args.url !== undefined));
   const fetchUrl = sendsToSite
-    ? normalizedHttpUrl(String(httpWatch ? watch.url : (args.url ?? "")))
+    ? normalizedHttpUrl(String(urlWatch ? watch.url : (args.url ?? "")))
     : undefined;
   const fetchSite = fetchUrl ? urlSite(fetchUrl) : undefined;
   if (sendsToSite && !fetchSite)
@@ -252,7 +240,7 @@ export async function gateToolCall(
     };
   // The card, the stored effect and the request all use the URL the gate checked.
   if (fetchUrl) {
-    args = httpWatch ? { ...args, watch: { ...watch, url: fetchUrl } } : { ...args, url: fetchUrl };
+    args = urlWatch ? { ...args, watch: { ...watch, url: fetchUrl } } : { ...args, url: fetchUrl };
     effectRequest = name === "paid_request" ? paidRequestEffect(args) : args;
   }
   const connectorTrusts = connectorTrustKeys(
@@ -270,6 +258,7 @@ export async function gateToolCall(
             (name === "web_fetch" && KRYPTON_DOCS_URLS.includes(fetchUrl)) ||
             (await ctx.trust.loadTrustedSites()).has(fetchSite),
           rules: await ctx.trust.loadApprovalRules(),
+          toolName: name,
         })
       : "allow";
   // A tool watch repeats its read unattended, so it passes the read check that call would now.
@@ -286,7 +275,12 @@ export async function gateToolCall(
         !unidentifiedAction &&
         !explicitApproval &&
         approvalToolNames.every(
-          (toolName) => !connectorToolRequiresApproval(toolName, declaredReadOnlyFor(toolName)),
+          (toolName) =>
+            !connectorToolRequiresApproval(
+              toolName,
+              declaredReadOnlyFor(toolName),
+              vettedReadFor(toolName),
+            ),
         )
       ? connectorTrusts
       : undefined;
@@ -302,7 +296,7 @@ export async function gateToolCall(
   // Unattended shell execution or repeated HTTP requests need a person's approval once;
   // neither an allow rule nor an automatic reviewer may create them (Krypton fork: Never ask
   // still lets the owner's own runs schedule them, see scheduleNeedsPerson).
-  const unattendedWatch = watch?.kind === "command" || httpWatch;
+  const unattendedWatch = watch?.kind === "command" || urlWatch;
   // A routine's prompt counts as the owner's words when it runs, so the sites it names are
   // ones its runs may fetch. Once outside content entered this run, a routine naming a site this
   // run was not given trusts the site for every later run, so its card offers no Always allow.
@@ -361,6 +355,7 @@ export async function gateToolCall(
           (opensPage && ctx.trust.searchResultUrls.has(pageUrl)) ||
           (await ctx.trust.loadTrustedSites()).has(pageSite),
         rules: await ctx.trust.loadApprovalRules(),
+        toolName: name,
       }) === "allow",
   });
   // A page opened on a new site is judged on its URL alone, as a fetch is, when the URL is short
@@ -390,7 +385,12 @@ export async function gateToolCall(
     (!toolDiscoveryRead &&
       approvalToolNames.some(
         (toolName) =>
-          toolRequiresApproval(toolName, viaConnector, declaredReadOnlyFor(toolName)) ||
+          toolRequiresApproval(
+            toolName,
+            viaConnector,
+            declaredReadOnlyFor(toolName),
+            vettedReadFor(toolName),
+          ) ||
           (!viaConnector && outsideRunToolRequiresApproval(run.trigger, toolName)),
       ));
   // A reviewed call still fails closed when its review errors, and keeps its approval key.
@@ -425,6 +425,7 @@ export async function gateToolCall(
           ? connectorKind
           : connectorKindFromToolName(toolName, connectorProviders),
       readOnly: declaredReadOnlyFor(toolName),
+      vettedRead: vettedReadFor(toolName),
       connectionId: approvalScope?.connectionId,
       connectionRevision: approvalScope?.connectionRevision,
     })),
@@ -495,9 +496,11 @@ export async function gateToolCall(
     ? await userComputerGate(ctx, approvalResolved.decision === "deny", name, args, mode)
     : planActionGate({
         resolved: approvalResolved,
-        mode,
+        // A suggested rule changes what the owner approves, so it waits for them even in Never ask.
+        mode: name === SUGGEST_APPROVAL_RULE && mode === "never" ? "ask" : mode,
         mandatory: requiresMandatoryApproval,
         alwaysAsk: approvalToolNames.some(toolAlwaysAsksPerson),
+        everyMode: toolAsksInEveryMode(name),
         steerable:
           // Krypton fork: a webhook run (text from outside the account) still gets a card for
           // anything that needs a person, scheduled commands and new sites included.
@@ -510,7 +513,9 @@ export async function gateToolCall(
             ? true
             : undefined,
         ownerStarted: neverJudgeable,
-        consequential: requiresApprovalByDefault,
+        consequential:
+          requiresApprovalByDefault ||
+          (reviewOnly && !checkerConfigured && reviewSettings?.reviewerBlocked === true),
         reviewOnly,
         checkerConfigured,
         newDestination: siteGate === "new",
@@ -540,10 +545,10 @@ export async function gateToolCall(
     nextApprovedTool !== name &&
     !approvedEffectKey
   ) {
-    const mismatch = await userComputerCallRefusal(ctx, name, args);
-    if (mismatch) {
-      await auditToolCall(ctx, name, "denied", { reason: "user_computer_unsupported" });
-      return { result: refusal("user_computer_unsupported", mismatch) };
+    const rejected = await userComputerCallRefusal(ctx, name, args);
+    if (rejected) {
+      await auditToolCall(ctx, name, "denied", { reason: rejected.reason });
+      return { result: refusal(rejected.reason, rejected.message) };
     }
   }
   // A pay click counts against the user's spending limit, unless it pays with a wallet purchase,
@@ -585,6 +590,9 @@ export async function gateToolCall(
     name === "request_secret" ||
     needsApprovalEarly ||
     gated;
+  // Preparation can replace the original input with a routed call or a stored approval.
+  const blocked = locationInputRefusal(ctx, [args, connectorCall.args, effectRequest]);
+  if (blocked) return { result: blocked };
   // Count before choosing a key so an approved replay (occurrence 0 / base
   // key) cannot collide with a later identical-args call in this attempt.
   // request_secret stays single-use: retries must reuse the same card. A code is the exception:
@@ -609,39 +617,40 @@ export async function gateToolCall(
       : toolEffectIdempotencyKey(runId, replayEffectToolName, args, occurrence));
   // Connector read-only hints must not bypass approval, review, or replay decisions.
   // A fetch to a new site is gated like any action, so it needs an effect to approve.
-  const applied =
+  const transient =
     (READ_ONLY_AGENT_TOOLS.has(name) || toolDiscoveryRead) &&
     plan === "allow" &&
     siteGate !== "new" &&
     nextApprovedTool !== name &&
-    !approvedEffectKey
-      ? undefined
-      : await recordEffect(
-          deps,
-          run,
-          replayEffectToolName,
-          effectKey,
-          effectRequest,
-          executionId,
-          ctx.state.effects.consumedIds,
-          batch &&
-            (batch.complete
-              ? batch.actions.map((action) =>
-                  approvalScope
-                    ? {
-                        connectionId: approvalScope.connectionId,
-                        path: action,
-                        connectionName: approvalScope.connectionName,
-                        ...(approvalScope.connectionRevision === undefined
-                          ? {}
-                          : {
-                              connectionRevision: approvalScope.connectionRevision,
-                            }),
-                      }
-                    : action,
-                )
-              : []),
-        );
+    !approvedEffectKey;
+  const applied = transient
+    ? undefined
+    : await recordEffect(
+        deps,
+        run,
+        replayEffectToolName,
+        effectKey,
+        effectRequest,
+        executionId,
+        ctx.state.effects.consumedIds,
+        batch &&
+          (batch.complete
+            ? batch.actions.map((action) =>
+                approvalScope
+                  ? {
+                      connectionId: approvalScope.connectionId,
+                      path: action,
+                      connectionName: approvalScope.connectionName,
+                      ...(approvalScope.connectionRevision === undefined
+                        ? {}
+                        : {
+                            connectionRevision: approvalScope.connectionRevision,
+                          }),
+                    }
+                  : action,
+              )
+            : []),
+      );
 
   if (
     approvalScope?.connectionRevision !== undefined &&
@@ -732,13 +741,16 @@ export async function gateToolCall(
       reviewSettings,
       memberChecker,
     });
-    if (!judged) return;
+    if (!judged) {
+      gateDecision = "ask";
+      return;
+    }
     reviewReason = judged.reason;
     gateDecision = judged.decision;
     passedByReview = judged.decision === "allow";
   };
 
-  if (applied && plan === "judge" && (injectedReview || checker)) {
+  if (applied && plan === "judge") {
     if (!applied.duplicate) {
       await runAutoReview();
     } else {
@@ -947,6 +959,9 @@ async function settleToolUncertainty(
   effectId: string,
   toolName: string,
 ) {
+  const native = await recoverNativeWrite(ctx, call);
+  if (native && (await completeEffect(ctx.deps.prisma, effectId, "executing", native)))
+    return native;
   if (call.name === "generate_image" || call.name === "generate_video") {
     const recovered = await callMediaTool(ctx, call, true);
     if (
@@ -1034,7 +1049,12 @@ async function showApprovalCard(ctx: RunContext, call: ToolCall, card: ApprovalC
         name,
         name === "update_bot" && "previousInstructions" in args ? { ...args, botId: bot.id } : args,
         ctx.secrets,
-        card,
+        {
+          ...card,
+          onceOnly:
+            card.onceOnly ||
+            !(await organizationPolicyForSpace(deps.prisma, run.spaceId)).allowPermanentApprovals,
+        },
       ),
     ],
   });

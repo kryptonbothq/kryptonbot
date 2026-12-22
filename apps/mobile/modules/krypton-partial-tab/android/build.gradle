@@ -1,0 +1,15 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.krypton.partialtab'
+version = '0.1.0'
+
+android {
+  namespace 'com.krypton.partialtab'
+}
+
+dependencies {
+  implementation "androidx.browser:browser:1.10.0"
+}

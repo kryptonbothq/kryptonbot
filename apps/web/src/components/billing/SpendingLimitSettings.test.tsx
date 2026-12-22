@@ -29,6 +29,12 @@ vi.mock("@krypton/ui-web", async () => {
   const Choices = createContext<Choice | null>(null);
   return {
     toast,
+    FormActions: ({ destructive, children }: { destructive?: ReactNode; children: ReactNode }) => (
+      <>
+        {destructive}
+        {children}
+      </>
+    ),
     Input: (props: ComponentProps<"input">) => <input {...props} />,
     Button: ({
       variant: _variant,

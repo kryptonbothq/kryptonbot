@@ -2,7 +2,7 @@
 
 import { isModelRequiredSendError, normalizeRunError, runErrorOffersRetry } from "@krypton/core";
 import { translateRunError } from "@krypton/i18n/run-error";
-import { Button } from "@krypton/ui-web";
+import { Button, Disclosure } from "@krypton/ui-web";
 import { i18n } from "@lingui/core";
 import { useLingui } from "@lingui/react/macro";
 import { FileIcon, RotateCw, X } from "lucide-react";
@@ -140,14 +140,15 @@ export function ComposerError({
     >
       <div className="min-w-0 flex-1">
         {isModelRequiredSendError(sendError) ? (
-          <button
+          <Button
             type="button"
+            variant="link"
             data-testid="composer-error-open-models"
             onClick={onOpenConnections}
-            className="text-left underline underline-offset-2 hover:text-foreground"
+            className="h-auto whitespace-normal p-0 text-left font-normal text-inherit underline underline-offset-2 hover:text-foreground"
           >
             {sendError}
-          </button>
+          </Button>
         ) : (
           (sendError ?? normalizedRunError?.summary ?? null)
         )}
@@ -174,23 +175,23 @@ export function ComposerError({
         {recoveryAction ? (
           <>
             {" "}
-            <button
+            <Button
               type="button"
+              variant="link"
               data-testid="composer-error-action"
               onClick={recoveryAction.onClick}
-              className="font-medium underline underline-offset-2 hover:text-foreground"
+              className="h-auto p-0 font-medium text-inherit underline underline-offset-2 hover:text-foreground"
             >
               {recoveryAction.label}
-            </button>
+            </Button>
           </>
         ) : null}
         {!sendError && runError ? (
-          <details key={runError} className="mt-1">
-            <summary className="w-fit cursor-pointer">{t`Details`}</summary>
+          <Disclosure key={runError} className="mt-1" summary={t`Details`}>
             <pre className="mt-2 whitespace-pre-wrap break-words text-label">
               {normalizedRunError?.details}
             </pre>
-          </details>
+          </Disclosure>
         ) : null}
       </div>
       {!sendError && normalizedRunError && runErrorOffersRetry(normalizedRunError) && onRetryRun ? (
@@ -205,8 +206,10 @@ export function ComposerError({
           {t`Try again`}
         </Button>
       ) : null}
-      <button
+      <Button
         type="button"
+        variant="ghost"
+        size="icon-xs"
         aria-label={t`Dismiss error`}
         data-testid="composer-error-dismiss"
         onClick={() => {
@@ -216,7 +219,7 @@ export function ComposerError({
         className={`shrink-0 hover:text-foreground ${warning ? "text-warning" : "text-destructive"}`}
       >
         <X size={13} strokeWidth={2} />
-      </button>
+      </Button>
     </div>
   ) : null;
 }

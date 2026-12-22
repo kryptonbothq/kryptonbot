@@ -269,25 +269,19 @@ describe("retiring a rejected sign-in", () => {
 });
 
 describe("saving an OpenAI-compatible connection", () => {
-  it("drops the settings of models it no longer serves and no longer keeps its old effort", () => {
-    const stored = serializeModelSecret(
-      withModelSettings(
-        withModelSettings(
-          parseModelSecret(
-            JSON.stringify({
-              kind: "openai_compatible",
-              baseUrl: "https://models.example.test/v1",
-              enabledModelIds: ["kept", "removed"],
-              thinkingLevel: "high",
-            }),
-          ),
-          "kept",
-          { images: true },
-        ),
-        "removed",
-        { reasoning: true },
-      ),
-    );
+  it("keeps the selected model's effort and drops the old connection effort and removed models", () => {
+    const stored = JSON.stringify({
+      kind: "openai_compatible",
+      baseUrl: "https://models.example.test/v1",
+      enabledModelIds: ["kept", "removed"],
+      thinkingLevel: "medium",
+      models: {
+        kept: { reasoning: true, thinkingLevel: "high" },
+        removed: { reasoning: true },
+      },
+    });
+    const secret = parseModelSecret(stored);
+    expect(JSON.parse(serializeModelSecret(secret))).not.toHaveProperty("thinkingLevel");
     const saved = parseModelSecret(
       buildModelConnectPlaintext(
         {
@@ -299,7 +293,7 @@ describe("saving an OpenAI-compatible connection", () => {
         stored,
       ),
     );
-    expect(saved.models).toEqual({ kept: { images: true } });
+    expect(saved.models).toEqual({ kept: { reasoning: true, thinkingLevel: "high" } });
     expect(saved).not.toHaveProperty("thinkingLevel");
   });
 });
@@ -327,6 +321,25 @@ describe("connectionModelSettings", () => {
     );
     expect(connectionModelSettings(secret, "zai", LISTED_ONLY)).toEqual({ images: true });
     expect(connectionModelSettings(secret, "zai", "glm-5.3")).toEqual({ maxTokens: 2_048 });
+  });
+
+  it("lets a plan's default offering pinned to one host read images", () => {
+    const router = parseModelSecret(
+      JSON.stringify({
+        kind: "openai_compatible",
+        baseUrl: "https://router.example/v1",
+        apiKey: KEY,
+      }),
+    );
+    const settings = connectionModelSettings(
+      router,
+      "openai-compatible",
+      "example-host/example-model",
+    );
+    expect(settings.images).toBe(true);
+    expect(
+      modelAcceptsImageInput("openai-compatible", "example-host/example-model", settings.images),
+    ).toBe(true);
   });
 
   it("keeps the catalog's image and thinking answer for models it knows", () => {

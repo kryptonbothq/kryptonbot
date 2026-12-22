@@ -1,0 +1,9 @@
+{
+  "platforms": ["android", "apple"],
+  "android": {
+    "modules": ["com.krypton.liveaudio.KryptonLiveAudioModule"]
+  },
+  "apple": {
+    "modules": ["KryptonLiveAudioModule"]
+  }
+}

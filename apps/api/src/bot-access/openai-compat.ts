@@ -1,6 +1,10 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import type { PublicBot, PublicTask } from "@krypton/contracts";
-import { THREAD_MESSAGE_TEXT_MAX_LENGTH, taskSettled } from "@krypton/contracts";
+import {
+  BOT_AVATAR_FILE_PATH,
+  THREAD_MESSAGE_TEXT_MAX_LENGTH,
+  taskSettled,
+} from "@krypton/contracts";
 import { ClientError } from "@krypton/core";
 import * as z from "zod";
 
@@ -124,7 +128,10 @@ export function chatCompletionChunk(
 export function unsentText(sent: string, answer: string): string {
   if (answer.startsWith(sent)) return answer.slice(sent.length);
   let shared = 0;
-  while (shared < sent.length && sent[shared] === answer[shared]) shared += 1;
+  for (const character of sent) {
+    if (!answer.startsWith(character, shared)) break;
+    shared += character.length;
+  }
   const rest = answer.slice(shared).trim();
   return rest ? `\n\n${rest}` : "";
 }
@@ -139,6 +146,7 @@ export function modelList(bots: PublicBot[]) {
       created: 0,
       owned_by: bot.space.name,
       name: bot.name,
+      avatar: `${BOT_AVATAR_FILE_PATH}/${encodeURIComponent(bot.space.id)}/${encodeURIComponent(bot.id)}`,
     })),
   };
 }

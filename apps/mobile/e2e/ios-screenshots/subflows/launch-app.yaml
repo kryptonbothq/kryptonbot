@@ -11,11 +11,12 @@ appId: bot.krypton.app
     when:
       visible: "Account|Settings"
     commands:
-      - tapOn: "Account|Settings"
+      - openLink: "krypton:///account"
       - scrollUntilVisible:
           element: "Sign out"
           direction: DOWN
-          timeout: 15000
+          speed: 85
+          timeout: 30000
       - tapOn: "Sign out"
 - extendedWaitUntil:
     visible: "Sign up for Krypton|Sign in to Krypton"

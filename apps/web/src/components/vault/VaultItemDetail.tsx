@@ -12,7 +12,7 @@ import {
 } from "@krypton/contracts";
 import { siteHost } from "@krypton/core";
 import { vaultBotsLine } from "@krypton/i18n/vault";
-import { Button } from "@krypton/ui-web";
+import { Button, FormActions } from "@krypton/ui-web";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Check, Copy, Eye, EyeOff, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -398,7 +398,15 @@ export function VaultItemDetail({
           <p className="text-body-sm text-foreground">
             <Trans>Remove {secretName}? Bots will no longer be able to use it.</Trans>
           </p>
-          <div className="flex gap-2">
+          <FormActions>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => setConfirmingRemove(false)}
+            >
+              <Trans>Cancel</Trans>
+            </Button>
             <Button
               type="button"
               variant="destructive"
@@ -408,18 +416,26 @@ export function VaultItemDetail({
             >
               <Trans>Remove</Trans>
             </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={busy}
-              onClick={() => setConfirmingRemove(false)}
-            >
-              <Trans>Cancel</Trans>
-            </Button>
-          </div>
+          </FormActions>
         </div>
       ) : (
-        <div className="flex gap-2">
+        <FormActions
+          destructive={
+            <Button
+              type="button"
+              variant="destructive-secondary"
+              data-testid="vault-item-remove"
+              disabled={busy}
+              onClick={() => {
+                hide();
+                setConfirmingRemove(true);
+              }}
+            >
+              <Trash2 data-icon="inline-start" />
+              <Trans>Remove</Trans>
+            </Button>
+          }
+        >
           {auth ? (
             <Button
               type="button"
@@ -431,21 +447,7 @@ export function VaultItemDetail({
               <Trans>Edit</Trans>
             </Button>
           ) : null}
-          <span className="flex-1" />
-          <Button
-            type="button"
-            variant="destructive-secondary"
-            data-testid="vault-item-remove"
-            disabled={busy}
-            onClick={() => {
-              hide();
-              setConfirmingRemove(true);
-            }}
-          >
-            <Trash2 data-icon="inline-start" />
-            <Trans>Remove</Trans>
-          </Button>
-        </div>
+        </FormActions>
       )}
     </div>
   );

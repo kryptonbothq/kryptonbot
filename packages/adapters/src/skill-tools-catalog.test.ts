@@ -51,7 +51,12 @@ function makePrisma(
     Object.entries(where).every(([key, value]) => row[key as keyof Row] === value);
   return {
     store,
-    space: { findFirst: vi.fn(async () => ({ organizationId: "org-1" })) },
+    space: {
+      findFirst: vi.fn(async () => ({
+        organizationId: "org-1",
+        organization: { members: [{ id: "m1" }], allowPersonalPlugins: true },
+      })),
+    },
     agentSkill: {
       findMany: vi.fn(async () =>
         userSkills.map((skill) => ({
@@ -124,7 +129,7 @@ describe("catalog skills per bot", () => {
     const prisma = makePrisma();
     prisma.botCatalogSkill.findMany.mockRejectedValueOnce(new Error("db down"));
     const records = await listAgentSkillRecords(prisma as never, owner);
-    expect(records.some((record) => record.name === "Interrogate")).toBe(true);
+    expect(records.some((record) => record.name === "Grill Me")).toBe(true);
   });
 
   it("shows an attached skill only to its bot, read-only", async () => {

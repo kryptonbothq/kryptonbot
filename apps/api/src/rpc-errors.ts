@@ -1,6 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 
 import {
+  BillingPaymentNotCompletedError,
   ConnectorAuthUnavailableError,
   SandboxAllowanceUsedError,
   SandboxDamagedError,
@@ -100,6 +101,10 @@ export function handleRpcError(
   }
   if (error instanceof ConnectorAuthUnavailableError) {
     throw new ORPCError(error.code, { status: 400, message: error.message, cause: error });
+  }
+  // A declined or unconfirmed card leaves the billing change uncharged: theirs to fix.
+  if (error instanceof BillingPaymentNotCompletedError) {
+    throw new ORPCError("PAYMENT_REQUIRED", { status: 402, message: error.message, cause: error });
   }
   // The user's own voice account refused the request: theirs to fix.
   if (error instanceof VoiceAccountError) {

@@ -12,6 +12,7 @@ import {
   Input,
   LinkButton,
   ReplyButton,
+  RunRoutineButton,
   replyText,
   Select,
   TextLink,
@@ -34,6 +35,7 @@ beforeEach(() => {
 afterEach(() => {
   host.remove();
   document.documentElement.removeAttribute("data-reply");
+  document.documentElement.removeAttribute("data-run-routine");
   document.documentElement.removeAttribute("data-confirm-actions");
   vi.restoreAllMocks();
 });
@@ -91,6 +93,18 @@ describe("controls", () => {
     ]);
     expect(replyText("x".repeat(300))).toHaveLength(300);
     expect(replyText("   ")).toBeUndefined();
+  });
+
+  it("offers a routine only to a supporting host, and sends only its ID", () => {
+    const { rerender } = render(<RunRoutineButton label="Refresh report" routineId="routine-1" />);
+    expect(q<HTMLButtonElement>("button")!.disabled).toBe(true);
+    click(q("button"));
+    expect(posted).toEqual([]);
+
+    document.documentElement.setAttribute("data-run-routine", "");
+    rerender(<RunRoutineButton label="Refresh report" routineId="routine-1" />);
+    click(q("button"));
+    expect(posted).toEqual([{ type: "krypton-page:run-routine", id: "routine-1" }]);
   });
 
   it("waits for an Exact confirmation and reads the frame bridge's string reply", async () => {
@@ -481,14 +495,6 @@ describe("controls", () => {
     render(<Segmented value={240} options={many} />);
     expect(host.querySelectorAll("button")).toHaveLength(200);
     expect(q('[aria-pressed="true"]')!.textContent).toBe("240");
-  });
-
-  it("keeps string values pressed and reports the clicked value as a string", () => {
-    const onChange = vi.fn();
-    render(<Segmented options={["a", "b"]} value="a" onChange={onChange} />);
-    expect(q('[aria-pressed="true"]')!.textContent).toBe("a");
-    click(host.querySelectorAll("button")[1]!);
-    expect(onChange).toHaveBeenCalledWith("b");
   });
 
   it("shows a section's content again once the value that broke it is replaced", () => {

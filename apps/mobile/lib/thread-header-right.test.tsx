@@ -19,7 +19,7 @@ const build = (over: object = {}) =>
     readOnly: false,
     color: "#000",
     onGroupSettings: () => undefined,
-    onInvite: () => undefined,
+    onShowPins: () => undefined,
     contextRing: ring,
     ...over,
   });
@@ -37,26 +37,26 @@ beforeEach(() => {
   platform.OS = "ios";
 });
 
-it("puts the ring after the invite button, at the outermost end, on iOS", () => {
+it("puts the ring after the pins button, at the outermost end, on iOS", () => {
   const list = items(build());
   expect(list.map((item) => item.type)).toEqual(["button", "custom"]);
   expect(list[1]).toMatchObject({ element: ring });
 });
 
 it("puts the ring after the group settings button", () => {
-  expect(items(build({ inGroup: true })).map((item) => item.type)).toEqual(["button", "custom"]);
+  expect(items(build({ inGroup: true, onShowPins: undefined })).map((item) => item.type)).toEqual(["button", "custom"]);
 });
 
 it("puts the ring last in the header row on Android", () => {
   platform.OS = "android";
-  expect(rowChildren(build())[1]).toBe(ring);
+  expect(rowChildren(build())[2]).toBe(ring);
 });
 
 it("hides the ring in an archived chat, which has no composer", () => {
-  expect(items(build({ readOnly: true }))).toEqual([]);
-  expect(build({ readOnly: true }).headerRight).toBeUndefined();
+  expect(items(build({ readOnly: true, onShowPins: undefined }))).toEqual([]);
+  expect(build({ readOnly: true, onShowPins: undefined }).headerRight).toBeUndefined();
 });
 
-it("keeps the ring when the account cannot invite", () => {
-  expect(items(build({ onInvite: undefined })).map((item) => item.type)).toEqual(["custom"]);
+it("keeps the ring when there is nothing else to show", () => {
+  expect(items(build({ onShowPins: undefined })).map((item) => item.type)).toEqual(["custom"]);
 });

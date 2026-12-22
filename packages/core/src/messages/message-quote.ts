@@ -1,6 +1,11 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 import type { MessageBlock, ReplyPreview } from "@krypton/contracts";
-import { droppedTableHtmlText, linkLabel, truncateReplyQuote } from "@krypton/contracts";
+import {
+  droppedTableHtmlText,
+  linkLabel,
+  truncateReplyQuote,
+  visibleTranscriptBlock,
+} from "@krypton/contracts";
 import { toText } from "hast-util-to-text";
 import { toHast } from "mdast-util-to-hast";
 import remarkGfm from "remark-gfm";
@@ -150,7 +155,10 @@ export function messageReplyExcerpt(blocks: MessageBlock[], role: string): strin
         block.kind !== "text" && block.kind !== "channel_message" && !isQuestionAskBlock(block),
     ),
   ]) {
-    const source = replyBlockText(block).slice(0, MAX_QUOTABLE_SOURCE_LENGTH);
+    const source = replyBlockText(visibleTranscriptBlock(block)).slice(
+      0,
+      MAX_QUOTABLE_SOURCE_LENGTH,
+    );
     const visible =
       block.kind === "text" && role !== "user" ? visibleTextFromMarkdown(source) : source;
     const excerpt = compactReplyExcerpt(visible);
@@ -177,6 +185,8 @@ function replyBlockText(block: MessageBlock): string {
       return block.lines.map((line) => `${line.k}: ${line.v}`).join(", ");
     case "steps":
       return block.steps.map((step) => step.label).join(", ");
+    case "thinking":
+      return "";
     case "voice_call":
     case "cloud_agent":
     case "page":
@@ -201,6 +211,8 @@ function replyBlockText(block: MessageBlock): string {
       return block.items.map((item) => item.title).join(", ");
     case "app":
       return block.server;
+    case "point_source":
+      return `${block.app}: ${block.label}`;
     case "tool_question":
       return block.question.source;
     case "feedback_receipt":

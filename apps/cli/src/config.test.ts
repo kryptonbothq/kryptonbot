@@ -50,6 +50,13 @@ it("never sends a saved key to a server only the environment names", async () =>
     expect(
       await loadConfig({ XDG_CONFIG_HOME: base, KRYPTON_URL: "https://krypton.example.test/" }),
     ).toEqual({ url: "https://krypton.example.test", key: "rkz_saved" });
+    await saveConfig(
+      { url: "https://krypton.example.test/", key: "rkz_saved" },
+      { XDG_CONFIG_HOME: base },
+    );
+    expect(
+      await loadConfig({ XDG_CONFIG_HOME: base, KRYPTON_URL: "https://krypton.example.test" }),
+    ).toEqual({ url: "https://krypton.example.test", key: "rkz_saved" });
   } finally {
     await rm(base, { recursive: true, force: true });
   }

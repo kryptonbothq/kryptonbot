@@ -133,6 +133,7 @@ const transcript = () =>
   document.querySelector<HTMLElement>('[data-testid="peer-conversation-transcript"]');
 
 beforeEach(() => {
+  document.documentElement.dataset.theme = "light";
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal(
     "matchMedia",
@@ -158,6 +159,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
+  delete document.documentElement.dataset.theme;
   client.clear();
   vi.restoreAllMocks();
   threads.peerMessages.mockReset();

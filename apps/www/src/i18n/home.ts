@@ -92,6 +92,7 @@ export type HomeCopy = {
       all: string;
       about: string;
       support: string;
+      status: string;
       privacy: string;
       terms: string;
       company: string;
@@ -503,6 +504,7 @@ const HOME_COPY: Record<Locale, HomeCopy> = {
         company: "Company",
         blog: "Blog",
         iosApp: "iPhone app",
+        status: "Status",
         androidApp: "Android app",
       },
     },
@@ -625,6 +627,7 @@ const HOME_COPY: Record<Locale, HomeCopy> = {
         company: "Unternehmen",
         blog: "Blog",
         iosApp: "iPhone-App",
+        status: "Systemstatus",
         androidApp: "Android-App",
       },
     },
@@ -746,6 +749,7 @@ const HOME_COPY: Record<Locale, HomeCopy> = {
         company: "회사",
         blog: "블로그",
         iosApp: "iPhone 앱",
+        status: "서비스 상태",
         androidApp: "Android 앱",
       },
     },
@@ -867,6 +871,7 @@ const HOME_COPY: Record<Locale, HomeCopy> = {
         company: "公司",
         blog: "博客",
         iosApp: "iPhone 应用",
+        status: "服务状态",
         androidApp: "Android 应用",
       },
     },
@@ -989,6 +994,7 @@ const HOME_COPY: Record<Locale, HomeCopy> = {
         company: "会社情報",
         blog: "ブログ",
         iosApp: "iPhone アプリ",
+        status: "ステータス",
         androidApp: "Android アプリ",
       },
     },

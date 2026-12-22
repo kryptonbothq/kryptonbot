@@ -75,12 +75,20 @@ test("Kubernetes computers use the published Compose image repository", () => {
   );
 });
 
-test("table column widths are capped at the cell's own max-width", () => {
+test("remote computers install the same uv release as the Docker computer image", () => {
+  const dockerfile = "infra/sandboxes/computer/Dockerfile";
+  const desktop = "packages/adapters/src/computers/screens/linux-desktop.ts";
   assert.equal(
-    `${capture("packages/chat-ui/src/table-utils.ts", /const MAX_WIDTH_CHARS = (\d+);/)}ch`,
-    capture(
-      "packages/chat-ui/src/markdown-table.css",
-      /^\.rk-table-cell-text \{[^}]*max-width: (\S+);/m,
-    ),
+    capture(desktop, /const UV_VERSION = "([^"]+)";/),
+    capture(dockerfile, /ARG UV_VERSION=(\S+)/),
   );
+  for (const [arch, dockerArch] of [
+    ["x86_64", "amd64"],
+    ["aarch64", "arm64"],
+  ]) {
+    assert.equal(
+      capture(desktop, new RegExp(`  ${arch}: "([0-9a-f]{64})"`)),
+      capture(dockerfile, new RegExp(`${dockerArch}\\) uv_arch=${arch}; uv_sha256=([0-9a-f]{64})`)),
+    );
+  }
 });

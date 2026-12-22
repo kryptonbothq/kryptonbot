@@ -1,7 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { randomUUID } from "node:crypto";
 import type { MessagingInboundMessage } from "@krypton/adapter-kit";
-import { MessagingDelivery } from "@krypton/adapters";
+import { MessagingDelivery, STOPPED_BY_MESSAGE_NOTE } from "@krypton/adapters";
 import type { PrismaClient } from "@krypton/db";
 import {
   asSystem,
@@ -11,7 +11,6 @@ import {
   runAsSystem,
 } from "@krypton/db";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { STOPPED_BY_MESSAGE_NOTE } from "../threads/thread-stop.js";
 import { createMessagingInboundHandler } from "./messaging-inbound.js";
 
 const databaseUrl = process.env.DATABASE_URL;

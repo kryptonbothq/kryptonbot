@@ -15,6 +15,7 @@ import {
   Layers,
   MessageCircle,
   Monitor,
+  MousePointer2,
   Plug,
   ScrollText,
   Settings,
@@ -23,6 +24,8 @@ import {
   Wallet,
 } from "lucide-react";
 import type { ComponentType } from "react";
+import { desktopBridge } from "../../lib/platform/desktop";
+import { useDesktopPhoneAccess } from "../../lib/platform/use-desktop-phone-access";
 import type { SettingsSection } from "../shell/shell-overlay-url";
 
 export type SettingsNavItem = {
@@ -31,6 +34,7 @@ export type SettingsNavItem = {
   icon: ComponentType<{ className?: string; strokeWidth?: number }>;
   /** One line under the page title, only where the name alone does not say what the page is for. */
   description?: string;
+  keywords?: string[];
 };
 
 /** The settings sections this deployment offers, in nav order; a Space's own page opens from Spaces. */
@@ -41,9 +45,12 @@ export function useSettingsNavItems(available: {
   billing: boolean;
   updates: boolean;
   labs: boolean;
-}): SettingsNavItem[] {
+}) {
   const { t } = useLingui();
-  return [
+  const { phoneAccess } = useDesktopPhoneAccess();
+  const desktop = desktopBridge();
+  const live = desktop?.platform === "darwin" || desktop?.platform === "win32";
+  const navItems: SettingsNavItem[] = [
     // The essentials, then what bots can use, then how work is organized, then optional
     // features, then the account's usage and billing, then experiments.
     { id: "general", label: t`General`, icon: Settings },
@@ -71,8 +78,15 @@ export function useSettingsNavItems(available: {
           },
         ]
       : []),
-    ...(available.computer
-      ? [{ id: "computer" as const, label: t`Computers`, icon: Monitor }]
+    ...(available.computer || phoneAccess
+      ? [
+          {
+            id: "computer" as const,
+            label: phoneAccess ? t`Computers & phones` : t`Computers`,
+            keywords: phoneAccess ? [t`Pair phone`, t`Phone access`] : undefined,
+            icon: Monitor,
+          },
+        ]
       : []),
     {
       id: "memory",
@@ -86,6 +100,19 @@ export function useSettingsNavItems(available: {
       icon: Volume2,
       description: t`Calls, dictation, and replies read aloud.`,
     },
+    ...(desktop?.pointAskSettings
+      ? [
+          {
+            id: "live" as const,
+            label: live ? t`Live control` : t`Point and Ask`,
+            icon: MousePointer2,
+            keywords: [t`Point and Ask`, t`Point Ask`, t`Keyboard shortcut`, t`Menu bar`, t`Tray`],
+            description: live
+              ? t`Control apps by voice with Live, or select part of the screen with Point and Ask.`
+              : undefined,
+          },
+        ]
+      : []),
     ...(available.messaging
       ? [
           {
@@ -117,4 +144,5 @@ export function useSettingsNavItems(available: {
     // Krypton fork hook: Export & import last (owner 2026-10-29).
     { id: "data", label: t`Export & import`, icon: ArrowDownUp },
   ];
+  return { navItems, hasPhoneAccess: Boolean(phoneAccess) };
 }

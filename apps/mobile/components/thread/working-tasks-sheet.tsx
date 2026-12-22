@@ -79,6 +79,7 @@ export function WorkingTasksSheet({
             <ActivityRow
               key={run.runId}
               run={run}
+              unread={false}
               bot={botsById.get(run.botId)}
               detailed={false}
               onPress={() => {

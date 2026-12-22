@@ -6,6 +6,8 @@ import WidgetKit
 @main
 struct KryptonWidgets: WidgetBundle {
   var body: some Widget {
+    HomeBots()
+    PageWidget()
     VoiceMessageLiveActivity()
     WorkLiveActivity()
   }

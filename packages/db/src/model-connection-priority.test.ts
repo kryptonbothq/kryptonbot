@@ -256,7 +256,7 @@ describe("a switched-off connection", () => {
     const findMany = vi.fn(async () => []);
     await listProviderModelCredentials(
       { userModelCredential: { findMany } } as unknown as PrismaClient,
-      { userId: "u" },
+      { userId: "u", spaceId: "s" },
       "anthropic",
     );
     expect(findMany).toHaveBeenCalledWith(
@@ -278,7 +278,7 @@ describe("reorderModelCredentials", () => {
     const prisma = { $transaction } as unknown as PrismaClient;
 
     await expect(
-      reorderModelCredentials(prisma, { userId: "user" }, ["b", "someone-else", "a", "b"]),
+      reorderModelCredentials(prisma, { userId: "user", spaceId: "s" }, ["b", "someone-else", "a", "b"]),
     ).resolves.toEqual(["b", "a", "new"]);
     expect(findMany).toHaveBeenCalledWith({
       where: { userId: "user" },
@@ -346,7 +346,7 @@ describe("Make primary moves the roles that followed the old primary", () => {
 
     await moveRolePrimariesToConnection(
       prisma,
-      { userId: "u" },
+      { userId: "u", spaceId: "s" },
       { from: "a", to: "b" },
       async (choice) => choice.modelId !== "restricted",
     );
@@ -388,7 +388,7 @@ describe("Make primary moves the roles that followed the old primary", () => {
     } as unknown as PrismaClient;
     await moveRolePrimariesToConnection(
       prisma,
-      { userId: "u" },
+      { userId: "u", spaceId: "s" },
       { from: "a", to: "b" },
       async () => true,
     );
@@ -406,7 +406,7 @@ describe("resolveBotModelCredentialPin", () => {
     await expect(
       resolveBotModelCredentialPin(
         prismaWith(null),
-        { userId: "u" },
+        { userId: "u", spaceId: "s" },
         {
           provider: "anthropic",
           providerChanged: false,
@@ -419,7 +419,7 @@ describe("resolveBotModelCredentialPin", () => {
     await expect(
       resolveBotModelCredentialPin(
         prismaWith(null),
-        { userId: "u" },
+        { userId: "u", spaceId: "s" },
         {
           provider: "openai",
           providerChanged: true,
@@ -433,7 +433,7 @@ describe("resolveBotModelCredentialPin", () => {
     await expect(
       resolveBotModelCredentialPin(
         own,
-        { userId: "u" },
+        { userId: "u", spaceId: "s" },
         {
           requested: "work2",
           provider: "anthropic",
@@ -448,7 +448,7 @@ describe("resolveBotModelCredentialPin", () => {
     await expect(
       resolveBotModelCredentialPin(
         prismaWith(null),
-        { userId: "u" },
+        { userId: "u", spaceId: "s" },
         {
           requested: "other-users",
           provider: "anthropic",

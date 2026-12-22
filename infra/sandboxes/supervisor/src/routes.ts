@@ -111,6 +111,7 @@ import {
   computerScreenBoots,
   computerScreens,
   ensureManagedScreen,
+  forgetRemovedComputerScreens,
   managedScreen,
   setInteractiveScreen,
   withComputerScreenLock,
@@ -408,22 +409,20 @@ app.post("/computers", async (c) => {
               docker.getContainer(name),
               (id) => docker.getContainer(id).remove({ force: true }),
               (info) => isKryptonContainer(info, body.botId, body.spaceId),
-              (id) => clearComputerScreenRegistry(computerScreens, computerScreenBoots, id),
+              forgetRemovedComputerScreens,
             );
           try {
             if (existing) {
-              await withComputerScreenLock(existing.id, async () => {
-                try {
-                  await existing.remove({ force: true });
-                } catch (error) {
-                  if (!(await removeNamedComputer())) {
-                    throw new Error("Failed to remove existing computer; name fallback failed", {
-                      cause: error,
-                    });
-                  }
+              try {
+                await existing.remove({ force: true });
+              } catch (error) {
+                if (!(await removeNamedComputer())) {
+                  throw new Error("Failed to remove existing computer; name fallback failed", {
+                    cause: error,
+                  });
                 }
-                clearComputerScreenRegistry(computerScreens, computerScreenBoots, existing.id);
-              });
+              }
+              forgetRemovedComputerScreens(existing.id);
               await admission.releaseAfterRemoval(identity);
             }
             c.req.raw.signal.throwIfAborted();
@@ -1398,49 +1397,53 @@ async function stopOrKill(container: Docker.Container): Promise<void> {
 app.post("/computers/:id/stop", async (c) => {
   const id = c.req.param("id");
   const { botId, spaceId } = identityHeaders(c);
+  // The caller gave up on what is running: the computer may be unable to run the checkpoint.
+  const discard = c.req.header("x-krypton-discard-unsaved") === "1";
   try {
     if (!botId) throw new ComputerIdentityError("missing computer identity");
-    // The caller gave up on what is running: the computer may be unable to run the checkpoint.
-    const discardUnsaved = c.req.header("x-krypton-discard-unsaved") === "1";
-    const container = await withBotLifecycleLock(botId, () =>
-      admission.withLifecycle(async () => {
-        const { container } = await managedContainer(id, botId, spaceId);
-        if (discardUnsaved) {
-          // A screen command on a stuck computer can hold the screen lock forever, so this stop
-          // does not wait for it. Stopping the container ends that command and frees the lock.
-          if ((await container.inspect()).State.Running) await stopOrKill(container);
+    // The API can time out before Docker finishes. The lifecycle lock keeps the next start
+    // behind a late kill.
+    const container = await withBotLifecycleLock(botId, async () => {
+      const stopped = await admission.withLifecycle(async () => {
+        if (discard && c.req.raw.signal.aborted) return undefined;
+        const { container, info } = await managedContainer(id, botId, spaceId);
+        if (discard) {
+          // A stuck screen command can hold the screen lock until the container exits, so this
+          // stop does not wait for it. Stopping the container ends that command.
+          if (info.State.Running) await stopOrKill(container);
           clearComputerScreenRegistry(computerScreens, computerScreenBoots, id);
           return container;
         }
         await withComputerScreenLock(id, async () => {
-          const info = await container.inspect();
-          if (info.State.Running) {
-            try {
-              // Every profile on the home volume, not only screens still held in memory.
-              const checkpoint = await runContainerCommand(
-                container,
-                ["bash", "-c", quiesceBrowserProfilesCommand()],
-                { timeoutMs: 15_000 },
-              );
-              if (checkpoint.code !== 0)
-                throw new Error(checkpoint.stderr || "bot browsers failed to stop");
-            } finally {
-              // Failed profiles remain on the durable home for recovery after restart.
-              await stopOrKill(container);
-              clearComputerScreenRegistry(computerScreens, computerScreenBoots, id);
-            }
+          const current = await container.inspect();
+          try {
+            if (!current.State.Running) return;
+            // Every profile on the home volume, not only screens still held in memory.
+            const checkpoint = await runContainerCommand(
+              container,
+              ["bash", "-c", quiesceBrowserProfilesCommand()],
+              { timeoutMs: 15_000 },
+            );
+            if (checkpoint.code !== 0)
+              throw new Error(checkpoint.stderr || "bot browsers failed to stop");
+          } finally {
+            // Failed profiles remain on the durable home for recovery after restart.
+            if (current.State.Running) await stopOrKill(container);
+            clearComputerScreenRegistry(computerScreens, computerScreenBoots, id);
           }
-          clearComputerScreenRegistry(computerScreens, computerScreenBoots, id);
         });
         return container;
-      }),
-    );
-    // Reclaim takes the bot lock itself, so it runs after the lifecycle lock is released.
-    if (screenNetworkMode !== "internal") {
-      await reclaimComputerNetwork(container, botId).catch((error) => {
-        getLogger().error("computer network reclaim failed", error);
       });
-    }
+      // Reclaim runs under the same lock hold, so a queued start cannot resume the computer
+      // between the stop and its network being given back.
+      if (stopped && screenNetworkMode !== "internal") {
+        await reclaimComputerNetwork(stopped, botId).catch((error) => {
+          getLogger().error("computer network reclaim failed", error);
+        });
+      }
+      return stopped;
+    });
+    if (!container) return c.json({ error: "stop cancelled" }, 409);
     return c.json({ ok: true });
   } catch (error) {
     if (error instanceof ComputerIdentityError)
@@ -1460,19 +1463,17 @@ app.delete("/computers/:id", async (c) => {
     return await withBotLifecycleLock(botId, () =>
       admission.withLifecycle(async () => {
         const { container } = await managedContainer(id, botId, spaceId);
-        await withComputerScreenLock(id, async () => {
-          await container.remove({ force: true }).catch((error) => {
-            // Already gone is deleted; any other failure may leave the computer running.
-            if ((error as { statusCode?: number })?.statusCode !== 404) throw error;
-          });
-          await admission.releaseAfterRemoval({
-            botId,
-            spaceId: spaceId!,
-            targetName: containerNameFor(botId),
-            targetId: container.id,
-          });
-          clearComputerScreenRegistry(computerScreens, computerScreenBoots, id);
+        await container.remove({ force: true }).catch((error) => {
+          // Already gone is deleted; any other failure may leave the computer running.
+          if ((error as { statusCode?: number })?.statusCode !== 404) throw error;
         });
+        await admission.releaseAfterRemoval({
+          botId,
+          spaceId: spaceId!,
+          targetName: containerNameFor(botId),
+          targetId: container.id,
+        });
+        forgetRemovedComputerScreens(id);
         if (screenNetworkMode !== "internal") {
           await removeBotNetwork(botId);
         }

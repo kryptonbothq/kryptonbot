@@ -6,7 +6,7 @@ import { bestEffort } from "@krypton/logging/best-effort";
 import { Button, Field, FieldGroup, FieldLabel, Input, Textarea } from "@krypton/ui-web";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { useEffect, useId, useRef, useState } from "react";
-import { rpc } from "../../lib/query/rpc";
+import { useSpaceRpc } from "../../lib/query/space-rpc";
 import { errorText } from "../../lib/query/user-error";
 import { BuiCard } from "../ai/primitives";
 
@@ -49,6 +49,7 @@ export function SkillDraftCard({
   onAddRoutine: (name: string, prompt: string) => void;
 }) {
   const { t } = useLingui();
+  const rpc = useSpaceRpc();
   const id = useId();
   const [name, setName] = useState(block.name);
   const [playbook, setPlaybook] = useState(block.playbook);

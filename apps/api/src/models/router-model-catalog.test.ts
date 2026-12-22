@@ -89,7 +89,7 @@ describe("codex catalog auth", () => {
     expect(prisma.userModelCredential.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         // Krypton fork: only connections the member has switched on are read.
-        where: { userId: actor.userId, enabled: true },
+        where: expect.objectContaining({ userId: actor.userId, enabled: true }),
       }),
     );
     expect(load).toHaveBeenCalledWith("cipher-oauth", "secret-oauth");

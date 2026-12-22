@@ -7,6 +7,10 @@
 
 /** Request header: `web/20261022093015`. */
 export const CLIENT_BUILD_HEADER = "x-krypton-client-build";
+export const DESKTOP_SSO_EVENT_PATH = "/api/monitoring/desktop-sso";
+export const IPAD_HEADER = "x-krypton-ipad";
+/** Native OS and app version, independent of the running JavaScript build. */
+export const MOBILE_APP_HEADER = "x-krypton-mobile-app";
 /** Response header: the web build deployed beside the API. */
 export const SERVER_BUILD_HEADER = "x-krypton-build";
 /** Request header naming the surface a request was made for, when it is not the app itself. */
@@ -25,6 +29,11 @@ export const IOS_APP_STORE_URL = "https://apps.apple.com/app/krypton-bot/id68280
 export const ANDROID_PLAY_URL = "https://play.google.com/store/apps/details?id=bot.krypton.app";
 /** Upstream name for the same Play listing. */
 export const ANDROID_APP_STORE_URL = ANDROID_PLAY_URL;
+export const ANDROID_APK_URL =
+  "https://github.com/kryptonbothq/kryptonbot/releases/download/android/krypton.apk";
+export const CHANGELOG_URL = "https://krypton.bot/changelog/";
+export const FEEDBACK_ISSUE_URL = "https://github.com/kryptonbothq/kryptonbot/issues/new";
+export const SUPPORT_EMAIL = "support@krypton.bot";
 
 const BUILD_ID = /^\d{14}$/;
 

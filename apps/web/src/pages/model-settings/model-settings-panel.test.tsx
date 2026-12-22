@@ -18,6 +18,12 @@ vi.mock("@krypton/ui-web", () => ({
       {children}
     </button>
   ),
+  FormActions: ({ children, destructive }: { children?: ReactNode; destructive?: ReactNode }) => (
+    <div>
+      {destructive}
+      {children}
+    </div>
+  ),
   ModelSettingsFields: ({
     maxTokens,
     onMaxTokensChange,

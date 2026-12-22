@@ -10,11 +10,10 @@ export function formatSkillsCatalogInstruction(entries: SkillCatalogEntry[]): st
   return [
     "Available skills (reusable how-to recipes, not account-specific routines):",
     lines,
-    "When a skill matches the user's request, call skill_read for that name and follow it immediately. Prefer matching skills over improvising multi-step recipes.",
-    "Users can force a skill with /Name in the composer. Routines may mention a skill as @Name — that loads the skill at fire time.",
+    "When a skill matches the user's request, call skill_read for that name and follow it immediately instead of improvising.",
+    "Users run a skill with /Name; a routine prompt that mentions @Name loads it at fire time.",
     // Krypton fork: skills change only when asked or when the space's team rules allow it.
-    "Create or change a skill only when the user asks or the space's team rules allow it, for a procedure that already worked on real tasks. After creating one, mention /Name so the user can open it.",
-    "Only skill_update / skill_delete user-created skills (not builtin or plugin).",
+    "Create or change a skill only when the user asks or the space's team rules allow it, for a procedure that already worked on real tasks. After creating one, mention /Name so the user can open it. skill_update and skill_delete only change user-created skills.",
   ].join("\n");
 }
 

@@ -1,5 +1,6 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 const fs = require("node:fs");
+const { createRequire } = require("node:module");
 const path = require("node:path");
 const { IOSConfig, withAppDelegate, withXcodeProject } = require("expo/config-plugins");
 const { addPbxGroupWithOwnFiles } = require("./pbx-group");
@@ -8,11 +9,31 @@ const TARGET = "KryptonWatch";
 const COMPLICATIONS = "KryptonWatchComplications";
 const WATCH = path.join(__dirname, "..", "ios-watch");
 const COMPLICATION_SOURCES = path.join(__dirname, "..", "ios-watch-complications");
+const ASSETS = path.join(__dirname, "..", "assets");
+const COMPLICATION_ASSETS = "ComplicationAssets.xcassets";
+/** The app's icon for the complication without a bot, and its one-color mark for tinted faces. */
+const COMPLICATION_IMAGES = { KryptonIcon: "icon.png", KryptonMark: "monochrome-icon.png" };
 const RELAY = path.join(__dirname, "..", "native", "watch");
 const SHARED = "WatchExchange.swift";
 /** Read by both the watch app and its complications. */
 const SHELF = "WatchShelf.swift";
-const WATCH_FILES = ["KryptonWatch.swift", "WatchShortcuts.swift", "WatchVoice.swift", SHELF];
+/** The playback of live calls, the same on the iPhone and the watch. */
+const PLAYER = "LiveSpeechPlayer.swift";
+const LIVE_AUDIO = path.join(__dirname, "..", "modules", "krypton-live-audio", "ios");
+const WATCH_FILES = [
+  "KryptonWatch.swift",
+  "WatchConnection.swift",
+  "WatchShortcuts.swift",
+  "WatchVoice.swift",
+  "WatchCall.swift",
+  "WatchCallAudio.swift",
+  "WatchCallLink.swift",
+  "WatchCallScreen.swift",
+  "WatchCallSocket.swift",
+  "WatchCallVault.swift",
+  PLAYER,
+  SHELF,
+];
 
 function withAppleWatch(config) {
   config = withAppDelegate(config, (config) => {
@@ -28,20 +49,40 @@ function withAppleWatch(config) {
     return config;
   });
 
-  return withXcodeProject(config, (config) => {
+  return withXcodeProject(config, async (config) => {
     const { platformProjectRoot: root, projectRoot } = config.modRequest;
     const name = IOSConfig.XcodeUtils.getProjectName(projectRoot);
     addWatchTarget(config.modResults, root, name, config);
+    await writeComplicationImages(path.join(root, COMPLICATIONS), projectRoot);
     return config;
   });
+}
+
+/** Sized for a watch face: WidgetKit refuses a complication with the full icon. */
+async function writeComplicationImages(directory, projectRoot) {
+  // Expo's own icon pipeline, so prebuild needs no image library of its own.
+  const { generateImageAsync } = createRequire(require.resolve("expo/package.json"))(
+    "@expo/image-utils",
+  );
+  for (const [name, icon] of Object.entries(COMPLICATION_IMAGES)) {
+    const { source } = await generateImageAsync(
+      { projectRoot, cacheType: "krypton-watch-icons" },
+      { src: path.join(ASSETS, icon), width: 120, height: 120, resizeMode: "cover" },
+    );
+    fs.writeFileSync(
+      path.join(directory, COMPLICATION_ASSETS, `${name}.imageset`, "image.png"),
+      source,
+    );
+  }
 }
 
 function addWatchTarget(project, root, name, config) {
   const directory = path.join(root, TARGET);
   const watchBundleIdentifier = `${config.ios.bundleIdentifier}.watchkitapp`;
   fs.cpSync(WATCH, directory, { recursive: true });
+  fs.copyFileSync(path.join(LIVE_AUDIO, PLAYER), path.join(directory, PLAYER));
   fs.copyFileSync(
-    path.join(__dirname, "..", "assets", "icon.png"),
+    path.join(ASSETS, "icon.png"),
     path.join(directory, "WatchAssets.xcassets", "AppIcon.appiconset", "app-icon.png"),
   );
   for (const file of [SHARED, "WatchRelay.swift", "WatchThread.swift"]) {
@@ -87,12 +128,12 @@ function addWatchTarget(project, root, name, config) {
       CODE_SIGN_STYLE: "Automatic",
       CURRENT_PROJECT_VERSION: config.ios.buildNumber ?? "1",
       GENERATE_INFOPLIST_FILE: "YES",
-      // Merged into the generated one: registers the link a complication opens.
+      // Merged into the generated one: the link a complication opens, and calls with the wrist down.
       INFOPLIST_FILE: `${TARGET}/Info.plist`,
       // Quoted: a display name with a space ("Krypton Bot") breaks the project file otherwise.
       INFOPLIST_KEY_CFBundleDisplayName: JSON.stringify(config.name),
       INFOPLIST_KEY_NSMicrophoneUsageDescription:
-        '"Krypton records your voice to send it as a message."',
+        '"Krypton records your voice to send it as a message or to talk with a bot."',
       INFOPLIST_KEY_WKCompanionAppBundleIdentifier: config.ios.bundleIdentifier,
       MARKETING_VERSION: config.version ?? "1.0",
       PRODUCT_BUNDLE_IDENTIFIER: `"${watchBundleIdentifier}"`,
@@ -123,11 +164,16 @@ function addComplicationTarget(project, root, watchUuid, watchBundleIdentifier, 
     );
     uuid = target.uuid;
     embedInWatchApp(project, target, watchUuid);
-    const group = addPbxGroupWithOwnFiles(project, ["Info.plist"], COMPLICATIONS, COMPLICATIONS);
+    const group = addPbxGroupWithOwnFiles(
+      project,
+      ["Info.plist", COMPLICATION_ASSETS],
+      COMPLICATIONS,
+      COMPLICATIONS,
+    );
     project.addToPbxGroup(group.uuid, project.getFirstProject().firstProject.mainGroup);
     project.addBuildPhase([], "PBXSourcesBuildPhase", "Sources", uuid);
     project.addBuildPhase([], "PBXFrameworksBuildPhase", "Frameworks", uuid);
-    project.addBuildPhase([], "PBXResourcesBuildPhase", "Resources", uuid);
+    project.addBuildPhase([COMPLICATION_ASSETS], "PBXResourcesBuildPhase", "Resources", uuid);
   }
   for (const filepath of ["KryptonComplications.swift", SHELF]) {
     IOSConfig.XcodeUtils.addBuildSourceFileToGroup({

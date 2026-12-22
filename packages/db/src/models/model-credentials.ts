@@ -26,12 +26,25 @@ export function modelCredentialProviderFilter(provider: string): string | { in: 
   return ids.length === 1 ? provider : { in: ids };
 }
 
-type ModelCredentialScope = { userId: string };
+type ModelCredentialScope = { userId: string; spaceId: string };
+
+/** Check the organization of the active Space, including for a guest with a different home organization. */
+export function personalModelIn({ userId, spaceId }: ModelCredentialScope, provider?: string) {
+  return {
+    userId,
+    ...(provider !== undefined ? { provider: modelCredentialProviderFilter(provider) } : {}),
+    user: {
+      members: {
+        some: { organization: { allowPersonalModels: true, spaces: { some: { id: spaceId } } } },
+      },
+    },
+  };
+}
 
 /** Stores a connection's own model choice, which it keeps in every Space; roles hold the rest. */
 export function saveModelPreference(
   prisma: Pick<PrismaClient, "userModelPreference">,
-  scope: ModelCredentialScope,
+  scope: { userId: string },
   credentialId: string,
   modelId: string | null | undefined,
   thinkingLevel?: string | null,
@@ -74,11 +87,11 @@ function withModelPreference<
 
 export function findNewestUserModelCredential(
   prisma: Pick<PrismaClient, "userModelCredential">,
-  userId: string,
+  scope: ModelCredentialScope,
   provider: string,
 ) {
   return prisma.userModelCredential.findFirst({
-    where: { userId, provider: modelCredentialProviderFilter(provider) },
+    where: personalModelIn(scope, provider),
     orderBy: newestModelCredentialOrder,
   });
 }
@@ -493,27 +506,20 @@ export async function findModelCredential(
   /** A bot's pinned connection, used first while it serves this provider. */
   pinnedCredentialId?: string | null,
 ) {
+  const owner = personalModelIn(scope);
+  // Krypton: a switched-off connection never runs (Settings > Providers).
+  const credential = { provider: modelCredentialProviderFilter(provider), ...enabledModelCredential };
   if (
     typeof prisma.userModelPreference.findMany === "function" &&
     typeof prisma.userModelCredential.findMany === "function"
   ) {
     const [preferences, credentials] = await Promise.all([
       prisma.userModelPreference.findMany({
-        where: {
-          userId: scope.userId,
-          credential: {
-            provider: modelCredentialProviderFilter(provider),
-            ...enabledModelCredential,
-          },
-        },
+        where: { ...owner, credential },
         include: { credential: true },
       }),
       prisma.userModelCredential.findMany({
-        where: {
-          userId: scope.userId,
-          provider: modelCredentialProviderFilter(provider),
-          ...enabledModelCredential,
-        },
+        where: { ...owner, ...credential },
       }),
     ]);
     return credentialFromChoice(
@@ -526,14 +532,7 @@ export async function findModelCredential(
   // that modelId so runtime uses the same credential the picker advertised.
   if (requestedModelId) {
     const matching = await prisma.userModelPreference.findFirst({
-      where: {
-        userId: scope.userId,
-        modelId: requestedModelId,
-        credential: {
-          provider: modelCredentialProviderFilter(provider),
-          ...enabledModelCredential,
-        },
-      },
+      where: { ...owner, modelId: requestedModelId, credential },
       include: { credential: true },
       orderBy: [{ updatedAt: "desc" }, { credentialId: "desc" }],
     });
@@ -544,10 +543,7 @@ export async function findModelCredential(
     }
   }
   const preference = await prisma.userModelPreference.findFirst({
-    where: {
-      userId: scope.userId,
-      credential: { provider: modelCredentialProviderFilter(provider), ...enabledModelCredential },
-    },
+    where: { ...owner, credential },
     include: { credential: true },
     orderBy: [{ updatedAt: "desc" }, { credentialId: "desc" }],
   });
@@ -557,12 +553,8 @@ export async function findModelCredential(
     );
   }
   // Krypton: a switched-off connection never runs (Settings > Providers).
-  const credential = await prisma.userModelCredential.findFirst({
-    where: {
-      userId: scope.userId,
-      provider: modelCredentialProviderFilter(provider),
-      ...enabledModelCredential,
-    },
+  const newest = await prisma.userModelCredential.findFirst({
+    where: { ...personalModelIn(scope, provider), ...enabledModelCredential },
     orderBy: newestModelCredentialOrder,
   });
   return credentialFromChoice(
@@ -570,7 +562,7 @@ export async function findModelCredential(
       provider,
       modelId,
       preferences: [],
-      credentials: credential ? [credential] : [],
+      credentials: newest ? [newest] : [],
     }),
   );
 }
@@ -585,8 +577,7 @@ export async function findModelCredentialById(
   const credential = await prisma.userModelCredential.findFirst({
     where: {
       id: credentialId,
-      userId: scope.userId,
-      ...(provider ? { provider: modelCredentialProviderFilter(provider) } : {}),
+      ...personalModelIn(scope, provider),
     },
     include: { userPreferences: { where: { userId: scope.userId } } },
   });

@@ -12,6 +12,7 @@ import {
   apnsVoipConfig,
   autoReviewMinConfidence,
   deploymentLabsFromEnv,
+  digitalOceanActionGatewayTokenFromEnv,
   inboundOrigin,
   liveModelCatalogEnabled,
   mcpStdioOptionsFromEnv,
@@ -76,8 +77,10 @@ export interface AppEnv extends MessagingEnvironmentValues {
   social?: SocialAuthConfig;
   /** Bearer token the identity provider presents to provision accounts over SCIM. */
   scimBearerToken?: string;
+  enrollmentOrganizationId?: string;
   nodeEnv: string;
   desktopStackToken?: string;
+  desktopPhonePairing?: boolean;
   databaseUrl: string;
   realtimeDatabaseUrl: string;
   authSecret: string;
@@ -99,6 +102,7 @@ export interface AppEnv extends MessagingEnvironmentValues {
   clientIpHeader: string;
   signupsEnabled: string | undefined;
   signupAllowlist: string | undefined;
+  blockDisposableEmails?: boolean;
   encryptionKey: string;
   contentEncryption: boolean;
   dataDir: string;
@@ -134,6 +138,10 @@ export interface AppEnv extends MessagingEnvironmentValues {
   voiceSummaryMinChars: number | undefined;
   sandboxSupervisorUrl: string;
   sandboxSupervisorToken: string | undefined;
+  /** Opt-in private URL of the Compose updater sidecar (KRYPTON_UPDATER_URL). */
+  updaterUrl: string | undefined;
+  /** Shared bearer token for the updater sidecar (KRYPTON_UPDATER_TOKEN). */
+  updaterToken: string | undefined;
   screenProxySecret: string;
   sandboxProvider: string;
   cloudAgentProvider: string;
@@ -153,6 +161,7 @@ export interface AppEnv extends MessagingEnvironmentValues {
   composioApiKey: string | undefined;
   /** Optional integrations.sh-compatible catalog base URL. */
   integrationsCatalogUrl: string | undefined;
+  pluginShareCardsUrl: string | undefined;
   pipedreamClientId: string | undefined;
   pipedreamClientSecret: string | undefined;
   pipedreamProjectId: string | undefined;
@@ -169,6 +178,7 @@ export interface AppEnv extends MessagingEnvironmentValues {
   /** Mail to bots' addresses, posted by a relay; off unless the domain and secret are both set. */
   inboundEmail?: { domain: string; secret: string };
   /** Billing turns on only when all three are set; self-hosted installs leave them unset. */
+  storeBillingConfig?: string;
   stripeSecretKey: string | undefined;
   stripeWebhookSecret: string | undefined;
   stripePriceId: string | undefined;
@@ -263,10 +273,28 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
       throw new Error("OIDC_ISSUER must be an HTTPS issuer URL");
     }
   }
+  // Some providers publish client-scoped keys under a non-standard discovery document; the
+  // issuer above still binds the verified ID token.
+  const discoveryUrl = optional(source.OIDC_DISCOVERY_URL);
+  if (discoveryUrl) {
+    try {
+      const url = new URL(discoveryUrl);
+      if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash)
+        throw new Error();
+    } catch {
+      throw new Error("OIDC_DISCOVERY_URL must be an HTTPS URL");
+    }
+    if (!issuer || !clientId || !clientSecret)
+      throw new Error(
+        "OIDC_DISCOVERY_URL requires OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET",
+      );
+  }
   for (const key of [
     "KRYPTON_FIRST_ACCOUNT_SETUP",
     "AUTH_PASSWORD_ENABLED",
+    "AUTH_SOCIAL_ENABLED",
     "AUTH_BREACHED_PASSWORD_CHECK_ENABLED",
+    "BLOCK_DISPOSABLE_EMAILS",
     "OIDC_ALLOW_SIGNUP_BYPASS",
   ]) {
     const value = source[key];
@@ -296,14 +324,13 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
   if (firstAccountSetup && !secureHttpOrigin(webOriginFromEnv(source))) {
     throw new Error("KRYPTON_FIRST_ACCOUNT_SETUP requires HTTPS or a loopback web origin");
   }
-  if (!passwordAuth && !issuer)
-    throw new Error("AUTH_PASSWORD_ENABLED=false requires OIDC configuration");
   const oidc =
     issuer && clientId && clientSecret
       ? {
           issuer,
           clientId,
           clientSecret,
+          discoveryUrl,
           name: optional(source.OIDC_NAME) ?? "SSO",
           scopes: (optional(source.OIDC_SCOPES) ?? "openid email profile")
             .split(/[\s,]+/)
@@ -313,7 +340,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
           authorizationParams: oidcAuthorizationParams(source.OIDC_AUTHORIZATION_PARAMS),
         }
       : undefined;
-  const social = socialAuthFromFields({
+  const configuredSocial = socialAuthFromFields({
     googleClientId: optional(source.GOOGLE_CLIENT_ID) ?? optional(source.GOOGLE_OAUTH_CLIENT_ID),
     googleClientSecret:
       optional(source.GOOGLE_CLIENT_SECRET) ?? optional(source.GOOGLE_OAUTH_CLIENT_SECRET),
@@ -322,9 +349,30 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     appleKeyId: optional(source.APPLE_KEY_ID),
     applePrivateKey: applePrivateKey(source),
   });
+  // Keep existing OIDC-only deployments restricted unless the operator opts in.
+  const socialEnabled = source.AUTH_SOCIAL_ENABLED
+    ? source.AUTH_SOCIAL_ENABLED === "true"
+    : passwordAuth || !oidc;
+  if (!socialEnabled && configuredSocial)
+    getLogger().warn(
+      "Google and Apple sign-in are disabled. Set AUTH_SOCIAL_ENABLED=true to enable them.",
+    );
+  const social = socialEnabled ? configuredSocial : undefined;
+  if (!passwordAuth && !oidc && !social)
+    throw new Error("AUTH_PASSWORD_ENABLED=false requires OIDC, Google or Apple sign-in");
   const scimBearerToken = optional(source.SCIM_BEARER_TOKEN);
   if (scimBearerToken && (scimBearerToken.length < 32 || /\s/.test(scimBearerToken)))
     throw new Error("SCIM_BEARER_TOKEN must be at least 32 characters with no spaces");
+  const enrollmentOrganizationId = optional(source.AUTH_ENROLLMENT_ORGANIZATION_ID);
+  if (
+    enrollmentOrganizationId &&
+    ((!oidc && !scimBearerToken) ||
+      source.KRYPTON_DESKTOP_STACK_TOKEN ||
+      !/^[a-zA-Z0-9_-]{1,128}$/.test(enrollmentOrganizationId))
+  )
+    throw new Error(
+      "AUTH_ENROLLMENT_ORGANIZATION_ID requires one organization ID and self-hosted OIDC or SCIM",
+    );
   const authSecret = resolveAuthSecret(source);
   const webOrigin = webOriginFromEnv(source);
   const sandboxProvider = resolveSandboxProvider(source);
@@ -337,10 +385,12 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     oidc,
     social,
     scimBearerToken,
+    enrollmentOrganizationId,
     nodeEnv: source.NODE_ENV ?? "",
     databaseUrl: required(source, "DATABASE_URL"),
     realtimeDatabaseUrl: source.REALTIME_DATABASE_URL ?? required(source, "DATABASE_URL"),
     desktopStackToken: optional(source.KRYPTON_DESKTOP_STACK_TOKEN),
+    desktopPhonePairing: source.KRYPTON_DESKTOP_PHONE_PAIRING === "true",
     authSecret,
     authUrl: absoluteHttpOrigin(source.BETTER_AUTH_URL, webOrigin, "BETTER_AUTH_URL"),
     webOrigin,
@@ -360,6 +410,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     firstAccountSetup,
     signupsEnabled: source.SIGNUPS_ENABLED,
     signupAllowlist: source.SIGNUP_ALLOWLIST,
+    blockDisposableEmails: source.BLOCK_DISPOSABLE_EMAILS === "true",
     encryptionKey: resolveEncryptionKey(source),
     contentEncryption: resolveContentEncryption(source),
     dataDir: source.DATA_DIR ?? "./data",
@@ -400,6 +451,8 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     sandboxSupervisorUrl: source.SANDBOX_SUPERVISOR_URL ?? "http://127.0.0.1:7091",
     sandboxSupervisorToken:
       sandboxProvider === "docker" ? resolveSupervisorToken(source) : undefined,
+    updaterUrl: updaterUrlFromEnv(source.KRYPTON_UPDATER_URL),
+    updaterToken: optional(source.KRYPTON_UPDATER_TOKEN),
     screenProxySecret: resolveScreenProxySecret(source),
     sandboxProvider,
     cloudAgentProvider,
@@ -419,12 +472,13 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     },
     composioApiKey: source.COMPOSIO_API_KEY,
     integrationsCatalogUrl: optional(source.INTEGRATIONS_CATALOG_URL),
+    pluginShareCardsUrl: optional(source.PLUGIN_SHARE_CARDS_URL),
     pipedreamClientId: optional(source.PIPEDREAM_CLIENT_ID),
     pipedreamClientSecret: optional(source.PIPEDREAM_CLIENT_SECRET),
     pipedreamProjectId: optional(source.PIPEDREAM_PROJECT_ID),
     pipedreamEnvironment:
       source.PIPEDREAM_ENVIRONMENT === "production" ? "production" : "development",
-    digitaloceanActionGatewayToken: optional(source.DIGITALOCEAN_ACTION_GATEWAY_TOKEN),
+    digitaloceanActionGatewayToken: digitalOceanActionGatewayTokenFromEnv(source),
     expoAccessToken: optional(source.EXPO_ACCESS_TOKEN),
     apnsVoip: apnsVoipConfig(source),
     smtpUrl: optional(source.SMTP_URL),
@@ -434,6 +488,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): AppEnv {
     emailFrom: optional(source.EMAIL_FROM),
     emailReplyTo: optional(source.EMAIL_REPLY_TO),
     inboundEmail: inboundEmailFromEnv(source),
+    storeBillingConfig: optional(source.STORE_BILLING_CONFIG),
     stripeSecretKey: optional(source.STRIPE_SECRET_KEY),
     stripeWebhookSecret: optional(source.STRIPE_WEBHOOK_SECRET),
     stripePriceId: optional(source.STRIPE_PRICE_ID),
@@ -548,6 +603,21 @@ function applePrivateKey(source: NodeJS.ProcessEnv): string | undefined {
   } catch (cause) {
     throw new Error("APPLE_PRIVATE_KEY_FILE could not be read", { cause });
   }
+}
+
+function updaterUrlFromEnv(raw: string | undefined): string | undefined {
+  const value = optional(raw);
+  if (!value) return undefined;
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new Error("KRYPTON_UPDATER_URL must be an http:// or https:// URL.");
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("KRYPTON_UPDATER_URL must be an http:// or https:// URL.");
+  }
+  return value.replace(/\/+$/, "");
 }
 
 function optional(value: string | undefined): string | undefined {

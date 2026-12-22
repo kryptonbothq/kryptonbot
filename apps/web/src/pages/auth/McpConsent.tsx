@@ -1,7 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { Trans } from "@lingui/react/macro";
 import { mcpClientLabel } from "@krypton/contracts/mcp-paths";
-import { Button } from "@krypton/ui-web";
+import { Button, FormActions } from "@krypton/ui-web";
 import { useSearchParams } from "react-router-dom";
 import { useSave } from "../../lib/query/query";
 import { AuthFrame } from "./Auth";
@@ -33,7 +33,7 @@ export default function McpConsentPage({ email }: { email: string }) {
             </Trans>
           </p>
           <p className="mt-2 break-all text-center text-body-sm text-muted-foreground">{email}</p>
-          <div className="mt-6 flex justify-end gap-2">
+          <FormActions align="center" className="mt-6">
             <Button
               type="button"
               variant="outline"
@@ -45,7 +45,7 @@ export default function McpConsentPage({ email }: { email: string }) {
             <Button type="submit" disabled={save.pending}>
               <Trans>Allow access</Trans>
             </Button>
-          </div>
+          </FormActions>
         </>
       ) : (
         <p className="text-center text-muted-foreground">

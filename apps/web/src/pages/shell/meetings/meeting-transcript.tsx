@@ -1,6 +1,6 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { Trans, useLingui } from "@lingui/react/macro";
-import { transcriptTime } from "@krypton/i18n/meeting";
+import { meetingAttendeesLabel, transcriptTime } from "@krypton/i18n/meeting";
 import { Button } from "@krypton/ui-web";
 import type { QueryKey } from "@tanstack/react-query";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -50,8 +50,14 @@ export function MeetingTranscript({
       </p>
     );
   }
+  const attendees = meetingAttendeesLabel(transcript.data);
   return (
     <div className="flex flex-col gap-4">
+      {attendees ? (
+        <p className="text-body-sm text-muted-foreground" dir="auto">
+          {attendees}
+        </p>
+      ) : null}
       <ol
         aria-label={t`Transcript turns`}
         className="flex max-h-[min(38vh,28rem)] flex-col gap-4 overflow-auto"

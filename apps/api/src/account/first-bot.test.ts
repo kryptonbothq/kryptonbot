@@ -1,4 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
+import { createExperiments } from "@krypton/adapters";
 import type { Actor, Bot } from "@krypton/contracts";
 import { FIRST_BOT_SPAWN_KEY } from "@krypton/contracts";
 import { BotCreationLockedError } from "@krypton/db";
@@ -17,6 +18,7 @@ type Row = { id: string };
 
 function fixture(
   options: {
+    experiments?: FirstBotDeps["experiments"];
     candidates?: { id: string; spawnKey: string | null }[];
     bot?: Row;
     group?: Row;
@@ -26,6 +28,7 @@ function fixture(
   } = {},
 ) {
   const deps = {
+    experiments: options.experiments,
     prisma: {
       bot: {
         findMany: vi.fn(async () => options.candidates ?? []),
@@ -44,7 +47,7 @@ function fixture(
     introduce: vi.fn(async () => undefined),
     promptFocus: vi.fn(async () => undefined),
   };
-  return { deps, run: () => ensureFirstBot(deps as unknown as FirstBotDeps, actor) };
+  return { deps, run: (owner = actor) => ensureFirstBot(deps as unknown as FirstBotDeps, owner) };
 }
 
 describe("ensureFirstBot", () => {
@@ -61,6 +64,17 @@ describe("ensureFirstBot", () => {
     expect(deps.introduce.mock.invocationCallOrder[0]).toBeLessThan(
       deps.promptFocus.mock.invocationCallOrder[0]!,
     );
+  });
+
+  it.each([
+    [undefined, "user-3", "chat"],
+    ["first-bot-reply-mode", "user-1", "chat"],
+    ["first-bot-reply-mode", "user-3", "messages"],
+  ] as const)("defaults Chief with %s for %s to %s", async (key, userId, replyMode) => {
+    const { deps, run } = fixture({ experiments: createExperiments(key) });
+    const owner = { ...actor, userId };
+    await run(owner);
+    expect(deps.createBot).toHaveBeenCalledWith(owner, expect.objectContaining({ replyMode }));
   });
 
   it("reuses the bot with the first-run key before a legacy Chief", async () => {

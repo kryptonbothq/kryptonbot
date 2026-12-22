@@ -7,7 +7,7 @@ import { t } from "@lingui/core/macro";
 import { authClient } from "./auth/auth";
 import { desktopBridge } from "./platform/desktop";
 import { DESKTOP_SIGN_IN_TIMEOUT_MS, usesDesktopBrowserSignIn } from "./desktop-connect";
-import { runSsoFlow } from "./auth/sso-flow";
+import { runSsoFlow } from "./auth/browser-sign-in";
 
 export type SocialProvider = "google" | "apple";
 type SocialResult = { error: { message?: string; code?: string } | null };

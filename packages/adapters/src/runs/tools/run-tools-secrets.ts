@@ -56,6 +56,7 @@ import {
 } from "../lifecycle/run-lifecycle.js";
 import { notifyRun, secretAskNotification } from "../lifecycle/run-notifications.js";
 import type { ToolHandlers } from "./run-tool-gate.js";
+import { writeRunFile } from "./run-tools-files.js";
 
 /** Saved credentials and protected input. */
 export const secretTools: ToolHandlers = {
@@ -131,6 +132,12 @@ export const secretTools: ToolHandlers = {
         allowPrivateEndpoint: deps.mcpAllowPrivateEndpoint === true,
         registerRedactions: (values) => addRunSecrets(ctx, values),
         recordUse: (item, site) => recordVaultUse(ctx, call.name, item, site),
+        saveFile:
+          args.saveTo !== undefined &&
+          ctx.computer.available &&
+          ctx.tools.builtins.some((tool) => tool.name === "write_file")
+            ? (path, text) => writeRunFile(ctx, call, path, text)
+            : undefined,
       });
       return call.finish(result);
     } catch {

@@ -603,7 +603,7 @@ export function ConnectionNameField({
   const trimmed = name.trim();
   return (
     <form
-      className="w-full"
+      className="w-80 max-w-full"
       onSubmit={(event) => {
         event.preventDefault();
         if (!trimmed || trimmed === credential.label) return setName(null);
@@ -622,13 +622,13 @@ export function ConnectionNameField({
             event.stopPropagation();
             setName(null);
           }}
-          size="lg"
+          size="sm"
           className="text-foreground"
         />
         <Button
           type="submit"
           variant="secondary"
-          size="lg"
+          size="sm"
           disabled={saving || disabled || !trimmed}
         >
           {saving ? <Trans>Saving…</Trans> : <Trans>Save</Trans>}

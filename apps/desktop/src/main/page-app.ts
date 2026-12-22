@@ -29,6 +29,8 @@ import {
   removePageAppData,
 } from "./page-apps/page-app-files.js";
 import { launchedPageAppId } from "./page-apps/page-app-launch.js";
+import { pageAppDeepLink } from "./windows/deep-link.js";
+import { revealSecondInstanceWindow } from "./windows/second-instance.js";
 import { systemWindowBackground } from "./windows/window-options.js";
 
 /** Set when a Windows or Linux launcher started Krypton as this app; macOS apps are bundles. */
@@ -124,8 +126,8 @@ async function start() {
       const notification = new Notification({ title: heading, body });
       notifications.add(notification);
       notification.on("click", () => {
-        openWindow()?.show();
-        openWindow()?.focus();
+        const current = openWindow();
+        if (current) revealSecondInstanceWindow(current);
       });
       notification.on("close", () => notifications.delete(notification));
       notification.show();
@@ -135,6 +137,12 @@ async function start() {
       clipboard.writeText(text);
       return true;
     },
+    visible: () => {
+      const current = openWindow();
+      return current?.isVisible() === true && !current.isMinimized();
+    },
+    pushSource: (frame, message) =>
+      openWindow()?.webContents.send("desktop.pageApp.source", frame, message),
     removed: () => void removed(),
     viewed: (view) => showMenu(view.page.botId, view.page.id),
   });
@@ -154,7 +162,7 @@ async function start() {
         canOpenInKrypton: botId !== null,
         openInKrypton: () => {
           if (botId === null) return;
-          const link = `krypton://app/${encodeURIComponent(botId)}?page=${encodeURIComponent(pageId)}`;
+          const link = pageAppDeepLink(server, botId, pageId);
           void bestEffort("open page in Krypton", shell.openExternal(link));
         },
         reload: () => controller.refresh(true),

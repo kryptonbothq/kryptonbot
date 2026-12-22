@@ -2,7 +2,8 @@
 // November 2026 (owner): the new-space dialog says which step and space it is on, what checking an
 // item does and that Cancel removes the space, marks each item's kind, and spins while it works.
 
-import type { AccountItem, Bot, BotSection } from "@krypton/contracts";
+import type { AccountItem, AvailabilityKind, Bot, BotSection, Space } from "@krypton/contracts";
+import { chooseSpaceId } from "@krypton/core";
 import { botRemovalWarning } from "@krypton/i18n/bot-removal";
 import {
   Button,
@@ -13,15 +14,22 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldLabel,
+  FieldTitle,
   Input,
+  OptionSelect,
   RadioGroup,
   RadioGroupItem,
+  SectionHeading,
   Spinner,
 } from "@krypton/ui-web";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { CircleAlert, FolderPlus } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
 import type { RpcClient } from "../../lib/query/rpc";
@@ -61,11 +69,6 @@ export function NewSpaceDialog({
   const [created, setCreated] = useState<{ id: string; items: AccountItem[] } | null>(null);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const key = (item: AccountItem) => `${item.kind}:${item.id}`;
-  const kindLabel: Record<AccountItem["kind"], string> = {
-    skill: t`Skill`,
-    mcpServer: t`MCP server`,
-    install: t`Plugin`,
-  };
   const title = (
     <DialogTitle className="flex items-center gap-2.5">
       <FolderPlus
@@ -78,6 +81,11 @@ export function NewSpaceDialog({
     </DialogTitle>
   );
 
+  const itemGroups: { kind: AvailabilityKind; title: string }[] = [
+    { kind: "skill", title: t`Skills` },
+    { kind: "install", title: t`Plugins` },
+    { kind: "mcpServer", title: t`MCP servers` },
+  ];
   // Both steps end by leaving the name step, so a success keeps it held.
   const creation = useSave({
     save: async (trimmed: string, client) => {
@@ -144,36 +152,45 @@ export function NewSpaceDialog({
               </Trans>
             </DialogDescription>
           </DialogHeader>
-          <div data-testid="new-space-items" className="max-h-80 min-w-0 space-y-1 overflow-y-auto">
-            {created.items.map((item) => (
-              <div
-                key={key(item)}
-                className="flex items-center gap-3 rounded-lg px-1 py-1.5 text-body text-foreground"
-              >
-                <Checkbox
-                  id={`new-space-item-${key(item)}`}
-                  checked={chosen.has(key(item))}
-                  onCheckedChange={(checked) =>
-                    setChosen((current) => {
-                      const next = new Set(current);
-                      if (checked) next.add(key(item));
-                      else next.delete(key(item));
-                      return next;
-                    })
-                  }
-                />
-                <label
-                  htmlFor={`new-space-item-${key(item)}`}
-                  className="min-w-0 flex-1 truncate"
-                  title={item.name}
-                >
-                  {item.name}
-                </label>
-                <span className="shrink-0 rounded border border-border bg-muted px-1.5 py-px text-caption text-muted-foreground">
-                  {kindLabel[item.kind]}
-                </span>
-              </div>
-            ))}
+          <div data-testid="new-space-items" className="max-h-80 min-w-0 space-y-4 overflow-y-auto">
+            {itemGroups.map(({ kind, title }) => {
+              const items = created.items.filter((item) => item.kind === kind);
+              if (!items.length) return null;
+              return (
+                <section key={kind} aria-label={title} className="space-y-1">
+                  <SectionHeading variant="label" className="px-1">
+                    {title}
+                  </SectionHeading>
+                  {items.map((item) => (
+                    <Field
+                      key={key(item)}
+                      orientation="horizontal"
+                      className="gap-3 rounded-lg px-1 py-1.5"
+                    >
+                      <Checkbox
+                        id={`new-space-item-${key(item)}`}
+                        checked={chosen.has(key(item))}
+                        onCheckedChange={(checked) =>
+                          setChosen((current) => {
+                            const next = new Set(current);
+                            if (checked) next.add(key(item));
+                            else next.delete(key(item));
+                            return next;
+                          })
+                        }
+                      />
+                      <FieldLabel
+                        htmlFor={`new-space-item-${key(item)}`}
+                        className="min-w-0 flex-1 truncate font-normal text-foreground"
+                        title={item.name}
+                      >
+                        {item.name}
+                      </FieldLabel>
+                    </Field>
+                  ))}
+                </section>
+              );
+            })}
           </div>
           {error ? (
             <p role="alert" className="text-body text-destructive">
@@ -238,8 +255,10 @@ export function NewSpaceDialog({
             <Trans>Step 1 of 2</Trans>
           </DialogDescription>
         </DialogHeader>
-        <label htmlFor={nameId} className="block text-body text-foreground/75">
-          <Trans>Name</Trans>
+        <Field>
+          <FieldLabel htmlFor={nameId} className="font-normal text-foreground/75">
+            <Trans>Name</Trans>
+          </FieldLabel>
           <Input
             id={nameId}
             maxLength={60}
@@ -253,9 +272,8 @@ export function NewSpaceDialog({
               if (event.key === "Enter") create();
             }}
             placeholder={t`Customer support`}
-            className="mt-2"
           />
-        </label>
+        </Field>
         {error ? (
           <p role="alert" className="text-body text-destructive">
             {error}
@@ -277,18 +295,35 @@ export function NewSpaceDialog({
 
 export function NewBotSectionDialog({
   bot,
+  spaces,
+  currentSpaceId = null,
   onCancel,
   onConfirm,
 }: {
-  bot: Pick<Bot, "name">;
+  bot?: Pick<Bot, "name">;
+  spaces?: readonly Space[];
+  currentSpaceId?: string | null;
   onCancel: () => void;
-  onConfirm: (name: string, client: RpcClient) => Promise<void>;
+  onConfirm: (name: string, client: RpcClient, spaceId?: string) => Promise<void>;
 }) {
   const { t } = useLingui();
   const nameId = useId();
+  const spaceSelectId = useId();
   const [name, setName] = useState("");
+  const pickSpace = !bot && Boolean(spaces && spaces.length > 1);
+  const [spaceId, setSpaceId] = useState(() =>
+    spaces ? chooseSpaceId(null, spaces, currentSpaceId) : "",
+  );
+  useEffect(() => {
+    if (!spaces || spaces.length === 0) return;
+    setSpaceId((current) => chooseSpaceId(current, spaces, currentSpaceId));
+  }, [spaces, currentSpaceId]);
   // The parent closes this dialog once the section exists, so a success keeps it held.
-  const save = useSave({ save: onConfirm, closesScreen: true });
+  const save = useSave({
+    save: (input: { name: string; spaceId?: string }, client) =>
+      onConfirm(input.name, client, input.spaceId),
+    closesScreen: true,
+  });
   const saving = save.pending;
   const error = save.error && errorText(save.error, t`Could not create section`);
 
@@ -301,27 +336,45 @@ export function NewBotSectionDialog({
             event.preventDefault();
             const trimmed = name.trim();
             if (!trimmed || saving) return;
-            save.run(trimmed);
+            save.run({ name: trimmed, ...(pickSpace && spaceId ? { spaceId } : {}) });
           }}
         >
           <DialogHeader>
             <DialogTitle>
               <Trans>New section</Trans>
             </DialogTitle>
-            <DialogDescription>
-              <Trans>Create a section and move {bot.name} into it.</Trans>
-            </DialogDescription>
+            {bot ? (
+              <DialogDescription>
+                <Trans>Create a section and move {bot.name} into it.</Trans>
+              </DialogDescription>
+            ) : null}
           </DialogHeader>
-          <label htmlFor={nameId} className="block text-body text-foreground/75">
-            <Trans>Name</Trans>
+          {pickSpace && spaces ? (
+            <Field>
+              <FieldLabel htmlFor={spaceSelectId} className="font-normal text-foreground/75">
+                <Trans>Space</Trans>
+              </FieldLabel>
+              <OptionSelect
+                id={spaceSelectId}
+                value={spaceId}
+                onValueChange={setSpaceId}
+                disabled={saving}
+                options={spaces.map((space) => ({ value: space.id, label: space.name }))}
+                data-testid="new-section-space"
+              />
+            </Field>
+          ) : null}
+          <Field>
+            <FieldLabel htmlFor={nameId} className="font-normal text-foreground/75">
+              <Trans>Name</Trans>
+            </FieldLabel>
             <Input
               id={nameId}
               maxLength={60}
               value={name}
               onChange={(event) => setName(event.target.value)}
-              className="mt-2"
             />
-          </label>
+          </Field>
           {error ? (
             <p role="alert" className="text-body text-destructive">
               {error}
@@ -375,17 +428,18 @@ export function RenameBotSectionDialog({
               <Trans>Rename section</Trans>
             </DialogTitle>
           </DialogHeader>
-          <label htmlFor={nameId} className="block text-body text-foreground/75">
-            <Trans>Name</Trans>
+          <Field>
+            <FieldLabel htmlFor={nameId} className="font-normal text-foreground/75">
+              <Trans>Name</Trans>
+            </FieldLabel>
             <Input
               id={nameId}
               maxLength={60}
               value={name}
               onChange={(event) => setName(event.target.value)}
-              className="mt-2"
               autoFocus
             />
-          </label>
+          </Field>
           {error ? (
             <p role="alert" className="text-body text-destructive">
               {error}
@@ -508,30 +562,32 @@ export function DeleteBotDialog({
           value={deleteMemories ? "delete" : "keep"}
           onValueChange={(value) => setDeleteMemories(value === "delete")}
         >
-          {/* biome-ignore lint/a11y/noLabelWithoutControl: the wrapped RadioGroupItem is the control. */}
-          <label className="flex cursor-pointer gap-3 rounded-lg border border-border p-3">
-            <RadioGroupItem value="keep" className="mt-0.5" />
-            <span>
-              <span className="block text-body text-foreground">
-                <Trans>Keep memories</Trans>
-              </span>
-              <span className="mt-0.5 block text-body-sm text-muted-foreground">
-                <Trans>Move them to your shared memory.</Trans>
-              </span>
-            </span>
-          </label>
-          {/* biome-ignore lint/a11y/noLabelWithoutControl: the wrapped RadioGroupItem is the control. */}
-          <label className="flex cursor-pointer gap-3 rounded-lg border border-border p-3">
-            <RadioGroupItem value="delete" className="mt-0.5" />
-            <span>
-              <span className="block text-body text-foreground">
-                <Trans>Delete memories too</Trans>
-              </span>
-              <span className="mt-0.5 block text-body-sm text-muted-foreground">
-                <Trans>This cannot be undone.</Trans>
-              </span>
-            </span>
-          </label>
+          <FieldLabel htmlFor={`${memoriesLabelId}-keep`} className="cursor-pointer">
+            <Field orientation="horizontal" className="gap-3 p-3">
+              <RadioGroupItem id={`${memoriesLabelId}-keep`} value="keep" className="mt-0.5" />
+              <FieldContent>
+                <FieldTitle className="font-normal text-foreground">
+                  <Trans>Keep memories</Trans>
+                </FieldTitle>
+                <FieldDescription className="text-body-sm">
+                  <Trans>Move them to your shared memory.</Trans>
+                </FieldDescription>
+              </FieldContent>
+            </Field>
+          </FieldLabel>
+          <FieldLabel htmlFor={`${memoriesLabelId}-delete`} className="cursor-pointer">
+            <Field orientation="horizontal" className="gap-3 p-3">
+              <RadioGroupItem id={`${memoriesLabelId}-delete`} value="delete" className="mt-0.5" />
+              <FieldContent>
+                <FieldTitle className="font-normal text-foreground">
+                  <Trans>Delete memories too</Trans>
+                </FieldTitle>
+                <FieldDescription className="text-body-sm">
+                  <Trans>This cannot be undone.</Trans>
+                </FieldDescription>
+              </FieldContent>
+            </Field>
+          </FieldLabel>
         </RadioGroup>
       </div>
     </ConfirmDialog>

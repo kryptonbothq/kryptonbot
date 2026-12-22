@@ -157,31 +157,32 @@ describe("withOfferedConnection", () => {
 });
 
 describe("connection names", () => {
-  const subscription = { id: "c1", provider: "anthropic", label: "Anthropic" };
+  const subscription = { id: "c1", provider: "anthropic", label: "Pro plan" };
 
+  // A label equal to the provider id is hidden in any case (upstream), so the default name here is distinct.
   it("hides a default label only on the provider's sole connection", () => {
     expect(
       connectionDisplayName(
         subscription,
         "Claude subscription",
-        soleConnectionDefaultNames(subscription, [subscription], ["Anthropic"]),
+        soleConnectionDefaultNames(subscription, [subscription], ["Pro plan"]),
       ),
     ).toBe("Claude subscription");
-    const second = { id: "c2", provider: "anthropic", label: "Anthropic 2" };
+    const second = { id: "c2", provider: "anthropic", label: "Pro plan 2" };
     expect(
       connectionDisplayName(
         subscription,
         "Claude subscription",
-        soleConnectionDefaultNames(subscription, [subscription, second], ["Anthropic"]),
+        soleConnectionDefaultNames(subscription, [subscription, second], ["Pro plan"]),
       ),
-    ).toBe("Claude subscription (Anthropic)");
+    ).toBe("Claude subscription (Pro plan)");
     expect(
       connectionDisplayName(
         second,
         "Claude subscription",
-        soleConnectionDefaultNames(second, [subscription, second], ["Anthropic"]),
+        soleConnectionDefaultNames(second, [subscription, second], ["Pro plan"]),
       ),
-    ).toBe("Claude subscription (Anthropic 2)");
+    ).toBe("Claude subscription (Pro plan 2)");
   });
 
   it("shows the member's own names", () => {

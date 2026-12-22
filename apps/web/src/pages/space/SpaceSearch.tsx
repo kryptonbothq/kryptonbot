@@ -1,7 +1,7 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 
 import type { SearchHit } from "@krypton/contracts";
-import { searchHitListKey } from "@krypton/core";
+import { searchHitListKey, searchHitPreview } from "@krypton/core";
 import { searchKindLabel } from "@krypton/i18n/search";
 import { Button, ContextMenuTrigger } from "@krypton/ui-web";
 import { Trans } from "@lingui/react/macro";
@@ -77,7 +77,7 @@ export function SpaceSearchResults({
               <span className="max-w-[40%] shrink-0 truncate text-foreground/75">
                 {hit.groupName ?? hit.botName}
               </span>
-              <span className="truncate">{hit.snippet}</span>
+              <span className="truncate">{searchHitPreview(hit.snippet)}</span>
             </div>
           </button>
         );

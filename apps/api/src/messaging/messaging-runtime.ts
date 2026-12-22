@@ -8,6 +8,7 @@ import type {
   SandboxProvider,
   SecretStore,
 } from "@krypton/adapter-kit";
+import { createAdapterContext } from "@krypton/adapter-kit";
 import type { MessagingDelivery, MessagingInstallations, TeamChat } from "@krypton/adapters";
 import {
   applyMessagingOutboundStatus,
@@ -69,6 +70,7 @@ export async function workspaceChannelBot(
 export function messagingRouterStatus(
   messaging: MessagingSurface | undefined,
   openSignup: boolean,
+  channelBotId?: string,
 ) {
   return {
     enabled: Boolean(messaging),
@@ -83,6 +85,13 @@ export function messagingRouterStatus(
     },
     resolveAddresses: messaging?.resolveAddresses?.bind(messaging),
     openSignup,
+    ...(channelBotId && {
+      channelBot: {
+        botId: channelBotId,
+        carries: (provider: string) =>
+          prefersTeamChatSurface({ provider, isDirect: false }, channelBotId),
+      },
+    }),
   };
 }
 
@@ -161,6 +170,19 @@ export async function startMessagingRuntime({
         jobs,
         fetchThreadHistory: createMessagingTeamChatHistory(messaging),
         storeAttachment: stores.teamChat,
+        transcribe: inboundDeps.transcribe,
+        readAttachmentBytes: async ({ spaceId, userId, botId, artifactId, signal }) => {
+          const row = await prisma.artifact.findFirst({
+            where: { id: artifactId, spaceId, botId },
+            select: { storageKey: true },
+          });
+          return row
+            ? artifacts.get(row.storageKey, {
+                ...createAdapterContext({ spaceId, userId }, botId, `artifact-get:${artifactId}`),
+                ...(signal ? { signal } : {}),
+              })
+            : null;
+        },
         providerId: "slack",
         botId,
         workspaceId: installation?.workspaceId,

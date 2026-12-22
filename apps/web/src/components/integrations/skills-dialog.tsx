@@ -1,7 +1,18 @@
 // Modified for the Krypton fork, October 2026: tabs (Your skills | Browse) and header actions so the catalog is reachable without scrolling.
+import { useTimeout } from "@krypton/chat-ui/hooks";
 import type { CapabilityInstall, PluginMarketplaceEntry } from "@krypton/contracts";
-import { installedPluginSelection, pluginSkillCount, skillPacks } from "@krypton/core";
 import {
+  BUILD_A_PLUGIN_DOCS_URL,
+  browseSkillPacks,
+  filterSkillDirectoryResults,
+  installedPluginSelection,
+  pluginSkillCount,
+  SKILL_DIRECTORY_DEBOUNCE_MS,
+  skillDirectoryQuery,
+  skillPacks,
+} from "@krypton/core";
+import {
+  Badge,
   Button,
   Dialog,
   DialogClose,
@@ -9,6 +20,7 @@ import {
   DialogHeader,
   DialogTitle,
   Field,
+  FieldDescription,
   FieldLabel,
   Input,
   SectionHeading,
@@ -20,18 +32,12 @@ import {
 } from "@krypton/ui-web";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, LayoutTemplate, Plus, X } from "lucide-react";
+import { ArrowLeft, LayoutTemplate, Plus, Sparkles, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { useSpaceQueries } from "../../lib/query/query";
 import { AgentSkills } from "../../pages/space/KnowledgeSection";
 import type { PluginSelection } from "./plugin-marketplace";
-import {
-  PluginDetail,
-  PluginLogo,
-  PluginRow,
-  pluginSelection,
-  ROW_HOVER,
-} from "./plugin-marketplace";
+import { PluginDetail, PluginRow, pluginSelection } from "./plugin-marketplace";
 
 const NO_ENTRIES: PluginMarketplaceEntry[] = [];
 const NO_SERVERS: never[] = [];
@@ -42,14 +48,17 @@ type SkillsTab = "mine" | "browse";
 export function SkillsDialog({
   onClose,
   onOpenTemplates,
+  onCreateWithChat,
 }: {
   onClose: () => void;
   onOpenTemplates?: () => void;
+  onCreateWithChat?: () => void;
 }) {
   const { t } = useLingui();
   const queries = useSpaceQueries();
   const queryClient = useQueryClient();
   const [query, setQuery] = useState("");
+  const [directoryTerm, setDirectoryTerm] = useState("");
   const [selection, setSelection] = useState<PluginSelection | null>(null);
   const [importing, setImporting] = useState(false);
   const [gitSource, setGitSource] = useState("");
@@ -59,15 +68,40 @@ export function SkillsDialog({
   const [newSkill, setNewSkill] = useState(0);
   const agentSkills = useQuery(queries.agentSkills.list.queryOptions());
   const ownCount = (agentSkills.data ?? []).filter((skill) => skill.source !== "plugin").length;
-  const catalog = useQuery(
-    queries.marketplace.catalog.queryOptions({ input: { query: "" }, staleTime: 60_000 }),
+  const catalog = useQuery({
+    ...queries.marketplace.catalog.queryOptions({ input: { query: "" } }),
+    staleTime: (q) => (q.state.data?.unavailableRegistries.length ? 0 : 60_000),
+    refetchOnMount: true,
+  });
+  const directorySearch = skillDirectoryQuery(query, directoryTerm);
+  useTimeout(
+    () => setDirectoryTerm(directorySearch.term),
+    directorySearch.eligible && !directorySearch.requested ? SKILL_DIRECTORY_DEBOUNCE_MS : null,
+    directorySearch.term,
   );
+  const directory = useQuery({
+    ...queries.marketplace.skillDirectorySearch.queryOptions({
+      input: { query: directorySearch.term },
+    }),
+    enabled: directorySearch.requested,
+    staleTime: 60_000,
+    retry: false,
+  });
   const installs = useQuery(queries.capabilities.list.queryOptions());
   const packs = skillPacks(catalog.data?.entries ?? NO_ENTRIES, query);
+  const localSources = new Set(packs.map((entry) => entry.installedSource.toLowerCase()));
+  const directoryResults = directorySearch.requested
+    ? filterSkillDirectoryResults(directory.data?.results ?? [], localSources)
+    : [];
+  const waitingForDirectory =
+    directorySearch.eligible &&
+    (!directorySearch.requested || directory.isPending || directory.isFetching);
   const pluginInstalls = (installs.data ?? []).filter((row) => row.kind === "plugin");
   const allSkillSets = pluginInstalls.filter((row) => pluginSkillCount(row) !== 0);
   const needle = query.trim().toLowerCase();
   const skillSets = allSkillSets.filter((row) => row.name.toLowerCase().includes(needle));
+  const installedSkillSources = new Set(allSkillSets.map((row) => row.source.toLowerCase()));
+  const browsePacks = browseSkillPacks(packs, installedSkillSources, query);
   // Open on your skills when the space has some, otherwise straight on the catalog.
   const activeTab: SkillsTab =
     tab ?? (agentSkills.isPending || ownCount > 0 || allSkillSets.length ? "mine" : "browse");
@@ -93,7 +127,7 @@ export function SkillsDialog({
         aria-label={t`Back`}
         onClick={onBack}
       >
-        <ChevronLeft />
+        <ArrowLeft className="rtl:rotate-180" />
       </Button>
     );
   }
@@ -140,12 +174,27 @@ export function SkillsDialog({
               </FieldLabel>
               <Input
                 id="skills-git-url"
+                aria-describedby="skills-git-url-description"
                 value={gitSource}
                 onChange={(event) => setGitSource(event.target.value)}
                 placeholder="https://github.com/owner/plugin"
                 maxLength={2048}
                 autoFocus
               />
+              <FieldDescription id="skills-git-url-description">
+                <Trans>
+                  Public GitHub repository or subfolder with a plugin.json (Agent Plugins, Claude,
+                  or Cursor) or SKILL.md files.{" "}
+                  <a
+                    href={BUILD_A_PLUGIN_DOCS_URL}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline"
+                  >
+                    Plugin format
+                  </a>
+                </Trans>
+              </FieldDescription>
             </Field>
             <Button type="submit" disabled={!gitSource.trim()}>
               <Trans>Preview</Trans>
@@ -156,20 +205,77 @@ export function SkillsDialog({
     return (
       <>
         <TabsContent value="mine" keepMounted data-testid="your-skills" className="space-y-8">
-          <div className="px-2.5">
-            <AgentSkills key={newSkill} query={query} startCreating={newSkill > 0} />
-          </div>
-          {agentSkills.isSuccess && ownCount === 0 && !allSkillSets.length ? (
-            <div className="px-2.5">
-              <Button variant="outline" size="sm" onClick={() => setTab("browse")}>
-                <Trans>Browse skill packs</Trans>
-              </Button>
+          {skillSets.length ? (
+            <div data-testid="plugin-skill-sets">
+              {skillSets.map((install) => {
+                const set = installedSelection(install);
+                const count = pluginSkillCount(install);
+                const description = set.description?.trim();
+                return (
+                  <Button
+                    key={install.id}
+                    variant="ghost"
+                    type="button"
+                    data-testid="plugin-skill-set"
+                    onClick={() => setSelection(set)}
+                    className="-mx-2.5 block h-auto w-[calc(100%+1.25rem)] justify-start whitespace-normal px-2.5 py-2.5 text-start"
+                  >
+                    <span className="flex w-full items-center justify-between gap-3">
+                      <span
+                        className="min-w-0 truncate text-body font-normal text-foreground"
+                        dir="auto"
+                      >
+                        {set.name}
+                      </span>
+                      <span className="flex shrink-0 items-center gap-2">
+                        {install.organization ? (
+                          <span className="text-body-sm text-muted-foreground">
+                            <Trans>Organization</Trans>
+                          </span>
+                        ) : description && count && count > 1 ? (
+                          <Badge
+                            variant="secondary"
+                            className="rounded-full px-1.5 py-0 text-caption font-normal text-muted-foreground"
+                          >
+                            <Plural value={count} one="# skill" other="# skills" />
+                          </Badge>
+                        ) : null}
+                      </span>
+                    </span>
+                    {description ? (
+                      <span
+                        className="mt-0.5 block truncate text-body-sm text-muted-foreground"
+                        dir="auto"
+                      >
+                        {description}
+                      </span>
+                    ) : count !== null ? (
+                      <span className="mt-0.5 block truncate text-body-sm text-muted-foreground">
+                        <Plural value={count} one="# skill" other="# skills" />
+                      </span>
+                    ) : null}
+                  </Button>
+                );
+              })}
             </div>
+          ) : null}
+          <AgentSkills
+            key={newSkill}
+            query={query}
+            startCreating={newSkill > 0}
+            onCreateWithChat={onCreateWithChat}
+            hideCreateButton
+            hasExternalSkills={allSkillSets.length > 0}
+          />
+          {agentSkills.isSuccess && ownCount === 0 && !allSkillSets.length ? (
+            <Button variant="outline" size="sm" onClick={() => setTab("browse")}>
+              <Trans>Browse skill packs</Trans>
+            </Button>
           ) : null}
           {installs.isLoadingError ? (
             <div
               role="alert"
-              className="mx-2.5 flex flex-wrap items-center gap-3 text-body text-muted-foreground"
+              className="flex flex-wrap items-center gap-3 text-body text-muted-foreground"
             >
               <Trans>Could not load installed skill packs.</Trans>
               <Button
@@ -180,42 +286,6 @@ export function SkillsDialog({
                 <Trans>Retry</Trans>
               </Button>
             </div>
-          ) : null}
-          {skillSets.length ? (
-            <section data-testid="plugin-skill-sets">
-              <h3 className="mb-2 px-2.5 text-body font-medium text-muted-foreground">
-                <Trans>Plugins</Trans>
-              </h3>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {skillSets.map((install) => {
-                  const set = installedSelection(install);
-                  const count = pluginSkillCount(install);
-                  return (
-                    <button
-                      key={install.id}
-                      type="button"
-                      data-testid="plugin-skill-set"
-                      onClick={() => setSelection(set)}
-                      className={`flex min-w-0 items-center gap-3 rounded-xl px-2.5 py-2 text-start focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${ROW_HOVER}`}
-                    >
-                      <PluginLogo name={set.name} logo={set.logo} site={set.site} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-body-lg font-medium">{set.name}</span>
-                        {install.organization || count !== null ? (
-                          <span className="block truncate text-body-sm text-muted-foreground">
-                            {install.organization ? (
-                              <Trans>Organization</Trans>
-                            ) : (
-                              <Plural value={count ?? 0} one="# skill" other="# skills" />
-                            )}
-                          </span>
-                        ) : null}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
           ) : null}
         </TabsContent>
         <TabsContent value="browse" keepMounted data-testid="skill-packs-section">
@@ -235,30 +305,92 @@ export function SkillsDialog({
               </Button>
             </div>
           ) : null}
-          <div data-testid="skill-packs" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {packs.map((entry) => {
-              const pack = pluginSelection(entry);
-              return (
-                <PluginRow
-                  key={entry.id}
-                  name={entry.displayName}
-                  description={entry.description}
-                  logo={entry.logo}
-                  site={pack.site}
-                  installed={pluginInstalls.some((row) => row.source === entry.installedSource)}
-                  onOpen={() => setSelection(pack)}
-                />
-              );
-            })}
-          </div>
+          {browsePacks.length ? (
+            <div data-testid="skill-packs" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {browsePacks.map((entry) => {
+                const pack = pluginSelection(entry);
+                return (
+                  <PluginRow
+                    key={entry.id}
+                    name={entry.displayName}
+                    description={entry.description}
+                    logo={entry.logo}
+                    site={pack.site}
+                    category={entry.category}
+                    fallbackIcon="skill"
+                    installed={installedSkillSources.has(entry.installedSource.toLowerCase())}
+                    onOpen={() => setSelection(pack)}
+                  />
+                );
+              })}
+            </div>
+          ) : (
+            <div data-testid="skill-packs" />
+          )}
           {!catalog.isPending &&
           !catalog.error &&
           !catalog.data?.unavailableRegistries.length &&
-          query.trim() !== "" &&
-          packs.length === 0 ? (
+          directorySearch.term !== "" &&
+          packs.length === 0 &&
+          directoryResults.length === 0 &&
+          !waitingForDirectory &&
+          !(directorySearch.requested && directory.isError) ? (
             <p role="status" className="text-muted-foreground/80">
               <Trans>No skills match your search.</Trans>
             </p>
+          ) : null}
+          {directorySearch.requested && directory.isError && !waitingForDirectory ? (
+            <div
+              role="alert"
+              className="mt-4 flex items-center justify-center gap-3 text-body text-muted-foreground"
+            >
+              <Trans>Could not search skills.sh.</Trans>
+              <Button variant="outline" size="sm" onClick={() => void directory.refetch()}>
+                <Trans>Retry</Trans>
+              </Button>
+            </div>
+          ) : null}
+          {directoryResults.length ? (
+            <div data-testid="skill-directory-results" className="mt-6">
+              <SectionHeading as="h4" className="mb-1">
+                skills.sh
+              </SectionHeading>
+              <p className="mb-2 text-body-sm text-muted-foreground">
+                <Trans>Not reviewed by Krypton. Review the source before adding.</Trans>
+              </p>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {directoryResults.map((entry) => {
+                  const existing = skillSets.find(
+                    (row) => row.source.toLowerCase() === entry.source.toLowerCase(),
+                  );
+                  return (
+                    <PluginRow
+                      key={entry.id}
+                      name={entry.name}
+                      description={entry.repository}
+                      fallbackIcon="skill"
+                      installed={Boolean(existing)}
+                      onOpen={() =>
+                        setSelection(
+                          existing
+                            ? installedSelection(existing)
+                            : {
+                                source: entry.source,
+                                installedSource: entry.source,
+                                name: entry.name,
+                              },
+                        )
+                      }
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+          {waitingForDirectory ? (
+            <div className="mt-4 flex justify-center">
+              <Spinner className="size-4 text-muted-foreground" aria-label={t`Searching…`} />
+            </div>
           ) : null}
         </TabsContent>
       </>
@@ -290,6 +422,19 @@ export function SkillsDialog({
                 <Trans>Skills</Trans>
               </DialogTitle>
               <div className="flex items-center gap-1">
+                {!selection && !importing && onCreateWithChat ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    data-testid="skills-create-in-chat"
+                    onClick={onCreateWithChat}
+                  >
+                    <Sparkles aria-hidden="true" />
+                    <span className="sr-only sm:not-sr-only">
+                      <Trans>Create in chat</Trans>
+                    </span>
+                  </Button>
+                ) : null}
                 {!selection && !importing && onOpenTemplates ? (
                   <Button
                     variant="ghost"
@@ -347,7 +492,10 @@ export function SkillsDialog({
                   ref={searchRef}
                   type="search"
                   value={query}
-                  onChange={(event) => setQuery(event.target.value)}
+                  onChange={(event) => {
+                    setQuery(event.target.value);
+                    setDirectoryTerm("");
+                  }}
                   aria-label={t`Search skills`}
                   placeholder={t`Search skills`}
                   maxLength={200}

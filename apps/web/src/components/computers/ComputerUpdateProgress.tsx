@@ -2,7 +2,15 @@
 import type { ComputerUpdate } from "@krypton/contracts";
 import { COMPUTER_UPDATE_STAGES } from "@krypton/contracts";
 import { computerUpdateNeedsAttention, computerUpdateStages } from "@krypton/core";
-import { Button, cn, Dialog, DialogContent, DialogTitle, Spinner } from "@krypton/ui-web";
+import {
+  Button,
+  cn,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogTitle,
+  Spinner,
+} from "@krypton/ui-web";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { CheckCircle2, Circle, CircleAlert } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -151,7 +159,7 @@ export function ComputerUpdateProgress({ onCompleted }: { onCompleted: () => voi
                 {errorText(error.cause, t`Could not complete action`)}
               </Notice>
             ) : null}
-            <div className="flex justify-end gap-2 border-t border-border px-6 py-4">
+            <DialogFooter className="mx-0 mb-0 rounded-none bg-transparent">
               {selected.status === "failed" ? (
                 <Button
                   variant="secondary"
@@ -183,7 +191,7 @@ export function ComputerUpdateProgress({ onCompleted }: { onCompleted: () => voi
                   <Trans>Restore last save</Trans>
                 </Button>
               ) : null}
-            </div>
+            </DialogFooter>
           </DialogContent>
         ) : null}
       </Dialog>

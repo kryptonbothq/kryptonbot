@@ -8,6 +8,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { ModelPickerList } from "../components/models/model-picker-list";
 import { errorText } from "../lib/api/user-error";
+import { connectableCliChoices, connectableCliHref } from "../lib/models/model-connection-request";
 import { connectedPickerChoices } from "../lib/models/chat-model"; // Krypton fork hook
 import { rpcQuery } from "../lib/query/query";
 import { useScreenQuery } from "../lib/query/screen-query";
@@ -51,6 +52,7 @@ export default function BotModelScreen() {
   const pinnedOffered =
     !!parseModelOptionKey(value)?.credentialId &&
     connectionChoices.some((offered) => offered.key === value);
+  const connectChoices = connectableCliChoices(state?.connectableCliProviders);
   const failure = me.error ?? catalog.error ?? credentials.error;
   const [saveError, setSaveError] = useState<string | null>(null);
   const error =
@@ -82,14 +84,25 @@ export default function BotModelScreen() {
     <ModelPickerList
       latestOnly
       choices={choices}
+      connectChoices={connectChoices}
       // A bot that follows the Space default shows the default's model checked.
       selectedKey={pinnedOffered ? value : (state?.shownKey ?? value)}
       error={error}
-      onSelect={(item) =>
-        save === "1"
-          ? void saveNow(item.key)
-          : router.dismissTo({ pathname: "/bot-settings", params: { botId, model: item.key } })
-      }
+      onSelect={(item) => {
+        const href = connectableCliHref(item, {
+          needsModel: me.data?.needsModel || me.data?.starterCredits,
+          credentialCount: credentials.data?.length ?? 0,
+        });
+        if (href) {
+          router.push(href);
+          return;
+        }
+        if (save === "1") {
+          void saveNow(item.key);
+          return;
+        }
+        router.dismissTo({ pathname: "/bot-settings", params: { botId, model: item.key } });
+      }}
     />
   );
 }

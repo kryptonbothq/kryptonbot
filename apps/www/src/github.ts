@@ -43,6 +43,8 @@ export function availableDesktopPlatforms(downloads: DesktopDownloads) {
   );
 }
 
+export const DESKTOP_PLATFORMS = ["mac", "windows", "linux"] as const;
+
 /** The redirect resolves the newest installer per request, so releases need no site rebuild. */
 export function desktopDownloadHref(platform: keyof DesktopDownloads) {
   return `/api/download?platform=${platform}`;

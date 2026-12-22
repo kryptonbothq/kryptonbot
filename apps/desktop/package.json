@@ -10,7 +10,7 @@
   "main": "dist/launch.js",
   "scripts": {
     "dev": "pnpm build && electron .",
-    "build": "node scripts/build.mjs && node scripts/copy-static.mjs && node scripts/build-speech.mjs",
+    "build": "node scripts/build.mjs && node scripts/copy-static.mjs && node scripts/build-helpers.mjs",
     "pack": "pnpm --filter @krypton/web build && pnpm build && electron-builder --mac --win --linux",
     "pack:dir": "pnpm --filter @krypton/web build && pnpm build && electron-builder --dir",
     "check": "tsrs --noEmit -p tsconfig.json && tsrs --noEmit -p tsconfig.jsdom.json && tsrs --noEmit -p e2e/tsconfig.json && tsrs --noEmit -p scripts/tsconfig.json",
@@ -19,26 +19,27 @@
     "release": "pnpm --filter @krypton/web build && pnpm build && electron-builder --publish never"
   },
   "dependencies": {
-    "@sentry/electron": "8.3.0",
+    "@sentry/electron": "8.5.0",
     "electron-updater": "6.8.12",
-    "koffi": "3.3.7"
+    "koffi": "3.5.0"
   },
   "devDependencies": {
-    "@playwright/test": "1.64.1",
+    "@playwright/test": "1.66.0",
     "@krypton/adapters": "workspace:*",
     "@krypton/contracts": "workspace:*",
     "@krypton/core": "workspace:*",
     "@krypton/logging": "workspace:*",
     "@krypton/ui-tokens": "workspace:*",
-    "electron": "45.2.3",
+    "electron": "45.7.0",
     "electron-builder": "26.18.1",
     "esbuild": "0.28.2",
     "typescript": "7.0.2",
-    "vitest": "5.1.0",
+    "vitest": "5.1.2",
     "yaml": "2.9.1"
   },
   "build": {
     "appId": "dev.krypton.desktop",
+    "afterPack": "./scripts/verify-mac-helpers.cjs",
     "protocols": [
       {
         "name": "Krypton",
@@ -101,12 +102,28 @@
       "entitlementsInherit": "assets/entitlements.mac.plist",
       "extendInfo": {
         "NSMicrophoneUsageDescription": "Krypton uses the microphone for dictation and voice calls with your bots.",
-        "NSSpeechRecognitionUsageDescription": "Krypton turns what you say into text for dictation and voice calls with your bots."
+        "NSSpeechRecognitionUsageDescription": "Krypton turns what you say into text for dictation and voice calls with your bots.",
+        "NSCalendarsFullAccessUsageDescription": "Allow Krypton to read and add events in calendars you choose for your bots.",
+        "NSCalendarsUsageDescription": "Allow Krypton to read and add events in calendars you choose for your bots.",
+        "NSRemindersFullAccessUsageDescription": "Allow Krypton to read, add and complete reminders in lists you choose for your bots.",
+        "NSRemindersUsageDescription": "Allow Krypton to read, add and complete reminders in lists you choose for your bots.",
+        "NSContactsUsageDescription": "Allow Krypton to look up people in your contacts for your bots.",
+        "NSAppleEventsUsageDescription": "Allow Krypton to use your Mac's apps for your bots when you confirm each request.",
+        "NSLocationUsageDescription": "Allow Krypton to share your location with your bots when you approve it.",
+        "NSLocationWhenInUseUsageDescription": "Allow Krypton to share your location with your bots when you approve it."
       },
       "extraResources": [
         {
           "from": "build/speech/krypton-speech",
           "to": "speech/krypton-speech"
+        },
+        {
+          "from": "build/mac-apps/krypton-mac-apps",
+          "to": "mac-apps/krypton-mac-apps"
+        },
+        {
+          "from": "build/point/krypton-point",
+          "to": "point/krypton-point"
         },
         {
           "from": "assets/es.lproj",
@@ -153,6 +170,12 @@
     },
     "win": {
       "icon": "assets/icon.ico",
+      "extraResources": [
+        {
+          "from": "native/point/point-windows.ps1",
+          "to": "point/point-windows.ps1"
+        }
+      ],
       "target": [
         "nsis"
       ],
@@ -160,6 +183,12 @@
     },
     "linux": {
       "executableName": "krypton",
+      "extraResources": [
+        {
+          "from": "native/point/point-linux.py",
+          "to": "point/point-linux.py"
+        }
+      ],
       "icon": "assets/icon.png",
       "target": [
         "AppImage"

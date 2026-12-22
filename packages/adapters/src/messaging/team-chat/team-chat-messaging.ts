@@ -23,6 +23,7 @@ export function toTeamChatInbound(event: MessagingInboundMessage): TeamChatInbou
 
   return {
     eventId: event.handle,
+    ...(event.editId ? { editId: event.editId } : {}),
     workspaceId: event.workspaceId ?? event.provider,
     kind,
     conversationKey: event.conversationKey ?? event.threadId,

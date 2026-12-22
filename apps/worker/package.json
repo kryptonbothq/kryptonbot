@@ -22,7 +22,7 @@
   },
   "devDependencies": {
     "typescript": "7.0.2",
-    "vitest": "5.1.0"
+    "vitest": "5.1.2"
   },
   "x-krypton-modified": "Modified for the Krypton fork, October 2026: application identity and runtime namespace."
 }

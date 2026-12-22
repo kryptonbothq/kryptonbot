@@ -2,7 +2,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { KryptonDesktop, KryptonDesktopOAuthCallback } from "./desktop.js";
 import {
-  DARWIN_WINDOW_CONTROLS_WIDTH_PX,
   desktopOAuthCode,
   oauthStateOf,
   onDesktopOAuthCallback,
@@ -58,10 +57,6 @@ describe("window chrome", () => {
 
   it("leaves the native Windows frame to Electron when advertised", () => {
     expect(windowChromeKind({ ...desktop("win32"), nativeWindowFrame: true })).toBe("none");
-  });
-
-  it("reserves the macOS traffic-light strip width beside inset controls", () => {
-    expect(DARWIN_WINDOW_CONTROLS_WIDTH_PX).toBe(72);
   });
 });
 

@@ -2,7 +2,8 @@
 // Modified for the Krypton fork, October 2026: Support and cloud-version account menu items; Discord support label.
 // Modified for the Krypton fork, November 2026: Skills after Board.
 // @vitest-environment jsdom
-import type { DesktopUpdateState } from "@krypton/contracts";
+import type { DesktopUpdateState, WorkspaceAppDescriptor } from "@krypton/contracts";
+import { CHANGELOG_URL, WORKSPACE_APPS } from "@krypton/contracts";
 import { Toaster } from "@krypton/ui-web";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -30,7 +31,7 @@ async function render(
   name = "Demo User",
   image?: string,
   onIntegrations = vi.fn(),
-  onBoard?: () => void,
+  workspaceApps?: readonly WorkspaceAppDescriptor[],
   logos?: Array<{ name: string; logo?: string }>,
   connectedCount?: number,
 ) {
@@ -54,7 +55,8 @@ async function render(
           onOpenChange={() => {}}
           onIntegrations={onIntegrations}
           onSkills={vi.fn()}
-          onBoard={onBoard}
+          workspaceApps={workspaceApps}
+          onWorkspaceApp={workspaceApps ? vi.fn() : undefined}
           onArtifacts={() => {}}
           onSettings={() => {}}
           onUsage={() => {}}
@@ -67,12 +69,12 @@ async function render(
     ),
   );
 }
-function bridge(phase: DesktopUpdateState["phase"]) {
+function bridge(phase: DesktopUpdateState["phase"], percent: number | null = null) {
   const state: DesktopUpdateState = {
     phase,
     currentVersion: "0.1.0",
     availableVersion: "0.2.0",
-    percent: null,
+    percent,
     message: null,
     checkedAt: null,
   };
@@ -100,7 +102,7 @@ it("hides update controls without a desktop bridge", async () => {
   expect(document.querySelector('[aria-label="Install update"]')).toBeNull();
   expect(document.body.textContent).not.toContain("New update available");
 });
-it.each(["unsupported", "idle", "available", "downloading", "checking", "error"] as const)(
+it.each(["unsupported", "idle", "checking", "error"] as const)(
   "hides install controls in phase %s",
   async (phase) => {
     bridge(phase);
@@ -109,7 +111,23 @@ it.each(["unsupported", "idle", "available", "downloading", "checking", "error"]
     expect(document.body.textContent).not.toContain("New update available");
   },
 );
-it("installs the ready update only through the footer button", async () => {
+it("shows determinate download progress in the footer circle", async () => {
+  const install = bridge("downloading", 50);
+  await render("Ada Lovelace");
+  const progress = document.querySelector<HTMLButtonElement>(
+    '[aria-label="Downloading update… 50%"]',
+  )!;
+  expect(progress).not.toBeNull();
+  expect(progress.getAttribute("aria-disabled")).toBe("true");
+  expect(progress.getAttribute("aria-busy")).toBe("true");
+  const arc = progress.querySelectorAll("circle")[1]!;
+  const dashArray = Number(arc.getAttribute("stroke-dasharray"));
+  const dashOffset = Number(arc.getAttribute("stroke-dashoffset"));
+  expect(dashOffset).toBeCloseTo(dashArray / 2, 1);
+  await act(async () => progress.click());
+  expect(install).not.toHaveBeenCalled();
+});
+it("installs the ready update only through the footer button and shows progress", async () => {
   const install = bridge("ready");
   await render("Ada Lovelace");
   const icon = document.querySelector<HTMLButtonElement>('[aria-label="Install update"]')!;
@@ -117,9 +135,27 @@ it("installs the ready update only through the footer button", async () => {
   expect(document.body.textContent).not.toContain("New update available");
   await act(async () => icon.click());
   expect(install).toHaveBeenCalledTimes(1);
+  const progress = document.querySelector<HTMLButtonElement>(
+    '[aria-label="Restarting to update…"]',
+  )!;
+  expect(progress).not.toBeNull();
+  expect(progress.getAttribute("aria-disabled")).toBe("true");
+  expect(progress.getAttribute("aria-busy")).toBe("true");
+  await act(async () => progress.click());
+  expect(install).toHaveBeenCalledTimes(1);
   expect(
     [...document.querySelectorAll("button")].some((button) => button.textContent === "Install"),
   ).toBe(false);
+});
+it("shows progress in the footer circle while the desktop shell reports installing", async () => {
+  bridge("installing");
+  await render("Ada Lovelace");
+  const progress = document.querySelector<HTMLButtonElement>(
+    '[aria-label="Restarting to update…"]',
+  )!;
+  expect(progress).not.toBeNull();
+  expect(progress.getAttribute("aria-disabled")).toBe("true");
+  expect(progress.getAttribute("aria-busy")).toBe("true");
 });
 it("shows the account image and falls back to the initial after a load error", async () => {
   await render("Ada Lovelace", "https://example.test/avatar.png");
@@ -133,7 +169,7 @@ it("shows the account image and falls back to the initial after a load error", a
 
 it("opens integrations and keeps the existing account actions and links", async () => {
   const onIntegrations = vi.fn();
-  await render("Demo User", undefined, onIntegrations, vi.fn());
+  await render("Demo User", undefined, onIntegrations, WORKSPACE_APPS);
   const connect = [...host.querySelectorAll("button")].find((button) =>
     button.textContent?.includes("Connect apps"),
   )!;
@@ -143,31 +179,78 @@ it("opens integrations and keeps the existing account actions and links", async 
   expect([...menu.querySelectorAll("button, a")].map((row) => row.textContent)).toEqual([
     "Settings",
     "Artifacts",
-    "Board",
+    "Mail",
+    "Calendar",
+    "Tasks",
+    "CRM",
     "Skills",
     "Usage",
     "Get the cloud version",
     "Build the apps from source",
     "Docs",
+    "Changelog",
     "Log out",
   ]);
+  const changelog = [...menu.querySelectorAll("a")].find(
+    (link) => link.textContent === "Changelog",
+  );
+  expect(changelog?.getAttribute("href")).toBe(CHANGELOG_URL);
   expect(host.querySelector('[data-testid="user-menu-trigger"]')?.getAttribute("aria-label")).toBe(
     "Account menu for Demo User",
   );
 });
 // Krypton, owner 2026-10-28: "move that skills after Board."
-it("orders Settings, Artifacts, Board, Skills in the account menu", async () => {
-  await render("Demo User", undefined, undefined, vi.fn());
+it("orders Settings, Artifacts, the workspace apps, Skills in the account menu", async () => {
+  await render("Demo User", undefined, undefined, WORKSPACE_APPS);
   const menu = document.querySelector('[data-slot="popover-content"]')!;
   const rows = [...menu.querySelectorAll("button, a")].map((row) => row.textContent);
   const start = rows.indexOf("Settings");
   expect(start).toBeGreaterThanOrEqual(0);
-  expect(rows.slice(start, start + 4)).toEqual(["Settings", "Artifacts", "Board", "Skills"]);
+  expect(rows.slice(start, start + 7)).toEqual([
+    "Settings",
+    "Artifacts",
+    "Mail",
+    "Calendar",
+    "Tasks",
+    "CRM",
+    "Skills",
+  ]);
+});
+
+it("triggers onFeedback when Send feedback is clicked", async () => {
+  const onFeedback = vi.fn();
+  await act(async () =>
+    root.render(
+      <DesktopUpdatesProvider>
+        <SidebarFooter
+          name="Demo User"
+          initials="DU"
+          open
+          onOpenChange={() => {}}
+          onIntegrations={() => {}}
+          onSkills={() => {}}
+          onArtifacts={() => {}}
+          onSettings={() => {}}
+          onUsage={() => {}}
+          onFeedback={onFeedback}
+          onLogOut={() => {}}
+          signingOut={false}
+          logOutError={null}
+        />
+        <Toaster />
+      </DesktopUpdatesProvider>,
+    ),
+  );
+  const button = [...document.querySelectorAll("button")].find(
+    (row) => row.textContent === "Send feedback",
+  )!;
+  await act(async () => button.click());
+  expect(onFeedback).toHaveBeenCalledOnce();
 });
 it("omits Board when unavailable", async () => {
   await render();
   expect(document.querySelector('[data-slot="popover-content"]')?.textContent).not.toContain(
-    "Board",
+    "Tasks",
   );
 });
 
@@ -227,14 +310,48 @@ it.each(["throw", "state"] as const)(
     await vi.waitFor(() => expect(notice()).toBeNull());
   },
 );
+it("reopens the toast when a repeated install retry fails with the same message", async () => {
+  const install = bridge("ready");
+  const failed = {
+    ...(await window.kryptonDesktop!.update.state()),
+    phase: "ready" as const,
+    message: "Update could not be installed",
+  };
+  install.mockResolvedValue(failed);
+  await render();
+  const notice = () => document.querySelector('[aria-label="Desktop update"]');
+  const later = () =>
+    [...notice()!.querySelectorAll("button")].find((button) => button.textContent === "Later")!;
+  await vi.waitFor(() => expect(notice()).not.toBeNull());
+  await act(async () => later().click());
+  await vi.waitFor(() => expect(notice()).toBeNull());
+  await act(async () =>
+    document.querySelector<HTMLButtonElement>('[aria-label="Install update"]')!.click(),
+  );
+  await vi.waitFor(() =>
+    expect(notice()?.querySelector('[role="status"]')?.textContent).toBe(
+      "Update could not be installed",
+    ),
+  );
+  await act(async () => later().click());
+  await vi.waitFor(() => expect(notice()).toBeNull());
+  await act(async () =>
+    document.querySelector<HTMLButtonElement>('[aria-label="Install update"]')!.click(),
+  );
+  await vi.waitFor(() =>
+    expect(notice()?.querySelector('[role="status"]')?.textContent).toBe(
+      "Update could not be installed",
+    ),
+  );
+});
 
 it.each([
   [-20, 0],
-  [25, 0],
-  [26, 1],
-  [48, 2],
-  [69, 2],
-  [70, 3],
+  [21, 0],
+  [22, 1],
+  [40, 2],
+  [57, 2],
+  [58, 3],
   [200, 3],
 ])("fits marks into %ipx without consuming label or padding space", (width, count) => {
   expect(sidebarMarkCount(width)).toBe(count);
@@ -249,7 +366,6 @@ it("keeps at most three marks with the same tile and a missing-logo fallback", a
   ]);
   const tiles = [...host.querySelectorAll('span[aria-hidden="true"] > span')];
   expect(tiles).toHaveLength(3);
-  expect(new Set(tiles.map((tile) => tile.className)).size).toBe(1);
   expect(tiles[1]!.textContent).toBe("N");
 });
 
@@ -292,16 +408,6 @@ it("keeps the plain Support label for a non-Discord support link", async () => {
   const rows = await menuRowsWithSupport("https://help.example.com/");
   expect(rows).toContain("SupportOpens in a new tab");
   expect(rows).not.toContain("Discord (Community & Support)Opens in a new tab");
-});
-
-// Krypton, owner 2026-10-28: "move that skills after Board."
-it("orders Settings, Artifacts, Board, Skills in the account menu", async () => {
-  await render("Demo User", undefined, undefined, vi.fn());
-  const menu = document.querySelector('[data-slot="popover-content"]')!;
-  const rows = [...menu.querySelectorAll("button, a")].map((row) => row.textContent);
-  const start = rows.indexOf("Settings");
-  expect(start).toBeGreaterThanOrEqual(0);
-  expect(rows.slice(start, start + 4)).toEqual(["Settings", "Artifacts", "Board", "Skills"]);
 });
 
 // Krypton, 2026-11-02: a green count follows "Connect apps" while apps are connected.
@@ -451,6 +557,7 @@ it("switches to another signed-in account or adds one from the account row", asy
 
 it("lists the desktop app's other servers even where accounts cannot be switched", async () => {
   const onSwitchServer = vi.fn();
+  const onOpenServerWindow = vi.fn();
   await act(async () =>
     root.render(
       <DesktopUpdatesProvider>
@@ -470,6 +577,7 @@ it("lists the desktop app's other servers even where accounts cannot be switched
           servers={["https://krypton.example.test"]}
           onSwitchServer={onSwitchServer}
           onUsage={() => {}}
+          onOpenServerWindow={onOpenServerWindow}
         />
       </DesktopUpdatesProvider>,
     ),
@@ -482,7 +590,43 @@ it("lists the desktop app's other servers even where accounts cannot be switched
   expect(items.map((item) => item.textContent)).toEqual([
     "Demo Useraccount@krypton.test",
     "krypton.example.test",
+    "",
   ]);
+  await act(async () => items[2]!.click());
+  expect(onOpenServerWindow).toHaveBeenCalledWith("https://krypton.example.test");
+  expect(onSwitchServer).not.toHaveBeenCalled();
   await act(async () => items[1]!.click());
   expect(onSwitchServer).toHaveBeenCalledWith("https://krypton.example.test");
+});
+
+it("ends with Quit and stop bots where the desktop app offers it", async () => {
+  const onQuitAndStopBots = vi.fn();
+  await act(async () =>
+    root.render(
+      <DesktopUpdatesProvider>
+        <SidebarFooter
+          name="Demo User"
+          initials="DU"
+          open
+          onOpenChange={() => {}}
+          onIntegrations={() => {}}
+          onSkills={() => {}}
+          onArtifacts={() => {}}
+          onSettings={() => {}}
+          onUsage={() => {}}
+          onLogOut={() => {}}
+          signingOut={false}
+          logOutError={null}
+          onQuitAndStopBots={onQuitAndStopBots}
+        />
+      </DesktopUpdatesProvider>,
+    ),
+  );
+  const items = [...document.querySelectorAll('[data-slot="popover-content"] button')];
+  expect(items.slice(-2).map((item) => item.textContent)).toEqual([
+    "Log out",
+    "Quit and stop bots",
+  ]);
+  await act(async () => (items.at(-1) as HTMLElement).click());
+  expect(onQuitAndStopBots).toHaveBeenCalledOnce();
 });

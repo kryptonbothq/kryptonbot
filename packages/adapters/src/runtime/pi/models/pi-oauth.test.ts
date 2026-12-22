@@ -7,6 +7,7 @@ import { containsSecret, redactSecrets } from "@krypton/core";
 import type { Deferred } from "@krypton/core/test-async";
 import { deferred, flush } from "@krypton/core/test-async";
 import type { PrismaClient } from "@krypton/db";
+import { Prisma } from "@krypton/db";
 import { createLogger, createTestSink, getLogger, installLogger } from "@krypton/logging";
 import type { Mock } from "vitest";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -1231,7 +1232,7 @@ describe("refreshExpiredModelCredential", () => {
     expect(secretStore.put).toHaveBeenCalledTimes(1);
     expect(update).toHaveBeenCalledWith({
       where: { id: "secret-1" },
-      data: { ciphertext: expect.any(String) },
+      data: { ciphertext: expect.any(String), modelDisplay: Prisma.DbNull },
     });
 
     // The stored credential is now fresh, so a queued second run is a no-op.

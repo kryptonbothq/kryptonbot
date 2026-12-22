@@ -14,6 +14,7 @@ import { I18nBootstrap } from "./components/I18nBootstrap";
 import { captureReferral } from "./lib/billing/referral";
 import { settleBootSplash } from "./lib/boot-splash";
 import { webLogoAvatarActivity } from "./lib/bots/logo-avatar-activity";
+import { voiceWorkInProgress } from "./lib/calls/call-activity";
 import { applyUiDirection } from "./lib/locale/apply-ui-direction";
 import { resolveUiLocale } from "./lib/locale/ui-locale";
 import { relayOAuthReturn } from "./lib/oauth-redirect"; // Krypton fork hook
@@ -28,7 +29,7 @@ import { lockStandaloneZoom } from "./pwa/standalone";
 import "./styles.css";
 
 markOnce("krypton:renderer:module-evaluated");
-installPreloadRecovery();
+installPreloadRecovery(window, undefined, voiceWorkInProgress);
 clientUpdates().install();
 registerServiceWorker();
 lockStandaloneZoom();

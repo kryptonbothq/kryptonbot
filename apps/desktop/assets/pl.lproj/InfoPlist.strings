@@ -1,2 +1,10 @@
 "NSMicrophoneUsageDescription" = "Krypton używa mikrofonu do dyktowania i rozmów głosowych z Twoimi botami.";
 "NSSpeechRecognitionUsageDescription" = "Krypton zamienia mowę na tekst podczas dyktowania i rozmów głosowych z Twoimi botami.";
+"NSCalendarsFullAccessUsageDescription" = "Pozwól Krypton odczytywać i dodawać wydarzenia w wybranych przez Ciebie kalendarzach dla Twoich botów.";
+"NSCalendarsUsageDescription" = "Pozwól Krypton odczytywać i dodawać wydarzenia w wybranych przez Ciebie kalendarzach dla Twoich botów.";
+"NSRemindersFullAccessUsageDescription" = "Pozwól Krypton odczytywać, dodawać i oznaczać jako ukończone przypomnienia na wybranych przez Ciebie listach dla Twoich botów.";
+"NSRemindersUsageDescription" = "Pozwól Krypton odczytywać, dodawać i oznaczać jako ukończone przypomnienia na wybranych przez Ciebie listach dla Twoich botów.";
+"NSContactsUsageDescription" = "Pozwól Krypton wyszukiwać osoby w Twoich kontaktach dla Twoich botów.";
+"NSAppleEventsUsageDescription" = "Pozwól Krypton korzystać z aplikacji na Twoim Macu dla Twoich botów, gdy potwierdzisz każdą prośbę.";
+"NSLocationUsageDescription" = "Pozwól Krypton udostępniać Twoją lokalizację Twoim botom, gdy to zatwierdzisz.";
+"NSLocationWhenInUseUsageDescription" = "Pozwól Krypton udostępniać Twoją lokalizację Twoim botom, gdy to zatwierdzisz.";

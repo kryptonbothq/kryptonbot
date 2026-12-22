@@ -111,6 +111,10 @@ const currentKind = (): Kind =>
     ? "light"
     : "dark";
 
+function clearPrintRequest() {
+  printRequested = false;
+}
+
 function subscribe(onChange: () => void) {
   const observer = new MutationObserver(onChange);
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
@@ -118,10 +122,12 @@ function subscribe(onChange: () => void) {
   print?.addEventListener("change", onChange);
   const before = () => {
     printRequested = true;
+    // The last reader can unmount before the print dialog closes.
+    window.addEventListener("afterprint", clearPrintRequest, { once: true });
     onChange();
   };
   const after = () => {
-    printRequested = false;
+    clearPrintRequest();
     onChange();
   };
   window.addEventListener("beforeprint", before);
@@ -154,29 +160,4 @@ export function computeDAGLayout(
   );
 }
 
-type SourceRecord = {
-  value: unknown;
-  asOf?: string;
-  fresh: false;
-  updating: false;
-  error?: string;
-};
-
-/**
- * Live sources are not offered yet: a page that declares them gets its bundled snapshot back,
- * labelled as not fresh, so pages written for them still render.
- */
-export function useSource(id: string): SourceRecord {
-  const declared = (globalThis as { __kryptonPageSources?: Record<string, unknown> })
-    .__kryptonPageSources;
-  if (!declared || !Object.hasOwn(declared, id)) {
-    throw new Error(`useSource("${id}"): this page declares no source with that id.`);
-  }
-  const record = declared[id] as { value?: unknown; snapshot?: unknown; asOf?: string } | null;
-  return {
-    value: record && typeof record === "object" ? (record.value ?? record.snapshot) : record,
-    asOf: record && typeof record === "object" ? record.asOf : undefined,
-    fresh: false,
-    updating: false,
-  };
-}
+export { useSource } from "./source.js";

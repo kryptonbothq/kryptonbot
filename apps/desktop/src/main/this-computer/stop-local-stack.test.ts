@@ -115,7 +115,7 @@ describe("stop stack left behind", () => {
     await stopStackLeftBehind({
       previousMode: "existing",
       mode: "existing",
-      serverUrl: "https://krypton.example",
+      serverUrls: ["https://krypton.example"],
       stack: running,
       rebuildMenu,
     }).decided;
@@ -129,7 +129,7 @@ describe("stop stack left behind", () => {
     await stopStackLeftBehind({
       previousMode: "new",
       mode: "existing",
-      serverUrl: "https://krypton.example",
+      serverUrls: ["https://krypton.example"],
       stack: unflagged,
       rebuildMenu: vi.fn(),
     }).decided;
@@ -141,7 +141,7 @@ describe("stop stack left behind", () => {
     await stopStackLeftBehind({
       previousMode: "new",
       mode: "existing",
-      serverUrl: "http://127.0.0.1:45173/",
+      serverUrls: ["http://127.0.0.1:45173/"],
       stack: own,
       rebuildMenu: vi.fn(),
     }).decided;
@@ -153,7 +153,7 @@ describe("stop stack left behind", () => {
     await stopStackLeftBehind({
       previousMode: "new",
       mode: "existing",
-      serverUrl: "http://10.0.0.8:3100/",
+      serverUrls: ["http://10.0.0.8:3100/"],
       stack: own,
       rebuildMenu: vi.fn(),
     }).decided;
@@ -167,7 +167,7 @@ describe("stop stack left behind", () => {
     await stopStackLeftBehind({
       previousMode: "new",
       mode: "existing",
-      serverUrl: "http://localhost:45173",
+      serverUrls: ["http://localhost:45173"],
       stack: own,
       rebuildMenu: vi.fn(),
     }).decided;
@@ -175,12 +175,29 @@ describe("stop stack left behind", () => {
     expect(own.stop).not.toHaveBeenCalled();
   });
 
+  it("keeps a reclaimed stack while a background window uses a verified alias", async () => {
+    const own = stack(true);
+    const alias = "http://localhost:45173";
+    own.servesAddress.mockImplementation(async (url) => url === alias);
+    const input = {
+      previousMode: "existing",
+      mode: "existing",
+      stack: own,
+      rebuildMenu: vi.fn(),
+    } as const;
+    const remote = "https://remote.example";
+    await stopStackLeftBehind({ ...input, serverUrls: [remote, alias] }).decided;
+    expect(own.stop).not.toHaveBeenCalled();
+    await stopStackLeftBehind({ ...input, serverUrls: [remote] }).settled;
+    expect(own.stop).toHaveBeenCalledOnce();
+  });
+
   it("stops the stack when it does not answer a loopback alias of its address", async () => {
     const own = stack(true);
     await stopStackLeftBehind({
       previousMode: "new",
       mode: "existing",
-      serverUrl: "http://[::1]:45173",
+      serverUrls: ["http://[::1]:45173"],
       stack: own,
       rebuildMenu: vi.fn(),
     }).decided;
@@ -195,7 +212,7 @@ describe("stop stack left behind", () => {
     const settling = stopStackLeftBehind({
       previousMode: "new",
       mode: "existing",
-      serverUrl: "http://localhost:45173",
+      serverUrls: ["http://localhost:45173"],
       stack: own,
       rebuildMenu: vi.fn(),
     }).decided;
@@ -215,7 +232,7 @@ describe("stop stack left behind", () => {
     const stop = stopStackLeftBehind({
       previousMode: "existing",
       mode: "existing",
-      serverUrl: "https://krypton.example",
+      serverUrls: ["https://krypton.example"],
       stack: own,
       rebuildMenu: vi.fn(),
     });
@@ -240,7 +257,7 @@ describe("stop stack left behind", () => {
     await stopStackLeftBehind({
       previousMode: "existing",
       mode: "existing",
-      serverUrl: "http://localhost:45173",
+      serverUrls: ["http://localhost:45173"],
       stack: idle,
       rebuildMenu: vi.fn(),
     }).decided;
@@ -260,7 +277,7 @@ describe("stop stack left behind", () => {
       await stopStackLeftBehind({
         previousMode: "new",
         mode: "existing",
-        serverUrl,
+        serverUrls: [serverUrl],
         stack: own,
         rebuildMenu: vi.fn(),
       }).decided;
@@ -273,7 +290,7 @@ describe("stop stack left behind", () => {
     await stopStackLeftBehind({
       previousMode: "existing",
       mode: "existing",
-      serverUrl: "https://krypton.example",
+      serverUrls: ["https://krypton.example"],
       stack: pulling,
       rebuildMenu: vi.fn(),
     }).decided;
@@ -287,7 +304,7 @@ describe("stop stack left behind", () => {
     stopStackLeftBehind({
       previousMode: "existing",
       mode: "existing",
-      serverUrl: "https://krypton.example",
+      serverUrls: ["https://krypton.example"],
       stack: missing,
       rebuildMenu: vi.fn(),
     });
@@ -295,14 +312,14 @@ describe("stop stack left behind", () => {
     stopStackLeftBehind({
       previousMode: "new",
       mode: "new",
-      serverUrl: "http://127.0.0.1:45173",
+      serverUrls: ["http://127.0.0.1:45173"],
       stack: connected,
       rebuildMenu: vi.fn(),
     });
     stopStackLeftBehind({
       previousMode: "existing",
       mode: "existing",
-      serverUrl: "https://krypton.example",
+      serverUrls: ["https://krypton.example"],
       stack: idle,
       rebuildMenu: vi.fn(),
     });
@@ -320,7 +337,7 @@ describe("stop stack left behind", () => {
       stopStackLeftBehind({
         previousMode: "existing",
         mode: "existing",
-        serverUrl: "https://krypton.example",
+        serverUrls: ["https://krypton.example"],
         stack: rejecting,
         rebuildMenu,
       });

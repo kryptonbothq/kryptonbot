@@ -1,5 +1,11 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import type { PageAbility, PageAppView, PageAskEvent, PageState } from "@krypton/contracts";
+import type {
+  PageAbility,
+  PageAppView,
+  PageAskEvent,
+  PageSourceTick,
+  PageState,
+} from "@krypton/contracts";
 import {
   knownPageAbilities,
   PAGE_APP_API_PATH,
@@ -8,6 +14,7 @@ import {
   PageDetailSchema,
   PageIconColorSchema,
   PageImageSourceSchema,
+  PageSourceTickSchema,
 } from "@krypton/contracts";
 import { deadlineSignal, PAGE_RUNTIME_PATH } from "@krypton/core";
 
@@ -96,6 +103,51 @@ export function createPageAppApi(
       ).src,
     saveState: async (values: PageState) => {
       await json("/state", { method: "PUT", body: JSON.stringify({ values }) });
+    },
+    /** One live reading of a source of the app's page, as the app's owner; or an error code. */
+    source: async (sourceId: string, version: number, signal?: AbortSignal) => {
+      const body = await json("/source", {
+        method: "POST",
+        body: JSON.stringify({ sourceId, version }),
+        signal,
+      });
+      return body as { value?: unknown; asOf?: unknown; error?: unknown };
+    },
+    /**
+     * The server's signals for one live source of the app's page: a content-free tick at the
+     * interval the page declares, and heartbeats between. A refusal throws before any signal.
+     */
+    followSource: async function* (
+      sourceId: string,
+      version: number,
+      signal: AbortSignal,
+    ): AsyncGenerator<PageSourceTick> {
+      // As with changes, a stream silent past the heartbeat has gone half-open and is ended.
+      const silent = new AbortController();
+      let timer = setTimeout(() => silent.abort(), CHANGES_SILENCE_MS);
+      try {
+        const response = await request("/source/follow", {
+          method: "POST",
+          body: JSON.stringify({ sourceId, version }),
+          signal: AbortSignal.any([signal, silent.signal]),
+        });
+        if (!response.body) return;
+        for await (const line of lines(response.body)) {
+          clearTimeout(timer);
+          timer = setTimeout(() => silent.abort(), CHANGES_SILENCE_MS);
+          if (!line.startsWith("data:")) continue;
+          let raw: unknown;
+          try {
+            raw = JSON.parse(line.slice(5));
+          } catch {
+            continue;
+          }
+          const tick = PageSourceTickSchema.safeParse(raw);
+          if (tick.success) yield tick.data;
+        }
+      } finally {
+        clearTimeout(timer);
+      }
     },
     approve: async (abilities: PageAbility[]) => {
       const body = await json("/abilities", { method: "PUT", body: JSON.stringify({ abilities }) });

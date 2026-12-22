@@ -2,7 +2,7 @@
 import type { TaughtSkill } from "@krypton/contracts";
 import { DEFAULT_COMPUTER_SCREEN, mapTeachPointer, teachCaptureKey } from "@krypton/core";
 import { useEffect, useRef } from "react";
-import { rpc } from "../../lib/query/rpc";
+import { useSpaceRpc } from "../../lib/query/space-rpc";
 import { enqueueTeachComputerInput } from "./teach-computer-input-chain";
 
 // An Escape inside one of these belongs to that popup, not to the demo.
@@ -22,6 +22,7 @@ export function TeachCaptureOverlay({
   screenHeight?: number;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const rpc = useSpaceRpc();
   const width = screenWidth ?? DEFAULT_COMPUTER_SCREEN.width;
   const height = screenHeight ?? DEFAULT_COMPUTER_SCREEN.height;
 
@@ -197,7 +198,7 @@ export function TeachCaptureOverlay({
       target.removeEventListener("contextmenu", onContextMenu);
       window.removeEventListener("keydown", onKeyDown, true);
     };
-  }, [botId, enabled, height, skill, width]);
+  }, [botId, enabled, height, rpc, skill, width]);
 
   if (!enabled || !skill || skill.status !== "recording") return null;
 

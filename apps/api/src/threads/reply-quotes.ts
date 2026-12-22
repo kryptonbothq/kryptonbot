@@ -1,6 +1,6 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import type { MessageBlock, ReplyQuote, ReplyQuoteInput } from "@krypton/contracts";
-import { ClientError, replyTextWithComments } from "@krypton/core";
+import { ClientError, replyTextWithComments, visibleTranscriptBlock } from "@krypton/core";
 import { deriveMessageQuote } from "@krypton/core/message-quote";
 import type { Prisma } from "@krypton/db";
 import { storedMessageBlocks } from "@krypton/db";
@@ -49,7 +49,11 @@ export async function pickReplyQuotes(
 /** The passage as its message holds it, or none when it is not real text of that message. */
 export function verifiedQuote(blocks: MessageBlock[], role: string, hint: string) {
   try {
-    return deriveMessageQuote(blocks, hint, role === "user" ? "plain-text" : "markdown");
+    return deriveMessageQuote(
+      blocks.map(visibleTranscriptBlock),
+      hint,
+      role === "user" ? "plain-text" : "markdown",
+    );
   } catch (error) {
     getLogger().error("thread send quote derivation", error);
     return undefined;

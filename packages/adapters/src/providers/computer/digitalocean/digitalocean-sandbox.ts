@@ -27,6 +27,7 @@ import type { DigitalOceanFetch } from "./digitalocean-api.js";
 import {
   DIGITALOCEAN_MAX_EXEC_SECONDS,
   DigitalOceanApi,
+  DigitalOceanApiError,
   SESSION_PAUSED,
   SESSION_READY,
 } from "./digitalocean-api.js";
@@ -37,6 +38,8 @@ const SIZES: Record<ComputerSize, string | undefined> = {
   large: undefined,
   xlarge: "mars-16vcpu-32gb",
 };
+/** New DigitalOcean accounts are refused larger sizes until their tier rises. */
+const TIER_FALLBACK_SIZE = "mars-2vcpu-4gb";
 /** A session reports this while it runs with no agent attached, as a plain sandbox does. */
 const RUNNING = new Set([SESSION_READY, "SESSION_STATUS_DETACHED"]);
 const START_TIMEOUT_MS = 5 * 60_000;
@@ -68,6 +71,7 @@ export class DigitalOceanSandboxProvider extends RemoteDesktopSandboxProvider {
       sdk: digitalOceanSdk(api, options.unreferencedMachines),
       // A command past its deadline comes back as exit 124, never as an error.
       isTimeoutError: () => false,
+      installsBrowser: true,
     });
     this.api = api;
   }
@@ -84,9 +88,7 @@ export function digitalOceanSdk(
 ): RemoteDesktopSdk {
   return {
     create: async (_template, options, size) => {
-      const { name, manifest } = environmentConfig(size);
-      const configId = await api.ensureConfig(name, manifest);
-      const session = await api.createSession(`krypton-${randomUUID().slice(0, 13)}`, configId);
+      const session = await startSession(api, size);
       const created = {
         provider: "digitalocean",
         machineId: session.session_id,
@@ -134,6 +136,28 @@ export function digitalOceanSdk(
 export function environmentConfig(size: ComputerSize | undefined) {
   const sandboxSize = SIZES[size ?? "standard"];
   if (!sandboxSize) throw new SandboxSizeUnavailableError("not_offered");
+  return sandboxConfig(sandboxSize);
+}
+
+async function startSession(api: DigitalOceanApi, size: ComputerSize | undefined) {
+  const start = async ({ name, manifest }: ReturnType<typeof sandboxConfig>) =>
+    api.createSession(
+      `krypton-${randomUUID().slice(0, 13)}`,
+      await api.ensureConfig(name, manifest),
+    );
+  const config = environmentConfig(size);
+  try {
+    return await start(config);
+  } catch (error) {
+    const fallback = sandboxConfig(TIER_FALLBACK_SIZE);
+    const refused = error instanceof DigitalOceanApiError && error.status === 403;
+    if (!refused || config.name === fallback.name) throw error;
+    getLogger().warn("sandbox.size_refused_by_tier", { provider: "digitalocean", size });
+    return start(fallback);
+  }
+}
+
+function sandboxConfig(sandboxSize: string) {
   // Krypton's own idle sleep pauses computers: DigitalOcean's would also pause one Krypton keeps
   // awake, since nothing Krypton does to keep a computer awake counts as activity there.
   const spec = ["harness: none", `size: ${sandboxSize}`, "keep_warm: true"].join("\n");
