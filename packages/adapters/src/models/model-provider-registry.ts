@@ -237,10 +237,10 @@ export const modelProviders = {
   anthropic: {
     recommendedModel: "claude-haiku-5-5",
     reviewModel: "claude-haiku-5-5",
-    subscriptionModel: { id: "claude-opus-5-5", thinkingLevel: "low" },
+    subscriptionModel: { id: "claude-opus-5-6", thinkingLevel: "low" },
     subscriptionName: subscriptionNames.anthropic.message,
     subscriptionNameId: subscriptionNames.anthropic.id,
-    deployment: { keyEnv: "ANTHROPIC_API_KEY", defaultModel: "claude-sonnet-5-5" },
+    deployment: { keyEnv: "ANTHROPIC_API_KEY", defaultModel: "claude-sonnet-5-6" },
     signIn: {
       mode: "auth-url",
       loginLabel: "Sign in with Claude",
@@ -325,7 +325,8 @@ export const modelProviders = {
       mode: "device-code",
       loginLabel: "Sign in with SuperGrok or X Premium",
       hint: "SuperGrok / key",
-      billing: "Sign in with SuperGrok or X Premium, or paste an xAI API key. Krypton does not pay.",
+      billing:
+        "Sign in with SuperGrok or X Premium, or paste an xAI API key. Krypton does not pay.",
     },
   },
   deepseek: {

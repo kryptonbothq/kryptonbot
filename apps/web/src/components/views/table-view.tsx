@@ -1,6 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { Trans, useLingui } from "@lingui/react/macro";
+
 import type { CollectionField, CollectionRecord } from "@krypton/contracts";
+import { collectionRecordTitle, formatFieldValue } from "@krypton/core";
 import {
   Empty,
   EmptyContent,
@@ -14,9 +15,9 @@ import {
   TableHeader,
   TableRow,
 } from "@krypton/ui-web";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { Table2 } from "lucide-react";
 import type { ReactNode } from "react";
-import { collectionRecordTitle, formatFieldValue } from "./record-format";
 
 export function CollectionTableView({
   fields,

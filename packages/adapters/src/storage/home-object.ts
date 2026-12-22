@@ -1,11 +1,22 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { lstat } from "node:fs/promises";
-import type { ObjectStorage, WorkspaceExportLimits } from "@krypton/adapter-kit";
+import type {
+  ObjectStorage,
+  PortableFile,
+  StreamedPortableFile,
+  WorkspaceExportLimits,
+} from "@krypton/adapter-kit";
 import type { DataKey } from "@krypton/db";
 import { ContentDecryptionError, openArtifact, sealArtifact } from "@krypton/db";
 import { bestEffort, getLogger } from "@krypton/logging";
 import { newRevision } from "./home.js";
-import { ByteReader, DEFAULT_HOME_ARCHIVE_LIMITS, packHome } from "./home-archive.js";
+import type { HomeArchiveLimits } from "./home-archive.js";
+import {
+  ByteReader,
+  DEFAULT_HOME_ARCHIVE_LIMITS,
+  packHome,
+  packWorkspace,
+} from "./home-archive.js";
 import { compressHome, decodeHome } from "./home-blocks.js";
 import type { BlockPlan } from "./home-incremental.js";
 import {
@@ -22,6 +33,23 @@ import {
   HomeVersionNotFoundError,
   homeVersionDay,
 } from "./home-versions.js";
+import { WORKSPACE_SAVE_LIMITS } from "./workspace-save-policy.js";
+
+export type WorkspaceStream = {
+  files: AsyncIterable<PortableFile | StreamedPortableFile>;
+  beforePublish: () => Promise<void>;
+};
+
+export function packCheckpoint(
+  source: string | WorkspaceStream,
+  limits: HomeArchiveLimits,
+  save: WorkspaceExportLimits | undefined,
+  record: (name: string, size?: number) => void,
+) {
+  return typeof source === "object"
+    ? packWorkspace(source.files, limits, save ?? WORKSPACE_SAVE_LIMITS, record)
+    : packHome(source, limits, save, record);
+}
 
 export const HOMES_PREFIX = "homes/";
 

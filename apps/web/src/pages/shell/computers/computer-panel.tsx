@@ -2,7 +2,7 @@
 
 import type { Bot, ComputerStatus } from "@krypton/contracts";
 import { backupLimitNotice, computerPreviewPlaceholder } from "@krypton/i18n/computer-preview";
-import { BotAvatar, Button } from "@krypton/ui-web";
+import { BotAvatar, Button, Disclosure } from "@krypton/ui-web";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { HardDrive, Maximize2, X } from "lucide-react";
@@ -62,12 +62,13 @@ export function ComputerPanel({
             strokeWidth={1.9}
             className="mt-0.5 shrink-0 text-warning"
           />
-          <div className="min-w-0">
-            <p>{backup.reason}</p>
-            {backup.detail && (
-              <p className="mt-1 text-caption text-muted-foreground">{backup.detail}</p>
-            )}
-          </div>
+          <Disclosure
+            summary={backup.summary}
+            className="min-w-0"
+            contentClassName="pt-1 text-muted-foreground"
+          >
+            {backup.start}
+          </Disclosure>
         </div>
       )}
       {warn && (

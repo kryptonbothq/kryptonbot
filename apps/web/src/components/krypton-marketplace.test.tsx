@@ -496,7 +496,7 @@ describe("Bot Marketplace modal", () => {
     expect(sent.text).toContain("Bot: Developer 3");
     expect(sent.text).not.toContain("krypton:preset:dev-team-dev-2");
     expect(sent.text).not.toContain("krypton:team:dev-team");
-    expect(sent.text).toContain("Claude Opus 5.5 with medium effort");
+    expect(sent.text).toContain("Claude Opus 5.6 with medium effort");
     expect(sent.text).toContain('"Development Team" section');
     expect(currentPath).toBe("/app/chief-1");
   });

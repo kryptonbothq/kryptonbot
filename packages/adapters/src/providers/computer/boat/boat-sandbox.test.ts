@@ -459,7 +459,16 @@ describe("BoatSandboxProvider", () => {
     });
 
     it("moves a computer Boat recovers by resuming to its size", async () => {
-      const resume = vi.spyOn(FakeBoatApi.prototype, "resume");
+      const sink = createTestSink();
+      installLogger(createLogger({ service: "test", sinks: [sink] }));
+      const original = FakeBoatApi.prototype.resume;
+      const resume = vi.spyOn(FakeBoatApi.prototype, "resume").mockImplementation(async function (
+        this: FakeBoatApi,
+        request,
+      ) {
+        vi.setSystemTime(Date.now() + 125);
+        return original.call(this, request);
+      });
       const { api, provider, computer } = await boat();
       api.fail(computer.id, "no_machine");
 
@@ -474,6 +483,13 @@ describe("BoatSandboxProvider", () => {
         context,
       );
 
+      expect(sink.events).toContainEqual(
+        expect.objectContaining({
+          message: "sandbox.wait",
+          outcome: "completed",
+          resumeMs: 125,
+        }),
+      );
       expect(resume).toHaveBeenCalledWith(
         {
           sandboxId: computer.id,
@@ -1056,6 +1072,39 @@ describe("BoatSandboxProvider", () => {
     },
   );
 
+  it.each(["ready", "provisioning", "pending stop", "missing", "other machine"])(
+    "uses the resume response only when it confirms readiness (%s)",
+    async (reply) => {
+      const resume = FakeBoatApi.prototype.resume;
+      vi.spyOn(FakeBoatApi.prototype, "resume").mockImplementationOnce(async function (
+        this: FakeBoatApi,
+        request,
+      ) {
+        const result = await resume.call(this, request);
+        const sandbox = result.sandbox!;
+        if (reply === "missing") return { ...result, sandbox: null };
+        if (reply === "other machine") sandbox.id = "different";
+        if (reply === "pending stop")
+          sandbox.stop = {
+            id: "stop",
+            status: "pending",
+            requestedAt: null,
+            lastAttemptAt: null,
+            error: null,
+            endedAt: null,
+          };
+        if (reply === "provisioning") sandbox.state = "provisioning";
+        return result;
+      });
+      const get = vi.spyOn(FakeBoatApi.prototype, "get");
+      const { api, provider, computer } = await boat();
+      api.setState(computer.id, "archived");
+      get.mockClear();
+      await expect(reconnect(provider, computer)).resolves.toMatchObject({ started: true });
+      expect(get).toHaveBeenCalledTimes(reply === "ready" ? 1 : 2);
+    },
+  );
+
   it("keeps the only copy on its original disk and refuses an empty replacement", async () => {
     const { api, provider, computer } = await boat();
     const resume = () => reconnect(provider, computer, { resumeOnly: true });
@@ -1177,12 +1226,21 @@ describe("BoatSandboxProvider", () => {
   ])(
     "waits for a resume another job already started (%s, HTTP %i)",
     async (code, status, message) => {
+      const read = FakeBoatApi.prototype.get;
+      vi.spyOn(FakeBoatApi.prototype, "get").mockImplementation(async function (
+        this: FakeBoatApi,
+        request,
+      ) {
+        vi.setSystemTime(Date.now() + 10);
+        return read.call(this, request);
+      });
       const resume = vi.spyOn(FakeBoatApi.prototype, "resume");
       const { api, provider, computer } = await boat();
       await provider.prepare(computer, context);
       await provider.writeFile(computer, { path: "kept.txt", content: Uint8Array.of(1) }, context);
       api.setState(computer.id, "archived");
       resume.mockImplementationOnce(async ({ sandboxId }) => {
+        vi.setSystemTime(Date.now() + 170);
         // The other resume finishes while this one is refused.
         api.setState(sandboxId, "provisioning");
         throw boatError(status, code, message);
@@ -1196,6 +1254,17 @@ describe("BoatSandboxProvider", () => {
         installLogger(createLogger({ service: "test", level: "off", sinks: [] }));
       }
       expect(resume).toHaveBeenCalledOnce();
+      expect(sink.events).toContainEqual(
+        expect.objectContaining({
+          message: "sandbox.wait",
+          outcome: "completed",
+          statusReads: 3,
+          statusReadMs: 30,
+          resumeMs: 170,
+          pollDelayMs: 3000,
+          durationMs: 3200,
+        }),
+      );
       expect(sink.events.filter((event) => event.message === "sandbox.start")).toEqual([
         expect.objectContaining({
           level: "info",
@@ -2399,7 +2468,7 @@ describe("BoatSandboxProvider", () => {
       const accepted = await accept.call(api, request);
       refusedAt = Date.now();
       api.limitRequests(30);
-      return accepted;
+      return { ...accepted, sandbox: null };
     });
 
     await expect(reconnect(provider, computer)).resolves.toMatchObject({ fresh: false });
@@ -3245,6 +3314,86 @@ describe("BoatSandboxProvider", () => {
     expect(archivesLeft(api, computer)).toEqual([]);
   });
 
+  it("retries on disk once when shared memory cannot fit the part lists", async () => {
+    const run = FakeBoatApi.prototype.command;
+    const attempts: string[] = [];
+    vi.spyOn(FakeBoatApi.prototype, "command").mockImplementation(async function (
+      this: FakeBoatApi,
+      request,
+    ) {
+      const command = request.commandRequest.command;
+      if (!command.includes("archive=")) return run.call(this, request);
+      const memory = command.includes("/dev/shm/krypton-workspace-archive-");
+      const probe = command.includes("exit 88");
+      attempts.push(memory ? "memory" : probe ? "probe" : "disk");
+      if (!memory && !probe) return run.call(this, request);
+      return {
+        ok: true,
+        type: "command.finished",
+        success: false,
+        exitCode: memory ? 1 : 88,
+        stdout: "",
+        stderr: memory ? "No space left on device" : "",
+        timedOut: false,
+      };
+    });
+    const { api, provider, computer } = await boat();
+    api
+      .files(computer.id)
+      .set("/home/user/krypton-home/notes", { content: Buffer.from("kept"), executable: false });
+    const files = await readExport(
+      provider.exportWorkspace(computer, context, { maxFiles: 2, maxBytes: 100 }),
+    );
+    expect(files.map((file) => Buffer.from(file.content).toString())).toEqual(["kept"]);
+    expect(attempts).toEqual(["probe", "memory", "disk"]);
+  });
+
+  it("lets large batches share unused transfer time but still stops at the export deadline", async () => {
+    const gib = 1024 ** 3;
+    const token = `1:${16 * gib}:${"a".repeat(64)}`;
+    const run = FakeBoatApi.prototype.command;
+    let minutes = 25;
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ["Date", "performance", "setInterval", "clearInterval"] });
+    vi.spyOn(FakeBoatApi.prototype, "command").mockImplementation(async function (
+      this: FakeBoatApi,
+      request,
+    ) {
+      const command = request.commandRequest.command;
+      if (!command.includes("archive=")) return run.call(this, request);
+      const index = command.match(/archive\.part\.(\d+)/)?.[1];
+      if (!index)
+        return {
+          ok: true,
+          type: "command.finished",
+          success: false,
+          exitCode: 87,
+          stdout: `RKZPARTS ${24 * gib} ${token} ${token} END`,
+          stderr: "",
+          timedOut: false,
+        };
+      await vi.advanceTimersByTimeAsync(minutes * 60_000);
+      api
+        .files(computer.id)
+        .set("/home/user/krypton-home/data", { content: Buffer.from("data"), executable: false });
+      return run.call(this, request);
+    });
+    const { api, provider, computer } = await boat();
+    const read = () =>
+      readExport(provider.exportWorkspace(computer, context, { maxBytes: 100 * gib, maxFiles: 2 }));
+    const deadline = async () =>
+      (await api.get({ sandboxId: computer.id })).sandbox.archiveAfter?.getTime();
+    const initial = await deadline();
+    expect(await read()).toHaveLength(2);
+    expect(await deadline()).toBeGreaterThan(initial!);
+    minutes = 36;
+    await expect(read()).rejects.toMatchObject({ reason: "timed_out" });
+    const stopped = await deadline();
+    await vi.advanceTimersByTimeAsync(40 * 60_000);
+    expect(await deadline()).toBe(stopped);
+    expect(archivesLeft(api, computer)).toEqual([]);
+  });
+
   it("shares spare capacity across batches when a file grows after listing", async () => {
     const mib = 1024 ** 2;
     const token = `1:${mib}:${"a".repeat(64)}`;
@@ -3262,7 +3411,7 @@ describe("BoatSandboxProvider", () => {
           type: "command.finished",
           success: false,
           exitCode: 87,
-          stdout: `RKZPARTS 1000000 ${token} ${token} END`,
+          stdout: `RKZPARTS 1500000 ${token} ${token} END`,
           stderr: "",
           timedOut: false,
         };

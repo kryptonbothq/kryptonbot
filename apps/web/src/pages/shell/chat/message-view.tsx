@@ -24,18 +24,18 @@ import { BotAvatar, cn, resolvePersonaColorDef } from "@krypton/ui-web";
 import { plural } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { UserRound } from "lucide-react";
-import { memo, Suspense, use, useCallback, useMemo } from "react";
+import { memo, Suspense, use, useCallback, useEffect, useMemo } from "react";
 import { CollaborationMarker } from "../../../components/ai/CollaborationMarker";
 import { BuiCard } from "../../../components/ai/primitives";
 import { ComputerCard } from "../../../components/computers/ComputerCard";
 import { ErrorBoundary, SectionLoadFailed } from "../../../components/ErrorBoundary";
+import { KryptonTradingViewChartCard } from "../../../components/krypton-tradingview-chart"; // Krypton fork hook
 import { ArtifactFileCard } from "../../../components/messages/ArtifactFileCard";
 import { AskCard } from "../../../components/messages/AskCard";
 import { ChatBubble } from "../../../components/messages/ChatBubble";
 import { CloudAgentCard } from "../../../components/messages/CloudAgentCard";
 import { OutgoingDraftCard } from "../../../components/messages/OutgoingDraftCard";
 import { SubagentCard } from "../../../components/messages/SubagentCard";
-import { KryptonTradingViewChartCard } from "../../../components/krypton-tradingview-chart"; // Krypton fork hook
 import {
   LIVE_TOOL_STEP_WINDOW,
   StandaloneThinkingActivity,
@@ -57,6 +57,7 @@ import type { ArtifactTarget } from "../../../lib/pages/artifact-open";
 import type { PageBlock } from "../../../lib/pages/page-cards";
 import { useOpenPage } from "../../../lib/pages/pages";
 import { lazyComponent } from "../../../lib/platform/preload-recovery";
+import { replyRendered } from "../../../lib/platform/reply-timing";
 import type { createSpaceRpc } from "../../../lib/query/rpc";
 import { AvatarDownloadMenu } from "../bots/avatar-download-menu";
 import type { ImportSetupTarget } from "../bots/import-setup-card";
@@ -205,6 +206,9 @@ export const MessageView = memo(function MessageView({
         block.kind === "steps" ||
         block.kind === "thinking",
     );
+  useEffect(() => {
+    replyRendered(message);
+  }, [message]);
   const isLive = message.id.startsWith("progress:");
   const quoteMessageId = message.id.includes(":") ? undefined : message.id;
 
@@ -356,7 +360,7 @@ export const MessageView = memo(function MessageView({
         <>
           {messageContext}
           <div className="relative">
-            <ToolOnlyNarration blocks={visibleNarrationBlocks} live={isLive} />
+            <ToolOnlyNarration message={message} blocks={visibleNarrationBlocks} live={isLive} />
             {hoverActions}
           </div>
         </>
@@ -387,6 +391,7 @@ export const MessageView = memo(function MessageView({
                       durationMs={block.durationMs}
                     >
                       <ToolSteps
+                        message={isLive ? undefined : message}
                         steps={block.steps}
                         currentIndex={isLive ? block.steps.length - 1 : undefined}
                         limit={isLive ? LIVE_TOOL_STEP_WINDOW : undefined}
@@ -445,6 +450,7 @@ export const MessageView = memo(function MessageView({
           if (block.kind === "steps" && shouldRenderToolCard(block, showToolActivity)) {
             return (
               <StandaloneToolActivity
+                message={message}
                 key={i}
                 live={isLive}
                 steps={block.steps}

@@ -13,6 +13,7 @@ import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { Fragment, useState } from "react";
 import { toolStepCount } from "../../lib/chat/tool-activity-view";
+import { CodeModeDetails } from "./CodeModeActivity";
 
 type ToolStep = Extract<ThreadMessage["blocks"][number], { kind: "steps" }>["steps"][number];
 
@@ -23,7 +24,9 @@ export function ToolSteps({
   steps,
   currentIndex,
   limit,
+  message,
 }: {
+  message?: Pick<ThreadMessage, "id" | "threadId">;
   steps: readonly ToolStep[];
   currentIndex?: number;
   /** Show only the last `limit` steps, with a count of the earlier ones above them. */
@@ -37,6 +40,9 @@ export function ToolSteps({
         <div className="text-label leading-5 text-muted-foreground" data-testid="tool-rows-hidden">
           <Plural value={hidden} one="+# earlier step" other="+# earlier steps" />
         </div>
+      ) : null}
+      {message && steps.some((step) => step.viaCodeMode) ? (
+        <CodeModeDetails key={message.id} message={message} />
       ) : null}
       {shown.map((step, offset) => {
         const index = hidden + offset;
@@ -134,7 +140,9 @@ export function StandaloneToolActivity({
   steps,
   stepCount,
   durationMs,
+  message,
 }: {
+  message?: Pick<ThreadMessage, "id" | "threadId">;
   live: boolean;
   steps: readonly ToolStep[];
   stepCount: number;
@@ -145,6 +153,7 @@ export function StandaloneToolActivity({
       <div className="max-w-full min-w-0 ps-1">
         <ToolActivityDisclosure live={live} stepCount={stepCount} durationMs={durationMs}>
           <ToolSteps
+            message={live ? undefined : message}
             steps={steps}
             currentIndex={live ? steps.length - 1 : undefined}
             limit={live ? LIVE_TOOL_STEP_WINDOW : undefined}
@@ -211,7 +220,9 @@ export function StandaloneThinkingActivity({ text, live }: { text: string; live:
 export function ToolOnlyNarration({
   blocks,
   live,
+  message,
 }: {
+  message?: Pick<ThreadMessage, "id" | "threadId">;
   blocks: readonly ThreadMessage["blocks"][number][];
   live: boolean;
 }) {
@@ -220,6 +231,7 @@ export function ToolOnlyNarration({
       {blocks.map((block, i) =>
         block.kind === "steps" ? (
           <StandaloneToolActivity
+            message={message}
             key={i}
             live={live}
             steps={block.steps}

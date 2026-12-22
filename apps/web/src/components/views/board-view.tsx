@@ -1,6 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { Trans, useLingui } from "@lingui/react/macro";
+
 import type { CollectionField, CollectionRecord } from "@krypton/contracts";
+import { collectionRecordTitle, formatFieldValue } from "@krypton/core";
 import {
   Empty,
   EmptyDescription,
@@ -9,9 +10,9 @@ import {
   EmptyTitle,
   useColumnDrag,
 } from "@krypton/ui-web";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { SquareKanban } from "lucide-react";
 import { useId } from "react";
-import { collectionRecordTitle, formatFieldValue } from "./record-format";
 
 const RECORD_DRAG_TYPE = "application/x-krypton-collection-record";
 const UNASSIGNED_COLUMN = "__none__";

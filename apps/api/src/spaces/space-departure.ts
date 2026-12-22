@@ -2,8 +2,10 @@
 import type { AgentHomeStore, JobPublisher, SandboxProvider } from "@krypton/adapter-kit";
 import type { MeetingCalendarService, MeetingService } from "@krypton/adapters";
 import {
+  clearRunningSpaceBrowsers,
   deleteRetiredMemberComputers,
   expireComputerControl,
+  revokeMemberBrowserSync,
   stopCancelledGroupRuns,
   wakeRun,
 } from "@krypton/adapters";
@@ -67,5 +69,16 @@ export async function afterSpaceDeparture(
     signal: new AbortController().signal,
   });
   await Promise.all(departure.continuationRunIds.map((runId) => wakeRun(deps.jobs, runId)));
+  const browserSyncRevoked = await bestEffort(
+    "revoke browser sync after Space departure",
+    revokeMemberBrowserSync(deps.prisma, actor.spaceId, departedUserId),
+  );
+  if (browserSyncRevoked) {
+    await bestEffort(
+      "clear running browsers after Space departure",
+      clearRunningSpaceBrowsers({ prisma: deps.prisma, sandbox: deps.sandbox }, actor.spaceId),
+    );
+    await deps.events.publishSpaceChange?.(actor.spaceId, "browserSync");
+  }
   await Promise.all([calendar, meetings]);
 }

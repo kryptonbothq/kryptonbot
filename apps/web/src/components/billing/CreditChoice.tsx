@@ -1,11 +1,11 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { Trans, useLingui } from "@lingui/react/macro";
-import { ORPCError } from "@orpc/client";
+
 import type { BillingStatus, ByokInterval, ByokTier } from "@krypton/contracts";
 import {
   billingPortalOffered,
   DEFAULT_MONTHLY_CREDIT_AMOUNT,
   ModelCreditAmountSchema,
+  offeredCreditAmounts,
   SELF_HOST_URL,
 } from "@krypton/contracts";
 import { formatBillingAmount, formatMonthlyPrice } from "@krypton/i18n/billing";
@@ -19,6 +19,8 @@ import {
   SectionHeading,
   toast,
 } from "@krypton/ui-web";
+import { Trans, useLingui } from "@lingui/react/macro";
+import { ORPCError } from "@orpc/client";
 import { Check } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -306,6 +308,7 @@ export function CreditChoice({
           price={
             <CreditAmountSelect
               monthly
+              offered={offeredCreditAmounts(status)}
               value={amount}
               onChange={(next) => setAmount(ModelCreditAmountSchema.parse(next))}
             />

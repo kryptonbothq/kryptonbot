@@ -4,7 +4,7 @@ import type { ComposerMention, ComposerMentionBinding, SlashActionId } from "@kr
 import { composerMentionSegments, mentionChipKey } from "@krypton/core";
 import { BotAvatar, resolvePersonaColorDef } from "@krypton/ui-web";
 import { t } from "@lingui/core/macro";
-import { Clock, Puzzle, X } from "lucide-react";
+import { Clock, Puzzle, User, X } from "lucide-react";
 import type { ComponentProps, ReactNode, Ref } from "react";
 import { Fragment, useState } from "react";
 import { FALLBACK_BOT_COLOR } from "../chat/chat-shared";
@@ -46,6 +46,8 @@ function ConnectorMentionIcon({
 }
 
 export function MentionOptionIcon({ mention }: { mention: ComposerMention }) {
+  if (mention.kind === "person")
+    return <User size={16} className="shrink-0 text-muted-foreground" />;
   if (mention.kind === "routine") {
     return (
       <span className="grid size-5 shrink-0 place-items-center text-muted-foreground">
@@ -91,6 +93,8 @@ export function MentionOptionIcon({ mention }: { mention: ComposerMention }) {
 }
 
 function MentionCardIcon({ mention }: { mention: ComposerMention }) {
+  if (mention.kind === "person")
+    return <User size={16} className="shrink-0 text-muted-foreground" />;
   if (mention.kind === "routine") {
     return <Clock size={12} strokeWidth={1.7} className="text-muted-foreground/70" />;
   }

@@ -1,13 +1,31 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import type { CollectionField } from "@krypton/contracts";
-import { parseLocalDate } from "@krypton/core";
+import type { CollectionField, CollectionRecord } from "@krypton/contracts";
+import { parseLocalDate } from "../primitives/time.js";
+
+export function collectionRecordTitle(
+  fields: readonly CollectionField[],
+  record: Pick<CollectionRecord, "values">,
+  untitled: string,
+): string {
+  const primary = fields.find((f) => f.primary);
+  const candidates = [
+    primary ? record.values[primary.id] : undefined,
+    record.values.title,
+    record.values.name,
+    ...fields.filter((f) => f.type === "text").map((f) => record.values[f.id]),
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate === "string" && candidate.trim().length > 0) return candidate.trim();
+  }
+  return untitled;
+}
 
 function optionLabel(field: CollectionField, value: unknown): string {
   const id = String(value);
   return field.options?.find((opt) => opt.id === id)?.label ?? id;
 }
 
-/** Formats a record value for a one-line summary in the record list. */
+/** Formats a record value for a one-line summary. */
 export function formatFieldValue(
   field: CollectionField,
   value: unknown,
@@ -31,5 +49,6 @@ export function formatFieldValue(
     }
   }
   if (Array.isArray(value)) return value.map(String).join(", ");
+  if (typeof value === "object") return JSON.stringify(value);
   return String(value);
 }

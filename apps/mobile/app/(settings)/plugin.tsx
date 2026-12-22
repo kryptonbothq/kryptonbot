@@ -1,7 +1,6 @@
 // Modified for the Krypton fork, October 2026: sign-in right after connecting and a connection
 // check when the sign-in returns.
-import { ph } from "@lingui/core/macro";
-import { useLingui } from "@lingui/react/macro";
+
 import type { McpServer, PluginPart } from "@krypton/contracts";
 import {
   MCP_OAUTH_CLIENT_REQUIRED,
@@ -22,6 +21,8 @@ import {
   pluginInstallScope,
   selectPluginInstall,
 } from "@krypton/core";
+import { ph } from "@lingui/core/macro";
+import { useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import {
   Redirect,
@@ -57,20 +58,21 @@ import { LoadFailure } from "../../components/ui/load-failure";
 import { LoadingIndicator } from "../../components/ui/loading-indicator";
 import { useLiveStream } from "../../lib/api/roster-signals";
 import { errorText } from "../../lib/api/user-error";
+import { captureSessionScope } from "../../lib/api/verified-scope";
 import { mobileTokens } from "../../lib/appearance/appearance";
 import { loadLastBotId } from "../../lib/inbox/last-bot";
+import { inAppConnectionDeps, signInMcp } from "../../lib/integration-sign-in"; // Krypton fork hook
 import type { PluginParams } from "../../lib/integrations/plugin-marketplace";
 import { sourceHref } from "../../lib/integrations/plugin-marketplace";
 import { useSideInsets } from "../../lib/layout/side-insets";
 import { native, useThemedStyles } from "../../lib/native/native";
 import { useScreenHeader } from "../../lib/navigation/screen-header";
+import { useAppForeground } from "../../lib/platform/app-foreground";
 import { openExternalUrl } from "../../lib/platform/open-url";
+import { accountName, canAddAccount, nextAccountLabel } from "../../lib/plugin-accounts"; // Krypton fork hook
 import type { SaveSend } from "../../lib/query/query";
 import { queryClient, rpcQuery, useSave } from "../../lib/query/query";
 import { useScreenQuery } from "../../lib/query/screen-query";
-import { useAppForeground } from "../../lib/platform/app-foreground";
-import { inAppConnectionDeps, signInMcp } from "../../lib/integration-sign-in"; // Krypton fork hook
-import { accountName, canAddAccount, nextAccountLabel } from "../../lib/plugin-accounts"; // Krypton fork hook
 import { activeOrganization, useOrganizations } from "../../lib/spaces/organizations";
 
 const SKILLS_SHOWN = 5;
@@ -108,11 +110,14 @@ function PluginScreen() {
   const signInServerId = useRef<string | null>(null);
   const [editingOAuthId, setEditingOAuthId] = useState<string | null>(null);
 
+  const connectAttempt = useRef<AbortController | null>(null);
   useFocusEffect(
     useCallback(() => {
       void loadLastBotId()
         .catch(() => "")
         .then(setLastBotId);
+      // Leaving the screen stops a connection still waiting on the browser.
+      return () => connectAttempt.current?.abort();
     }, []),
   );
   const botId = lastBotId ?? "";
@@ -268,11 +273,18 @@ function PluginScreen() {
     run(
       "header",
       async (send) => {
+        connectAttempt.current?.abort();
+        const controller = new AbortController();
+        connectAttempt.current = controller;
         const result = await connectCatalogItem(managedApp, connections, {
           ...inAppConnectionDeps(), // Krypton fork hook: returns to the app's in-app sign-in
           complete: (input) => send("connections/complete", input),
-          signal: new AbortController().signal,
+          signal: controller.signal,
+          isCurrent: captureSessionScope(),
+        }).finally(() => {
+          if (connectAttempt.current === controller) connectAttempt.current = null;
         });
+        if (result.status === "aborted") return;
         if (result.status === "pending")
           Alert.alert(
             t`Connection pending`,

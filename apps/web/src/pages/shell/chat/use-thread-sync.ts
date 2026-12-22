@@ -9,8 +9,8 @@ import type {
 } from "@krypton/contracts";
 import {
   activeThreadRuns,
-  changesRunRosterStatus,
   appendNewerThreadPage,
+  changesRunRosterStatus,
   createRefreshCoalescer,
   forwardProbeAfterPage,
   isRunTerminalEvent,
@@ -27,7 +27,6 @@ import { fetchFresh } from "@krypton/core/query";
 import { bestEffort } from "@krypton/logging/best-effort";
 import type { RefObject } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { TRANSCRIPT_LATEST_EVENT } from "../../../lib/platform/browser-notifications";
 import {
   newLogoAvatarActivitySource,
   openLogoAvatarActivityFeed,
@@ -40,8 +39,10 @@ import {
   transcriptIsNearEnd,
 } from "../../../lib/chat/transcript-scroll";
 import { relistPagesForBlocks } from "../../../lib/pages/page-actions";
-import { providerStallStore } from "../../../lib/provider-stall";
+import { TRANSCRIPT_LATEST_EVENT } from "../../../lib/platform/browser-notifications";
 import { markOnce } from "../../../lib/platform/performance";
+import { endReply } from "../../../lib/platform/reply-timing";
+import { providerStallStore } from "../../../lib/provider-stall";
 import type { SpaceQueries } from "../../../lib/query/query";
 import { queryClient } from "../../../lib/query/query";
 import type { createSpaceRpc } from "../../../lib/query/rpc";
@@ -571,6 +572,8 @@ export function useThreadSync({
           computerRef,
         ),
       onEvent: (event, initial) => {
+        if (event.runId && isRunTerminalEvent(event))
+          endReply(event.runId, event.type === "run.completed");
         const currentBot = botsRef.current.find((bot) => bot.id === active.id);
         notifyBrowserForEvent(
           event,

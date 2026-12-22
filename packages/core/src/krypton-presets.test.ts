@@ -188,7 +188,7 @@ describe("Development Team", () => {
     expect(text.split(KRYPTON_MODEL_CHOICE_RULES)).toHaveLength(2);
     // Owner 2026-11-04: Claude subscription defaults, else Chief's best match.
     expect(text).toContain(
-      "give every developer the newest Claude Sonnet 5 model (Sonnet 5.5 today) with high effort, and every QA tester Claude Opus 5.5 with medium effort",
+      "give every developer the newest Claude Sonnet 5 model (Sonnet 5.6 today) with high effort, and every QA tester Claude Opus 5.6 with medium effort",
     );
     expect(text).toContain("With any other mix of subscriptions, routers and API keys");
     expect(text).toContain('filed in the "Development Team" section');

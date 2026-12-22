@@ -1,7 +1,8 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { Trans, useLingui } from "@lingui/react/macro";
+
 import type { Collection, CollectionField, CollectionRecord } from "@krypton/contracts";
 import { defaultCollectionFields } from "@krypton/contracts";
+import { collectionRecordTitle, formatFieldValue } from "@krypton/core";
 import {
   Badge,
   Button,
@@ -23,16 +24,13 @@ import {
   Switch,
   toast,
 } from "@krypton/ui-web";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { Pencil, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { IconTooltip } from "../../components/IconTooltip";
-import {
-  collectionRecordTitle,
-  fieldDateKey,
-  formatFieldValue,
-} from "../../components/views/record-format";
+import { fieldDateKey } from "../../components/views/record-format";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
 
 export function CreateCollectionDialog({

@@ -4,7 +4,13 @@ import type { ApiKey } from "@krypton/contracts";
 import { API_KEYS_PAGE_PATH } from "@krypton/contracts";
 import { mcpClientLabel } from "@krypton/contracts/mcp-paths";
 import { ClientError } from "@krypton/core";
-import { accountPreferencesChangesScope, LeaseHeldError, withLease } from "@krypton/db";
+import {
+  accountPreferencesChangesScope,
+  GUEST_ROLE,
+  hasBillingAccess,
+  LeaseHeldError,
+  withLease,
+} from "@krypton/db";
 import { requireIdentityConfirmation } from "../auth/identity-confirmation.js";
 import type { RouterContext } from "../routes/context.js";
 
@@ -88,6 +94,25 @@ export function apiKeysRoutes(ctx: RouterContext) {
         // A key outlives the session that made it, so the person proves it's them first.
         await requireIdentityConfirmation(deps.auth, context);
         const { userId } = context.actor;
+        if (deps.billing) {
+          // Keys belong to a person across Spaces. A guest does not use the host's plan.
+          const plans = await deps.prisma.billingAccount.findMany({
+            where: { organization: { members: { some: { userId, role: { not: GUEST_ROLE } } } } },
+            select: { status: true, trialEndsAt: true },
+          });
+          const now = new Date();
+          if (
+            !plans.some(
+              ({ status, trialEndsAt }) =>
+                hasBillingAccess(status) &&
+                (status !== "trialing" || !trialEndsAt || trialEndsAt > now),
+            )
+          )
+            throw new ClientError(
+              "FORBIDDEN",
+              "An active subscription or trial is required to create an API key",
+            );
+        }
         // Auth writes on its own connection. A lock on the user row would block that insert.
         const created = await withLease(
           deps.prisma,

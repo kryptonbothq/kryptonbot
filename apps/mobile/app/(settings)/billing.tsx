@@ -1,7 +1,5 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 import { MenuView } from "@expo/ui/community/menu";
-import { ph } from "@lingui/core/macro";
-import { useLingui } from "@lingui/react/macro";
 import type { BillingStatus, HeldCreditAmount } from "@krypton/contracts";
 import {
   ByokIntervalSchema,
@@ -12,8 +10,8 @@ import {
   DEFAULT_MONTHLY_CREDIT_AMOUNT,
   HeldCreditAmountSchema,
   isCancelledTrial,
-  MODEL_CREDIT_AMOUNTS,
   ModelCreditAmountSchema,
+  offeredCreditAmounts,
 } from "@krypton/contracts";
 import {
   formatComputerHoursLeft,
@@ -29,6 +27,8 @@ import {
   planUsageLabel,
 } from "@krypton/i18n/billing";
 import { computerUsageDetails, tierComputerDescription } from "@krypton/i18n/computer-usage";
+import { ph } from "@lingui/core/macro";
+import { useLingui } from "@lingui/react/macro";
 import { useIsFocused, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Alert, ScrollView, Share, StyleSheet } from "react-native";
@@ -427,6 +427,7 @@ export default function BillingScreen() {
               <MenuView
                 actions={creditAmountChoices(
                   HeldCreditAmountSchema.catch(amount).parse(status.monthlyAmountCents),
+                  offeredCreditAmounts(status),
                 ).map((value) => {
                   const usage = planUsageLabel(value, locale);
                   return {
@@ -470,7 +471,7 @@ export default function BillingScreen() {
           ) : null}
           {canBuy ? (
             <MenuView
-              actions={MODEL_CREDIT_AMOUNTS.map((value) => ({
+              actions={offeredCreditAmounts(status).map((value) => ({
                 id: String(value),
                 title: usd(value),
               }))}

@@ -1,6 +1,6 @@
-import { t } from "@lingui/core/macro";
 import { REPLY_QUOTE_COMMENT_MAX_LENGTH, truncateReplyQuote } from "@krypton/contracts";
 import { typeScale } from "@krypton/ui-tokens";
+import { t } from "@lingui/core/macro";
 import { useMemo, useState } from "react";
 import { Text, TextInput } from "react-native";
 import type { MobileMessage } from "../../lib/api/mobile-types";
@@ -72,8 +72,6 @@ export function QuoteSheet({
             value={value}
             onChangeText={setValue}
             accessibilityLabel={t`Add a comment`}
-            placeholder={t`Add an optional comment…`}
-            placeholderTextColor={tokens.mutedForeground}
             style={{
               ...typeScale.body,
               color: tokens.foreground,

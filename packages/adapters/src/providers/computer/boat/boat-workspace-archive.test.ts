@@ -26,15 +26,21 @@ import { ExportCacheMiss, WorkspaceExport } from "../../../computers/workspace-e
 import { LocalAgentHomeStore } from "../../../storage/home.js";
 import { packHome } from "../../../storage/home-archive.js";
 import { readWorkspaceArchive } from "../../../storage/workspace-archive.js";
+import { directFileCommand, directMetadata, verifiedFile } from "./boat-direct-export.js";
 import { filterExport } from "./boat-export.js";
 import {
+  archivePartCommand,
+  archiveSpace,
+  memoryArchive,
   PARTS_READY,
   parseParts,
   parseSelection,
+  planArchiveParts,
   prepareParts,
   reportLimit,
+  USE_MEMORY,
 } from "./boat-export-parts.js";
-import { archivePartCommand } from "./boat-files.js";
+
 import { inventoryCommand, restoreCommand, uploadRestore } from "./boat-restore.js";
 import { archiveBoatWorkspaceCommand } from "./boat-sandbox.js";
 import { FakeBoatApi, fakeBoatProvider } from "./boat-sandbox.test-support.js";
@@ -91,6 +97,119 @@ async function read(archive: string): Promise<[string, string, boolean][]> {
   }
   return files.sort(([a], [b]) => a.localeCompare(b));
 }
+
+it("rejects a truncated second transfer even after the first one succeeded", async () => {
+  let first = true;
+  const run = async () => {
+    const chunk = first ? Buffer.alloc(640 * 1024) : Buffer.alloc(0);
+    first = false;
+    return {
+      exitCode: 0,
+      stdout: `${640 * 1024 + 1}\n${chunk.toString("base64")}`,
+      stderr: "",
+      timedOut: false,
+    };
+  };
+  const response = await memoryArchive("/dev/shm/test", run);
+  await expect(response.arrayBuffer()).rejects.toThrow("Could not transfer");
+});
+
+it("uses memory with little disk space and groups more files than the part limit", async () => {
+  const { archive } = await workspace();
+  const df = 'df() { if [ "$3" = /tmp ]; then echo 600000000; else echo 536870912; fi; }';
+  const probe = spawnSync("bash", [
+    "-c",
+    [
+      df,
+      ...archiveSpace(false).map((line) => line.replace("[ -w /dev/shm ]", "[ -w /tmp ]")),
+      "exit 1",
+    ].join("\n"),
+  ]);
+  expect(probe.status).toBe(USE_MEMORY);
+  const size = 1024 ** 2;
+  const entries = Array.from({ length: 5000 }, (_, index) => `./file-${index}\0`);
+  await writeFile(archive + ".list", entries.join(""));
+  await writeFile(archive + ".sizes", `${size}\n`.repeat(entries.length));
+  const split = spawnSync("bash", ["-c", [df, ...archiveSpace(true), prepareParts].join("\n")], {
+    env: { ...process.env, archive },
+    encoding: "utf8",
+  });
+  expect(split.status).toBe(PARTS_READY);
+  const result = parseParts(split.stdout, {
+    maxFiles: entries.length,
+    maxBytes: size * entries.length,
+  });
+  expect(result.bytes).toBe(size * entries.length);
+  expect(result.parts.length).toBeLessThan(entries.length);
+});
+
+it("reserves space for the inventory and rejects part lists that crowd out the archive", async () => {
+  const { archive } = await workspace();
+  await writeFile(`${archive}.list`, "./large\0./empty\0");
+  await writeFile(`${archive}.sizes`, "24117248\n0\n");
+  const run = (remaining: number) => {
+    const df = `df() { if [ -f "$archive.part.0" ]; then echo ${remaining}; else echo 20971520; fi; }`;
+    return spawnSync("bash", ["-c", [df, ...planArchiveParts(true, ":")].join("\n")], {
+      env: { ...process.env, archive, files: "2", bytes: "24117248" },
+      encoding: "utf8",
+    });
+  };
+  const result = run(20971520);
+  expect(result.status).toBe(PARTS_READY);
+  expect(result.stdout).toContain("RKZPARTS 20971520 ");
+  await rm(`${archive}.part.0`);
+  await rm(`${archive}.part.1`);
+  expect(run(10485760).status).toBe(1);
+});
+
+it("refuses disk fallback when the inventory needs more than 4096 parts", async () => {
+  const { archive } = await workspace();
+  const entries = Array.from({ length: 4097 }, (_, index) => `./file-${index}\0`);
+  await writeFile(archive + ".list", entries.join(""));
+  await writeFile(archive + ".sizes", "1048576\n".repeat(entries.length));
+  const split = spawnSync("bash", ["-c", prepareParts], {
+    env: { ...process.env, available: "1048576", archive },
+    encoding: "utf8",
+  });
+  expect(split.status).toBe(1);
+  expect(split.stderr).toBe("");
+});
+
+it("streams a single file larger than available space and rejects changed bytes or links", async () => {
+  const { home, archive, put } = await workspace();
+  const name = "nested/file\\with spaces";
+  await put(name, "payload", 0o755);
+  await writeFile(archive + ".list", "./" + name + "\0");
+  await writeFile(archive + ".sizes", "7\n");
+  const split = spawnSync("bash", ["-c", prepareParts], {
+    env: { ...process.env, available: "5", archive },
+    encoding: "utf8",
+  });
+  expect(split.status).toBe(PARTS_READY);
+  const [part] = parseParts(split.stdout, { maxFiles: 1, maxBytes: 7 }).parts;
+  const command = directFileCommand(archive, 0, home, 7);
+  const output = execFileSync("bash", ["-c", command], { encoding: "utf8" });
+  const meta = directMetadata(output, part!.digest);
+  expect(meta).toMatchObject({
+    guestPath: name,
+    path: "nested/file/with spaces",
+    executable: true,
+  });
+  expect(() => directMetadata(output, "0".repeat(64))).toThrow();
+  const file = path.join(home, meta.guestPath);
+  const read = async () => {
+    const chunks = [];
+    for await (const chunk of verifiedFile(createReadStream(file), 7, meta.digest))
+      chunks.push(chunk);
+    return Buffer.concat(chunks).toString();
+  };
+  expect(await read()).toBe("payload");
+  await put(name, "changed");
+  await expect(read()).rejects.toThrow();
+  await rm(file);
+  await symlink(archive + ".list", file);
+  expect(spawnSync("bash", ["-c", command]).status).not.toBe(0);
+});
 
 it("rejects truncated or over-budget multi-part inventories before downloading", () => {
   const part = `1:3:${"a".repeat(64)}`;

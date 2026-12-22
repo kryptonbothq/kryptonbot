@@ -1,5 +1,10 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import type { ComputerBrowser, ComputerSize, DevSandboxSize, SandboxKind } from "@krypton/contracts";
+import type {
+  ComputerBrowser,
+  ComputerSize,
+  DevSandboxSize,
+  SandboxKind,
+} from "@krypton/contracts";
 import type { AdapterContext } from "./types.js";
 
 export interface BrowserEgressRoute {
@@ -58,6 +63,7 @@ export interface PortableFile {
  * for its next file.
  */
 export interface StreamedPortableFile {
+  size?: number;
   path: string;
   body: AsyncIterable<Uint8Array>;
   executable?: boolean;
@@ -246,6 +252,8 @@ export interface SandboxKindCapabilities {
   /** The computer is the user's own machine, which costs nothing and owns its own lifetime. */
   runsOnUserMachine: boolean;
   screen: { width: number; height: number };
+  /** Export streams declare exact lengths and import accepts a packed home. */
+  streamedWorkspaceArchive?: boolean;
   /** Whether the computer works in the server's home directory itself rather than a copy. */
   serverHomeMount: "always" | "optional" | "never";
   /** Only the server writes a Team Computer's stored home, so the server may edit it directly. */

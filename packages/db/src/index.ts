@@ -59,6 +59,8 @@ export * from "./encryption/credential-secrets.js";
 export * from "./history/content-export.js";
 export * from "./history/history-retention.js";
 export * from "./history/history-retrieval.js";
+export * from "./krypton-computer-protection.js"; // Krypton fork hook
+export * from "./krypton-mailbux.js"; // Krypton fork hook
 export * from "./messaging/messaging.js";
 export * from "./models/model-credentials.js";
 export * from "./models/model-roles.js";
@@ -100,6 +102,7 @@ export * from "./spaces/spaces.js";
 export * from "./speech/costs.js";
 export * from "./threads/approval-locks.js";
 export * from "./threads/chat-alerts.js";
+export * from "./threads/code-mode.js";
 export {
   eventsAfter,
   followThreadEvents,
@@ -114,8 +117,6 @@ export * from "./threads/thread-ask-batch.js";
 export { botRunStatuses, primaryActiveRun } from "./threads/thread-listing.js";
 export * from "./threads/thread-reads.js";
 export type { ClaimedSteeringMessage, ClaimSteeringInput } from "./threads/thread-steering.js";
-export * from "./krypton-computer-protection.js"; // Krypton fork hook
-export * from "./krypton-mailbux.js"; // Krypton fork hook
 export {
   claimSteering,
   createPendingSteeringRun,

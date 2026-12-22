@@ -1,6 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 
-import { Trans, useLingui } from "@lingui/react/macro";
 import { isUnlistedCompatibleModel, modelMark } from "@krypton/core";
 import {
   Button,
@@ -14,6 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@krypton/ui-web";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { SparklesIcon } from "lucide-react";
 import { useState } from "react";
 import { CreditAmountSelect } from "../../components/billing/PlanControls";
@@ -58,6 +58,7 @@ export function ModelStep({
     error,
     funding,
     needsPlan,
+    creditAmounts,
     amount,
     setAmount,
     offerCredits,
@@ -318,11 +319,11 @@ export function ModelStep({
         <div className="mt-6 space-y-3">
           <p className="text-body text-muted-foreground">
             <Trans>
-              Your plan requires your own AI. Krypton credits are billed immediately and your current
-              plan won’t renew.
+              Your plan requires your own AI. Krypton credits are billed immediately and your
+              current plan won’t renew.
             </Trans>
           </p>
-          <CreditAmountSelect monthly value={amount} onChange={setAmount} />
+          <CreditAmountSelect monthly offered={creditAmounts} value={amount} onChange={setAmount} />
         </div>
       ) : null}
       {error ? (

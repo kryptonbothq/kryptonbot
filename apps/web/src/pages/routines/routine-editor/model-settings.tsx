@@ -1,6 +1,4 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-
-import type { ModelCatalogEntry, ModelCredential } from "@krypton/contracts";
 import {
   connectionForModelChoice,
   modelDefaultThinkingLevel,
@@ -19,10 +17,10 @@ import {
   Switch,
 } from "@krypton/ui-web";
 import { Trans, useLingui } from "@lingui/react/macro";
+import { useQuery } from "@tanstack/react-query";
 import { SlidersHorizontal } from "lucide-react";
-import { useEffect, useState } from "react";
 import { connectedModelOptions, parseModelOptionKey } from "../../../lib/models/model-catalog";
-import { rpc } from "../../../lib/query/rpc";
+import { useSpaceQueries } from "../../../lib/query/query";
 import type { RoutineDraftState } from "../../../lib/routines/routine-draft";
 import { routineDraftEventTriggered } from "../../../lib/routines/routine-draft";
 
@@ -42,16 +40,9 @@ export function RoutineModelSettings({
   computerOffered?: boolean;
 }) {
   const { t } = useLingui();
-  const [credentials, setCredentials] = useState<ModelCredential[]>([]);
-  const [catalog, setCatalog] = useState<ModelCatalogEntry[]>([]);
-  useEffect(() => {
-    void Promise.all([rpc.models.credentials(), rpc.models.list()])
-      .then(([nextCredentials, nextCatalog]) => {
-        setCredentials(nextCredentials);
-        setCatalog(nextCatalog);
-      })
-      .catch(() => undefined);
-  }, []);
+  const queries = useSpaceQueries();
+  const credentials = useQuery(queries.models.credentials.queryOptions()).data ?? [];
+  const catalog = useQuery(queries.models.list.queryOptions()).data ?? [];
   const modelOptions = connectedModelOptions(credentials, catalog);
   const selectedModel = draft.modelKey ? parseModelOptionKey(draft.modelKey) : null;
   const selectedEntry = selectedModel

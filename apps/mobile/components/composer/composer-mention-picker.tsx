@@ -1,8 +1,9 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { ph } from "@lingui/core/macro";
-import { useLingui } from "@lingui/react/macro";
+
 import type { ComposerMention } from "@krypton/core";
 import { mentionChipKey } from "@krypton/core";
+import { ph } from "@lingui/core/macro";
+import { useLingui } from "@lingui/react/macro";
 import type { Ref } from "react";
 import type { ScrollViewInstance } from "react-native";
 import { Pressable, ScrollView, Text, View } from "react-native";
@@ -85,7 +86,9 @@ export function ComposerMentionPicker({
             >
               {mention.name}
             </Text>
-            {mention.kind === "routine" || mention.kind === "connector" ? (
+            {(mention.kind === "person" && mention.subtitle) ||
+            mention.kind === "routine" ||
+            mention.kind === "connector" ? (
               <Text
                 numberOfLines={1}
                 style={{
@@ -121,11 +124,13 @@ function MentionOptionIcon({ mention }: { mention: ComposerMention }) {
     return <ConnectorIcon name={mention.name} logo={mention.logo} size={MENTION_AVATAR_SIZE} />;
   }
   const symbol =
-    mention.kind === "routine"
-      ? ({ ios: "clock", android: "time-outline" } as const)
-      : mention.kind === "connector"
-        ? ({ ios: "puzzlepiece.extension", android: "extension-puzzle-outline" } as const)
-        : ({ ios: "person.3.fill", android: "people" } as const);
+    mention.kind === "person"
+      ? ({ ios: "person.fill", android: "person" } as const)
+      : mention.kind === "routine"
+        ? ({ ios: "clock", android: "time-outline" } as const)
+        : mention.kind === "connector"
+          ? ({ ios: "puzzlepiece.extension", android: "extension-puzzle-outline" } as const)
+          : ({ ios: "person.3.fill", android: "people" } as const);
   return (
     <View
       style={{

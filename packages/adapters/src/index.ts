@@ -27,6 +27,8 @@ export * from "./bots/group-handoff.js";
 export * from "./bots/teaching-session.js";
 export * from "./browser/browser-emulator.js";
 export * from "./browser/browser-provider-factory.js";
+export * from "./browser/browser-sync-hydrate.js";
+export * from "./browser/browser-sync-store.js";
 export * from "./browser/browser-tools.js";
 export * from "./browser/fake-browser.js";
 export * from "./browser/page-browser-session.js";
@@ -100,6 +102,7 @@ export * from "./credential-providers/external-credentials.js";
 export * from "./credential-providers/external-login-use.js";
 export * from "./credential-providers/external-login-value.js";
 export * from "./credential-providers/provider-logins-sync.js";
+export * from "./data-transfer/index.js";
 export {
   claimDeviceWork,
   deviceWorkScope,
@@ -128,6 +131,7 @@ export * from "./integrations/plugin-connectors.js";
 export * from "./integrations/plugin-marketplace.js";
 export * from "./integrations/remote-mcp-details.js";
 export * from "./integrations/third-party-connector-emulator.js";
+export * from "./krypton-computer-sleep.js"; // Krypton fork hook
 export * from "./locks/advisory-lock.js";
 export * from "./mcp/events/event-client.js";
 export * from "./mcp/mcp-connector.js";
@@ -391,11 +395,6 @@ export * from "./secrets/secret-store-factory.js";
 export * from "./secrets/secrets.js";
 export * from "./secrets/vault/page-share-secrets.js";
 export { listVaultItemUses } from "./secrets/vault/vault-activity.js";
-export * from "./data-transfer/index.js";
-export * from "./krypton-computer-sleep.js"; // Krypton fork hook
-export * from "./skill-catalog.js";
-export * from "./subscription-plan.js";
-export * from "./subscription-usage.js";
 export {
   isUnreadableVaultValue,
   migrateVaultValues,
@@ -409,6 +408,7 @@ export * from "./secrets/wrapped-env.js";
 export * from "./server/cloud-accounts.js";
 export * from "./server/release-freshness.js";
 export * from "./server/server-foundation.js";
+export * from "./skill-catalog.js";
 export * from "./storage/artifact-store-factory.js";
 export * from "./storage/artifacts.js";
 export * from "./storage/create-home-store.js";
@@ -422,6 +422,8 @@ export * from "./storage/home-sweep.js";
 export { ObjectStorageUnavailableError } from "./storage/object-storage-common.js";
 export * from "./storage/storage-migration.js";
 export { workspaceSaveLimits } from "./storage/workspace-save-policy.js";
+export * from "./subscription-plan.js";
+export * from "./subscription-usage.js";
 export * from "./tasks/api-key-access.js";
 export { returnHelperOutcome, startBackgroundHelper } from "./tasks/background-helpers.js";
 export * from "./tasks/public-task.js";

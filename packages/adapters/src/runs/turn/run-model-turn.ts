@@ -1,4 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
+import { createHash } from "node:crypto";
 import type { AgentRunRequest } from "@krypton/adapter-kit";
 import { isModelImageBlock, modelRoleConnectionId } from "@krypton/contracts";
 import {
@@ -8,6 +9,7 @@ import {
   redactSecrets,
 } from "@krypton/core";
 import {
+  codeModeRecorder,
   isDatabaseUnavailable,
   loadRunTurnCheckpoint,
   recordUsage,
@@ -15,6 +17,7 @@ import {
 } from "@krypton/db";
 import { bestEffort, getLogger } from "@krypton/logging";
 import { buildAgentMemoryPrompt } from "../../memory/memory-context.prompt.js";
+import { findConnectedModelCredential } from "../../models/model-selection.js";
 import { prepareRoutineScript } from "../../routines/routine-script.js";
 import { isStrategicInitiativeRun } from "../../routines/strategic-initiative.js";
 import { personSpeaker } from "../../runtime/context/history-speakers.js";
@@ -24,7 +27,7 @@ import { builtinAgentTools } from "../../tools/builtin.tool-definition.js";
 import { promptVersion } from "../assembly/prompt-version.js";
 import { snapshotReply } from "../assembly/reply-snapshot.js";
 import type { AssembledTurn } from "../assembly/run-assembly.js";
-import { findConnectedModelCredential } from "../../models/model-selection.js";
+import { handbackSaveTarget } from "../assembly/run-computer.js";
 import type { RunContext } from "../assembly/run-context.js";
 import { markReadOutsideContent, saveTurnCheckpoint } from "../assembly/run-context.js";
 import {
@@ -48,7 +51,8 @@ import {
   offeredFleetTools,
 } from "../tools/run-tool-selection.js";
 import { applyTool } from "../tools/run-tools.js";
-import { consumeRunEvents, handbackSaveTarget } from "./run-turn.js";
+import { responseTiming } from "./response-timing.js";
+import { consumeRunEvents } from "./run-turn.js";
 import { claimRunSteering } from "./run-turn-images.js";
 import { appendToolCompletionAudit, toolCompletionOutcome } from "./tool-completion-audit.js";
 import { toolResultFingerprint } from "./tool-loop.js";
@@ -77,9 +81,10 @@ export async function runModelTurn(
       bindRunShutdown(hold, deps.checkpointShutdownSignal);
     }
   };
+  const timing = responseTiming(ctx.run.startedAt);
   const finish = () => {
     allowFinalSave();
-    return completeRun(ctx);
+    return completeRun(ctx, timing.mark);
   };
   // Shutdown must not finalize the attempt. The finally block queues the run
   // when this worker still owns it.
@@ -107,11 +112,16 @@ export async function runModelTurn(
       .catch((error: unknown) => getLogger().warn("run.prompt_version_failed", { error }));
     const request = modelTurnRequest(services, hold, turn);
     request.routineScript = await prepareRoutineScript(ctx, request, turn.prompt.basePrompt);
+    request.recordCodeMode = codeModeRecorder(deps.prisma, ctx.run, workerId, fence);
+    request.onResponseStage = timing.mark;
+    timing.mark("context_ready");
     const runtimeEvents = deps.runtime.run(request, {
       ...context,
       signal: AbortSignal.any([context.signal, ctx.runtimeAbortController.signal]),
     });
-    if (await consumeRunEvents(ctx, runtimeEvents)) return;
+    const consumed = await consumeRunEvents(ctx, runtimeEvents);
+    timing.mark("runtime_done");
+    if (consumed) return;
     if (await interruptedByShutdown()) return;
     await finish();
   } catch (turnError) {
@@ -138,6 +148,13 @@ export async function runModelTurn(
     await failRun(ctx, caughtError, {
       ownCredential: resolved.ownCredential,
       active: activeModel,
+    });
+  } finally {
+    getLogger().info("run.response_timing", {
+      "run.id": runId,
+      ...timing.finish((fields) =>
+        getLogger().info("run.late_checkpoint_timing", { "run.id": runId, ...fields }),
+      ),
     });
   }
 }
@@ -273,7 +290,7 @@ function modelTurnRequest(
     contextStrategy: deps.contextStrategy,
     ...(run.trigger === BACKGROUND_HELPER_TRIGGER ? HELPER_RUN_LIMITS : {}),
     recentRoutineHistory: turn.records.historyReach === "recent",
-    instructions: userTurnInstructions({
+    ...turnInstructions({
       botInstructions: [
         runIdentityInstruction(bot, run.trigger),
         botEmail
@@ -326,9 +343,7 @@ function modelTurnRequest(
       }),
       memoryRecallOffered: tools.some((tool) => tool.name === "recall_memory"),
       userComputer,
-    })
-      .filter((instruction): instruction is string => Boolean(instruction))
-      .join("\n\n"),
+    }),
     history: runtimeHistory,
     currentTurnImages,
     loadTurnMedia:
@@ -550,4 +565,34 @@ async function saveInterruptedWorkspace(ctx: RunContext) {
     fence,
     blob ? JSON.stringify({ ...JSON.parse(blob), pendingWorkspaceSave }) : { pendingWorkspaceSave },
   );
+}
+
+// Keep only fingerprints of the inputs to the changing parts of the system prompt.
+function turnInstructions(parts: Parameters<typeof userTurnInstructions>[0]) {
+  const sections = {
+    identity: parts.botInstructions,
+    group: parts.groupContext,
+    directory: parts.botDirectory,
+    plugins: parts.pluginLine,
+    skills: [parts.agentSkillsLine, parts.taughtSkillsLine],
+    computer: [
+      parts.computerInstruction,
+      parts.workspaceInstruction,
+      parts.userComputer,
+      parts.agentEnvironmentInstruction,
+    ],
+    messaging: [parts.messagingContext, parts.replyGuidance],
+    history: [parts.hasHistoricalContext, parts.historyRetrievalEnabled, parts.historyMyChats],
+  };
+  return {
+    instructions: userTurnInstructions(parts).filter(Boolean).join("\n\n"),
+    instructionDigests: Object.fromEntries(
+      Object.entries(sections).map(([name, value]) => [
+        name,
+        createHash("sha256")
+          .update(JSON.stringify(value ?? null))
+          .digest("hex"),
+      ]),
+    ),
+  };
 }

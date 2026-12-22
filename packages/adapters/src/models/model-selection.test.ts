@@ -250,14 +250,14 @@ describe("defaultCatalogModelId", () => {
     expect(defaultCatalogModelId("openai-codex", oauth)).toBeTruthy();
   });
 
-  it("starts a Claude sign-in on Sonnet 5.5 and an Anthropic key on the key default", () => {
+  it("starts a Claude sign-in on Sonnet 5.6 and an Anthropic key on the key default", () => {
     const oauth = JSON.stringify({
       type: "oauth",
       access: "access-token",
       refresh: "refresh-token",
       expires: Date.now() + 60_000,
     });
-    expect(defaultCatalogModelId("anthropic", oauth)).toBe("claude-sonnet-5-5");
+    expect(defaultCatalogModelId("anthropic", oauth)).toBe("claude-sonnet-5-6");
     expect(defaultCatalogModelId("anthropic", "sk-ant-api03-test")).toBe("claude-haiku-5-5");
   });
 });
@@ -265,7 +265,7 @@ describe("defaultCatalogModelId", () => {
 describe("subscriptionSignInChoice", () => {
   it("runs the plan's stronger model when the key default was left in place", () => {
     expect(subscriptionSignInChoice("anthropic", "claude-haiku-5-5", null)).toEqual({
-      modelId: "claude-opus-5-5",
+      modelId: "claude-opus-5-6",
       thinkingLevel: "low",
     });
     expect(subscriptionSignInChoice("openai-codex", undefined, undefined)).toEqual({

@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
-import { i18n } from "@lingui/core";
 import type { Deferred } from "@krypton/core/test-async";
 import { deferred, flush } from "@krypton/core/test-async";
+import { i18n } from "@lingui/core";
 import type { ComponentProps, ReactNode } from "react";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -50,6 +50,9 @@ vi.mock("./SpacePolicySettings", () => ({ SpacePolicySettings: () => null }));
 
 const client = vi.hoisted(() => ({
   spaceSettings: { browser: vi.fn(async () => null) },
+  browserSync: {
+    status: vi.fn(async () => ({ enabled: false, connection: null, sites: [] })),
+  },
   spaces: {},
   bots: { list: async (): Promise<{ id: string; name: string }[]> => [] },
 }));
@@ -79,6 +82,7 @@ async function render(props: Partial<Props>) {
         {...props}
       />,
     );
+    await flush();
   });
 }
 

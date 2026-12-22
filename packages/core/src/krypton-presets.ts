@@ -414,7 +414,7 @@ export const KRYPTON_CHIEF_PRESET = KRYPTON_PRESETS[0] as KryptonPreset;
  * Chief's best match across whatever subscriptions, routers and API keys the user has.
  */
 export const KRYPTON_DEV_TEAM_MODEL_RULES =
-  "Model and effort for this team: if I have a Claude subscription connected, give every developer the newest Claude Sonnet 5 model (Sonnet 5.5 today) with high effort, and every QA tester Claude Opus 5.5 with medium effort. With any other mix of subscriptions, routers and API keys, pick the closest match from what I have connected: the strongest coding model at high effort for developers, and a careful, strong reviewing model at medium effort for QA testers. Give bots in the same role the same model.";
+  "Model and effort for this team: if I have a Claude subscription connected, give every developer the newest Claude Sonnet 5 model (Sonnet 5.6 today) with high effort, and every QA tester Claude Opus 5.6 with medium effort. With any other mix of subscriptions, routers and API keys, pick the closest match from what I have connected: the strongest coding model at high effort for developers, and a careful, strong reviewing model at medium effort for QA testers. Give bots in the same role the same model.";
 
 function rolePreset(id: string): KryptonPreset {
   const role = KRYPTON_PRESETS.find((entry) => entry.id === id);

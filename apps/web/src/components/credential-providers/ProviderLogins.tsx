@@ -1,5 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { Trans, useLingui } from "@lingui/react/macro";
+
 import type { BotSecretMetadata, ProviderLogin, SettingsScope } from "@krypton/contracts";
 import { itemHttpsSites, neverAnswered } from "@krypton/contracts";
 import { siteHost } from "@krypton/core";
@@ -13,6 +13,7 @@ import {
   Input,
   OptionSelect,
 } from "@krypton/ui-web";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useId, useState } from "react";
@@ -276,11 +277,7 @@ function ProviderLoginPage({
               type="button"
               variant="ghost"
               disabled={locked}
-              onClick={() => {
-                setTitle(login.title);
-                setNote(login.note);
-                setEditing(false);
-              }}
+              onClick={() => setEditing(false)}
             >
               <Trans>Cancel</Trans>
             </Button>
@@ -364,7 +361,11 @@ function ProviderLoginPage({
             variant="secondary"
             data-testid="vault-item-edit"
             disabled={locked}
-            onClick={() => setEditing(true)}
+            onClick={() => {
+              setTitle(login.title);
+              setNote(login.note);
+              setEditing(true);
+            }}
           >
             <Trans>Edit</Trans>
           </Button>

@@ -1,5 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import type { AgentRuntimeEvent } from "@krypton/adapter-kit";
+import type { ProviderTrouble } from "@krypton/contracts";
+import { ProviderTroubleSchema } from "@krypton/contracts";
 import {
   createStreamingRedactor,
   isBackgroundRunTrigger,
@@ -8,20 +10,16 @@ import {
 } from "@krypton/core";
 import { RunHistoryWriteError, recordUsage, runLeaseTopic } from "@krypton/db";
 import { bestEffort, getLogger } from "@krypton/logging";
-import { computerIdleSleepEnabled, providerKeepsHome } from "../../computers/computer-idle.js";
-import { sandboxKindCapabilities } from "../../computers/sandbox/sandbox-kind-capabilities.js";
 import { isStrategicInitiativeRun } from "../../routines/strategic-initiative.js";
 import { withRuntimeCleanup } from "../../runtime/runtime-stream.js";
 import { snapshotReply } from "../assembly/reply-snapshot.js";
-import { workspaceSaveTarget } from "../assembly/run-computer.js";
+import { handbackSaveTarget } from "../assembly/run-computer.js";
 import type { RunContext } from "../assembly/run-context.js";
 import { saveTurnForHandback } from "../assembly/run-context.js";
 import { publishMessage } from "../assembly/run-messages.js";
 import { isExactNoResponse } from "../assembly/silent-reply.js";
 import { requeueComputerRun, requeueInterruptedRun } from "../lifecycle/run-lifecycle.js";
 import { subagentMarksUnread } from "../lifecycle/run-notifications.js";
-import type { ProviderTrouble } from "@krypton/contracts";
-import { ProviderTroubleSchema } from "@krypton/contracts";
 import {
   canPublishDurableNarration,
   flushProgress,
@@ -511,20 +509,6 @@ async function onSteered(ctx: RunContext, event: RuntimeEvent<"steered">) {
   reply.turnStartedAtMs = now;
   reply.steeringReplyPending = true;
   reply.narrationStatus = undefined;
-}
-
-export async function handbackSaveTarget(ctx: RunContext) {
-  const ref = ctx.computer.lazy.ready;
-  const checkpoint = ctx.computer.checkpoint;
-  if (!checkpoint.hasLocalChanges()) return checkpoint.pendingTarget();
-  if (
-    ref &&
-    computerIdleSleepEnabled() &&
-    sandboxKindCapabilities(ref.kind).serverHomeMount === "never" &&
-    (await bestEffort("run.check_home_persistence", providerKeepsHome(ctx.deps.sandbox, ref)))
-  )
-    return workspaceSaveTarget(ctx.computer.stored.id, ref);
-  return undefined;
 }
 
 /**

@@ -11,6 +11,7 @@ import { RELEASED_CONTROL, stoppedComputer } from "@krypton/core";
 import type { PrismaClient, ThreadEvents } from "@krypton/db";
 import {
   computerServesBot,
+  Prisma,
   recordComputerRunEnd,
   retryWhileDatabaseUnavailable,
   runsOnComputer,
@@ -26,7 +27,11 @@ import {
   isAbandonedLifecycleClaim,
   isLongAbandonedClaim,
 } from "./computer-execution-lease.js";
-import { failedReplacementState } from "./computer-recovery.js";
+import {
+  ComputerRecoveryRequiredError,
+  failedReplacementState,
+  needsOriginalDisk,
+} from "./computer-recovery.js";
 import { checkpointComputerWorkspace } from "./computer-workspace.js";
 import { isSandboxGoneError } from "./sandbox/sandbox-errors.js";
 import {
@@ -232,21 +237,21 @@ export async function retireComputer(
   const inUse = claimIsAbandoned
     ? null
     : await (existing.maintenanceId === context.operationId
-    ? deps.prisma.computerExecutionLease.findFirst({
-        where: { computerId, expiresAt: { gt: new Date() } },
-        select: { id: true },
-      })
-    : deps.prisma.run.findFirst({
-        where: {
-          ...computerReplacementRuns(),
-          AND: [runsOnComputer(existing)],
-        },
-        select: { id: true },
-      })
-  ).catch(async (error) => {
-    await releaseClaim();
-    throw error;
-  });
+        ? deps.prisma.computerExecutionLease.findFirst({
+            where: { computerId, expiresAt: { gt: new Date() } },
+            select: { id: true },
+          })
+        : deps.prisma.run.findFirst({
+            where: {
+              ...computerReplacementRuns(),
+              AND: [runsOnComputer(existing)],
+            },
+            select: { id: true },
+          })
+      ).catch(async (error) => {
+        await releaseClaim();
+        throw error;
+      });
   if (inUse) {
     await releaseClaim();
     throw new ComputerBusyError();
@@ -334,9 +339,9 @@ export async function retireComputer(
           },
         );
       } catch (error) {
-        // A gone sandbox has nothing left to checkpoint; the replacement restores
-        // the last recorded revision instead of failing the whole replacement.
         if (exported || (!isSandboxGoneError(error) && mode !== "recover")) throw error;
+        if (mode === "update" && needsOriginalDisk(existing))
+          throw new ComputerRecoveryRequiredError();
         getLogger().warn("computer.checkpoint_skipped", {
           "computer.id": computerId,
           "bot.id": botId,
@@ -346,6 +351,8 @@ export async function retireComputer(
           reason: isSandboxGoneError(error) ? "sandbox_gone" : "checkpoint_failed",
         });
       }
+      // A boot during export invalidates the snapshot before it can be committed.
+      if (exported && revision === undefined) throw new ComputerBusyError();
       if (revision !== undefined) {
         const recorded = await deps.prisma.computer.updateMany({
           where: { id: computerId, state: "suspending", updatedAt: claimStamp },
@@ -383,6 +390,7 @@ export async function retireComputer(
         // The replacement is a new machine; damage to the old one is no reason to hold it back.
         autoRecoveredAt: null,
         restoreRetryAt: null,
+        homeSaveLimit: Prisma.DbNull,
         diskUsedBytes: null,
         diskFreeBytes: null,
         diskDismissedPercent: null,

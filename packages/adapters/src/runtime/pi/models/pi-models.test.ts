@@ -813,11 +813,11 @@ describe("recommended model and effort per provider (Krypton fork)", () => {
     expect(defaultCatalogModelId("openrouter", "sk-or-test")).toBe(OPENROUTER_DEFAULT_MODEL_ID);
   });
 
-  it("starts a Claude subscription sign-in on Sonnet 5.5 at medium, a key on the key map", () => {
+  it("starts a Claude subscription sign-in on Sonnet 5.6 at medium, a key on the key map", () => {
     const signIn = SIGN_IN_MODELS.anthropic!;
-    expect(signIn).toEqual({ id: "claude-sonnet-5-5", thinking: "medium" });
+    expect(signIn).toEqual({ id: "claude-sonnet-5-6", thinking: "medium" });
     const entry = catalog.find((item) => item.provider === "anthropic" && item.id === signIn.id);
-    expect(entry, "the catalog lists Sonnet 5.5").toBeDefined();
+    expect(entry, "the catalog lists Sonnet 5.6").toBeDefined();
     expect(entry!.thinkingLevels).toContain(signIn.thinking);
     expect(recommendedCatalogThinking("anthropic", signIn.id)).toBe("medium");
     // The key default is unchanged.

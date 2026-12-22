@@ -257,6 +257,7 @@ COPY --chmod=644 krypton-memory-policy.json /etc/brave/policies/managed/krypton-
 COPY --chmod=644 krypton-memory-policy.json /etc/opt/chrome/policies/managed/krypton-memory.json
 ENV KRYPTON_BROWSER_RENDERER_LIMIT=8
 COPY --chmod=644 page_secrets.py /usr/local/lib/krypton/page_secrets.py
+COPY --chmod=644 session_hydrate.py /usr/local/lib/krypton/session_hydrate.py
 COPY --chmod=644 krypton-browser.desktop /usr/share/applications/krypton-browser.desktop
 # Every type start.sh would register for krypton-browser, so a boot whose home does not
 # override them skips the slow xdg-mime and xdg-settings calls.
@@ -290,6 +291,7 @@ RUN ldconfig \
   && sed -i 's/\r$//' /usr/local/bin/krypton-computer /usr/local/lib/krypton-user-env.sh /usr/local/bin/krypton-computer-control /usr/local/bin/krypton-browser /usr/local/bin/krypton-focus-or-launch /usr/local/bin/krypton-page-browser /usr/local/bin/krypton-tabs \
     /usr/local/bin/krypton-browser-egress \
     /usr/local/lib/krypton/page_secrets.py \
+    /usr/local/lib/krypton/session_hydrate.py \
     /etc/krypton/fluxbox/init /etc/krypton/fluxbox/apps /etc/krypton/fluxbox/menu \
     /etc/profile.d/krypton-local-bin.sh /etc/xdg/mimeapps.list
 # Agent-authored scripts often use the unversioned name. Keep it on the installed Python 3.

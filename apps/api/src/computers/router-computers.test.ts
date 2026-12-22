@@ -2,8 +2,6 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { onError } from "@orpc/server";
-import { RPCHandler } from "@orpc/server/fetch";
 import { SandboxFileTooLargeError } from "@krypton/adapter-kit";
 import * as adapters from "@krypton/adapters";
 import {
@@ -15,6 +13,8 @@ import {
 import type { Actor } from "@krypton/contracts";
 import { openScreenCapability } from "@krypton/core/node/screen-capability";
 import type { PrismaClient } from "@krypton/db";
+import { onError } from "@orpc/server";
+import { RPCHandler } from "@orpc/server/fetch";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RouterDeps } from "../router.js";
 import { appHandler, createRouter, handle } from "../router-test-support.js";
@@ -895,7 +895,7 @@ describe("computer terminal and file transfer", () => {
     "answers 400 when %s is given a path that leaves the workspace",
     async (procedure) => {
       const { sandbox, call } = setup(controlled);
-      await expect(call(procedure, { path: "../x" })).resolves.toMatchObject({
+      await expect(call(procedure, { path: "../../../x" })).resolves.toMatchObject({
         status: 400,
         body: { json: { code: "BAD_REQUEST", message: "Path escapes the computer workspace" } },
       });

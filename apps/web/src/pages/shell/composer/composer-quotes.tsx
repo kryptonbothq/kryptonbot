@@ -1,9 +1,10 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { useLingui } from "@lingui/react/macro";
+
 import type { ThreadMessage } from "@krypton/contracts";
 import { REPLY_QUOTE_COMMENT_MAX_LENGTH } from "@krypton/contracts";
 import { Button, Popover, PopoverContent, PopoverTrigger } from "@krypton/ui-web";
 import { Textarea } from "@krypton/ui-web/components/ui/textarea";
+import { useLingui } from "@lingui/react/macro";
 import { Pencil, TextQuote, X } from "lucide-react";
 import { useId, useState } from "react";
 import { useDismissOnEscape } from "../chat/chat-context";
@@ -119,7 +120,6 @@ function Citation({
             data-testid="quote-comment"
             value={quote.comment ?? ""}
             maxLength={REPLY_QUOTE_COMMENT_MAX_LENGTH}
-            placeholder={t`Add an optional comment…`}
             aria-label={t`Comment on: ${excerpt}`}
             dir="auto"
             onChange={(event) => actions.comment(index, event.target.value)}

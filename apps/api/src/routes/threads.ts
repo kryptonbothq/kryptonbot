@@ -32,19 +32,20 @@ import {
   isUniqueViolation,
   loadMessageAuthor,
   lockSpaceGroup,
+  readCodeModeActivity,
   runAsTenant,
   storedMessageBlocks,
   THREAD_LOCK_TRANSACTION_OPTIONS,
   touchGroupUpdatedAt,
   withTransactionRetry,
 } from "@krypton/db";
-import { ORPCError } from "@orpc/server";
 import { bestEffort } from "@krypton/logging";
+import { ORPCError } from "@orpc/server";
 import { HANG_UP_PROMPT } from "../bots/hidden-turns.prompt.js";
 import { assertTeachingSendAllowed, teachingHoldsChat } from "../bots/taught-skills.js";
+import { createReplyPage } from "../content/reply-page.js";
 import { threadContextUsage } from "../krypton-context-usage.js"; // Krypton fork hook
 import { reportKryptonMessage } from "../krypton-message-report.js"; // Krypton fork hook
-import { createReplyPage } from "../content/reply-page.js";
 import {
   createRoutineTestRun,
   manualRoutineInstructions,
@@ -362,6 +363,9 @@ export function threadsRoutes(ctx: RouterContext) {
         await clearThreadCart(deps.prisma, target.threadId, input.only);
         return { ok: true };
       }),
+      codeModeActivity: authed.threads.codeModeActivity.handler(({ context, input }) =>
+        readCodeModeActivity(deps.prisma, context.actor, input.messageId, input.threadId),
+      ),
       messages: authed.threads.messages.handler(async ({ context, input }) => {
         const target = await resolveThreadTarget(deps.prisma, context.actor, input, {
           includeArchived: true,

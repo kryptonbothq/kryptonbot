@@ -189,7 +189,7 @@ export function defaultCatalogModelId(
   const entries = offeredCatalog(listAvailablePiCatalog(authByProvider)).filter(
     (item) => item.provider === canonicalPiProviderId(provider),
   );
-  // Krypton fork: a subscription sign-in starts on its own model (Claude: Sonnet 5.5).
+  // Krypton fork: a subscription sign-in starts on its own model (Claude: Sonnet 5.6).
   const signIn =
     authKind === "oauth"
       ? entries.find((item) => item.id === SIGN_IN_MODELS[canonicalPiProviderId(provider)]?.id)

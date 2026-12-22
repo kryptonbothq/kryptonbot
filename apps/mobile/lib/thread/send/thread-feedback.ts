@@ -1,5 +1,5 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
-import { t } from "@lingui/core/macro";
+
 import type { AgentSkillCatalogEntry, RpcPath } from "@krypton/contracts";
 import type { ComposerMention, resolveComposerSendPlan } from "@krypton/core";
 import {
@@ -11,6 +11,7 @@ import {
   retryDelayMs,
 } from "@krypton/core";
 import { bestEffort } from "@krypton/logging/best-effort";
+import { t } from "@lingui/core/macro";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { RpcOptions, rpc } from "../../api/api";
 import type { PickedAttachment } from "../../composer/pick-attachments";
@@ -178,7 +179,8 @@ export async function deliverSend(
     : undefined;
   // Runs already saved for this nonce return no message; the plain send saves or replays it.
   const accepted = sent ?? (await request("threads/send", message));
-  attempt.acceptedRun = { runId: accepted.runId, taskId: accepted.taskId };
+  if (accepted.runId && accepted.taskId)
+    attempt.acceptedRun = { runId: accepted.runId, taskId: accepted.taskId };
   return accepted.seq;
 }
 
@@ -358,8 +360,11 @@ function save(attempts: SendAttempt[]) {
   }, false);
 }
 function changed() {
-  unsentSends = [...unsentSends];
   if (restored && config) save(waiting());
+  notifyWatchers();
+}
+function notifyWatchers() {
+  unsentSends = [...unsentSends];
   for (const watcher of watchers) watcher();
 }
 function inScope(attempt: SendAttempt) {
@@ -476,7 +481,9 @@ export function sendWaitingMessages(force = false): Promise<void> {
         const attempt = unsentSends.find((a) => a.state === "queued" && inScope(a));
         if (!attempt) break;
         attempt.state = "pending";
-        changed();
+        // Pending is stored as queued. Retry storage only for sends still in memory.
+        if (unsentSends.some(isMemoryOnlySend)) changed();
+        else notifyWatchers();
         // A result from before a session change is stale even once the new scope is ready.
         const dispatched = config.scope();
         const stale = () => !inScope(attempt) || config?.scope() !== dispatched;

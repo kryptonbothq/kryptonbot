@@ -1,6 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { randomUUID } from "node:crypto";
-import { createRouterClient, ORPCError, onError } from "@orpc/server";
 import type { JobPublisher } from "@krypton/adapter-kit";
 import { taskCallbackJob } from "@krypton/adapter-kit";
 import {
@@ -24,6 +23,7 @@ import {
   spacePaused,
   visibleBotWhere,
 } from "@krypton/db";
+import { createRouterClient, ORPCError, onError } from "@orpc/server";
 import { listedBotAvatar } from "../bots/bot-avatar-file.js";
 import { clientErrorStatus } from "../client-error-status.js";
 import type { createRouter } from "../router.js";
@@ -261,7 +261,7 @@ export function createBotAccess(deps: BotAccessDeps) {
 
   async function ownTaskId(
     actor: Actor,
-    sent: { threadId: string; clientNonce: string; taskId: string },
+    sent: { threadId: string; clientNonce: string; taskId?: string },
   ): Promise<{ taskId: string; seq: number | undefined }> {
     const own = await runAsTenant(actor, () => ownSentTask(prisma, actor, sent));
     if (!own)

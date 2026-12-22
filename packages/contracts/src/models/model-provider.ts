@@ -31,8 +31,8 @@ export function storedPiProviderIds(provider: string): string[] {
 
 /**
  * A subscription sign-in starts on a stronger model than the provider's key default: Claude
- * sign-in runs Sonnet 5.5 at medium; an Anthropic API key keeps the key map.
+ * sign-in runs Sonnet 5.6 at medium; an Anthropic API key keeps the key map.
  */
 export const SIGN_IN_MODELS: Readonly<Record<string, { id: string; thinking: "medium" }>> = {
-  anthropic: { id: "claude-sonnet-5-5", thinking: "medium" },
+  anthropic: { id: "claude-sonnet-5-6", thinking: "medium" },
 };

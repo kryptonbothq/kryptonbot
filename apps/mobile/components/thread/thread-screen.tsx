@@ -1,9 +1,7 @@
-import { ph } from "@lingui/core/macro";
-import { useLingui } from "@lingui/react/macro";
 import type { AgentSkillCatalogEntry } from "@krypton/contracts";
 import {
-  answerableAskMessageIds,
   activeThreadRuns,
+  answerableAskMessageIds,
   buildComposerMentionOptions,
   chatUserBubbleColors,
   isComposingProgress,
@@ -24,6 +22,8 @@ import { replyPageDescription } from "@krypton/i18n/page-review";
 import { modelRetryLabel } from "@krypton/i18n/run-error";
 import { workingFallback } from "@krypton/i18n/working-label";
 import { bestEffort } from "@krypton/logging/best-effort";
+import { ph } from "@lingui/core/macro";
+import { useLingui } from "@lingui/react/macro";
 import { Stack, useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import {
@@ -323,11 +323,17 @@ export function Thread({ sessionEpoch, userId }: { sessionEpoch: number; userId:
   // The group's members in its order, once the chat or its group list has loaded them; the
   // title seats the inbox's copy until then.
   const groupMembers = threadGroupMembers(groupId, snap, mentionGroups);
+  const spaceId = uploadConfig?.spaceId;
+  const people = useScreenQuery(rpcQuery("spaces/members/list", { spaceId: spaceId ?? "" }), {
+    enabled: inGroup && Boolean(spaceId),
+  }).data?.members;
   const composerMentionTargets = useMemo(
     () =>
       buildComposerMentionOptions({
         query: "",
         includeEveryone: inGroup,
+        people,
+        myUserId: userId,
         currentGroupId: groupId,
         groupMemberNames: groupMembers?.map((member) => member.name),
         groupMemberBotIds: groupMembers?.map((member) => member.botId),
@@ -351,6 +357,8 @@ export function Thread({ sessionEpoch, userId }: { sessionEpoch: number; userId:
     [
       groupId,
       groupMembers,
+      people,
+      userId,
       inGroup,
       locale,
       mentionBots,

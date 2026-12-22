@@ -1,6 +1,5 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace; sleeping and waking preview.
-import { ph } from "@lingui/core/macro";
-import { useLingui } from "@lingui/react/macro";
+
 import { useTimeout } from "@krypton/chat-ui/hooks";
 import type { ComputerMode, ComputerReleaseReason } from "@krypton/contracts";
 import { isComputerAllowanceUsed } from "@krypton/contracts";
@@ -16,11 +15,14 @@ import {
 } from "@krypton/core";
 import { backupLimitNotice, computerPreviewPlaceholder } from "@krypton/i18n/computer-preview";
 import { computerLabel } from "@krypton/i18n/computer-usage";
+import { ph } from "@lingui/core/macro";
+import { useLingui } from "@lingui/react/macro";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import type { RefObject } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   AppState,
   Modal,
   Pressable,
@@ -39,12 +41,12 @@ import {
 import { WebView } from "react-native-webview";
 import { ComputerKeyboardBar } from "../components/computers/computer-keyboard-bar";
 import { ComputerModePicker } from "../components/computers/computer-mode-picker";
+import { useKryptonComputerSleep } from "../components/krypton-computer-sleep-view"; // Krypton fork hook
 import { GlassIconButton } from "../components/native/glass-icon-button";
 import { NativeActionButton } from "../components/native/native-action-button";
 import { currentApiBase, rpc } from "../lib/api/api";
 import { errorText } from "../lib/api/user-error";
 import { stacksAtTextScale } from "../lib/appearance/text-scale";
-import { useKryptonComputerSleep } from "../components/krypton-computer-sleep-view"; // Krypton fork hook
 import { allowsWebCheckout } from "../lib/billing/store-billing";
 import {
   COMPUTER_LIFECYCLE_TIMEOUT_MS,
@@ -618,11 +620,13 @@ export default function Computer() {
         )}
       </View>
       {backup ? (
-        <View style={{ marginTop: 16, gap: 4 }}>
-          <Text style={{ color: tokens.warning }}>{backup.reason}</Text>
-          {backup.detail ? (
-            <Text style={{ color: tokens.mutedForeground }}>{backup.detail}</Text>
-          ) : null}
+        <View style={{ marginTop: 16, alignItems: "flex-start" }}>
+          <Text style={{ color: tokens.warning }}>{backup.summary}</Text>
+          <NativeActionButton
+            label={t`How to fix`}
+            prominence="plain"
+            onPress={() => Alert.alert(backup.summary, backup.start)}
+          />
         </View>
       ) : null}
       {computer?.diskFullPercent !== undefined ? (

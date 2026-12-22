@@ -24,6 +24,7 @@ export const TurnCacheSchema = z.object({
     .object({
       route: z.string().length(64),
       system: z.string().length(64),
+      sections: z.record(z.string(), z.string().length(64)).optional(),
       tools: z.string().length(64),
       history: z.string().length(64),
       latest: z
@@ -107,11 +108,14 @@ export interface TurnDiagnostic {
     | "partial"
     | "retained";
   earlierReply?: boolean;
+  imagePrefix?: boolean;
+  latestHint?: TurnCacheMiss | "absent" | "route" | "system" | "tools" | "expired" | "clock-skew";
   hintMiss?: TurnCacheMiss;
   ageMs?: number;
   previousInputTokens?: number;
   routeChanged?: boolean;
   systemChanged?: boolean;
+  changedSections?: string[];
   toolsChanged?: boolean;
   historyChanged?: boolean;
   latestTurnChanged?: boolean;
@@ -167,37 +171,48 @@ export function lastHistoryIndex(messages: readonly Message[]) {
   );
 }
 
+export function containsImage(message: Message) {
+  return Array.isArray(message.content) && message.content.some((part) => part.type === "image");
+}
+
 export function makeTurnCache(
-  config: AgentRunModel,
+  request: AgentRunRequest,
   lastRequest: { model: Model<Api>; startedAt: number; inputTokens?: number },
   sent: Context & { head: string },
   hash: (message: Message) => string,
   shortenedResults: Iterable<Message>,
 ): TurnCache {
+  const config = request.model;
   const shortened = new Set(shortenedResults);
+  const lastHistory = lastHistoryIndex(sent.messages);
+  // Image turns replay from current authorized media, never from a saved transcript.
+  const messages =
+    lastHistory >= 0 && sent.messages.some((m, i) => i > lastHistory && containsImage(m))
+      ? sent.messages.slice(0, lastHistory + 1)
+      : sent.messages;
   // These edits can precede a checkpoint. The original worker's object identities
   // do not survive the round trip, but the message tags do.
-  const stripped = sent.messages.flatMap((message, i) =>
+  const stripped = messages.flatMap((message, i) =>
     "kryptonRemovedThinking" in message ? [i] : [],
   );
-  const hashes = sent.messages.map(hash);
-  const lastHistory = lastHistoryIndex(sent.messages);
+  const hashes = messages.map(hash);
+  const latest = hashes.filter((_, i) => i > lastHistory && sent.messages[i]?.role !== "system");
   const prefix =
-    lastHistory < 0
+    !latest.length || lastHistory < 0
       ? undefined
       : turnDigest(config, lastRequest.model, sent.head, hashes.slice(0, lastHistory + 1));
-  const latest = hashes.filter((_, i) => i > lastHistory && sent.messages[i]?.role !== "system");
   return {
     startedAt: lastRequest.startedAt,
-    count: sent.messages.length,
+    count: messages.length,
     digest: turnDigest(config, lastRequest.model, sent.head, hashes),
     diagnostics: {
       ...turnComponents(config, lastRequest.model, sent, hashes),
+      sections: request.turnCheckpoint ? undefined : request.instructionDigests,
       latest: latest.length ? { count: latest.length, digest: digest(latest), prefix } : undefined,
       inputTokens: lastRequest.inputTokens,
     },
     ...(stripped.length ? { stripped } : {}),
-    shortened: sent.messages.flatMap((message, i) =>
+    shortened: messages.flatMap((message, i) =>
       shortened.has(message) || "kryptonShortened" in message ? [i] : [],
     ),
   };
@@ -212,6 +227,15 @@ export function turnHistorySignals(history: AgentRunRequest["history"]) {
     hasRecall: notes.some((m) => m.content.startsWith(`${RECALLED_MEMORY_LEAD} `)),
     hasSummary: notes.some((m) => m.content.startsWith(COMPACTED_LEAD)),
   };
+}
+
+// Compare with the latest reply even when we try an older matching prefix.
+// Report only section names supplied by the current request builder.
+function changedInstructions(reply: CachedReply, request: AgentRunRequest, system: string) {
+  const old = reply[turnCache]?.diagnostics;
+  const current = request.instructionDigests;
+  if (!old?.sections || old.system === system || !current) return;
+  return Object.keys(current).filter((key) => current[key] !== old.sections?.[key]);
 }
 
 // Reconstruct only from this run's authorized messages. A changed tool, instruction,
@@ -248,26 +272,59 @@ export function warmHistory(
   // Choose one candidate, then verify the whole prefix against authorized history.
   const system = ctx.messages.filter((message) => message.role === "system");
   const current = turnComponents(config, model, { ...ctx, messages: system }, system.map(hash));
-  const candidate = ctx.messages.findLastIndex((message: CachedReply) => {
+  const now = built.cacheRequest.startedAt;
+  // Unknown protocols only create hints after measured reuse or writes.
+  const retention = turnRetentionMs(model, config.cacheCapabilities) ?? 300_000;
+  let latestHint: TurnDiagnostic["latestHint"];
+  let candidate: number | undefined;
+  let fallback: number | undefined;
+  // A slow request can finish last even though its cache has already expired.
+  for (let i = last; i >= 0; i--) {
+    const message = ctx.messages[i] as CachedReply;
     const hint = message[turnCache];
-    if (message.role !== "assistant" || !hint) return false;
-    const old = hint.diagnostics;
-    if (!old) return true; // Older hints still get full digest verification.
-    return (
-      old.route === current.route && old.system === current.system && old.tools === current.tools
-    );
-  });
-  const end = candidate < 0 ? last : candidate;
+    if (message.role !== "assistant" && !hint) continue;
+    const old = hint?.diagnostics;
+    if (!hint) latestHint ??= message[turnCacheMiss] ?? "absent";
+    else if (old && old.route !== current.route) latestHint ??= "route";
+    else if (old && old.system !== current.system) latestHint ??= "system";
+    else if (old && old.tools !== current.tools) latestHint ??= "tools";
+    else {
+      fallback ??= i;
+      if (now !== undefined && hint.startedAt > now) latestHint ??= "clock-skew";
+      else if (now !== undefined && now - hint.startedAt >= retention) latestHint ??= "expired";
+      else {
+        candidate = i;
+        break;
+      }
+    }
+  }
+  // Image turns carry their hint on the prompt, before any fresh media or tool results.
+  let latest = last;
+  if (!(ctx.messages[last] as CachedReply)[turnCache]) {
+    for (let i = last - 1; i >= 0; i--) {
+      const entry = ctx.messages[i] as CachedReply;
+      if (entry.role === "assistant") break;
+      if (entry.role === "user") {
+        if (entry[turnCache]) latest = i;
+        break;
+      }
+    }
+  }
+  const end = candidate ?? fallback ?? latest;
   const reply = ctx.messages[end] as CachedReply;
   const prior = reply[turnCache];
   if (!prior) return { reason: "no-hint", hintMiss: reply[turnCacheMiss] };
-  if (built.cacheRequest.startedAt === undefined) return { reason: "no-clock" };
-  const age = built.cacheRequest.startedAt - prior.startedAt;
-  // For unknown protocols only a measured read or write creates a hint. Limit speculation to
-  // a short follow-up, without advertising a provider retention guarantee.
-  const retention = turnRetentionMs(model, config.cacheCapabilities) ?? 300_000;
+  if (now === undefined) return { reason: "no-clock" };
+  const age = now - prior.startedAt;
   const stats = {
-    ...(end !== last && { earlierReply: true }),
+    ...(reply.role === "user"
+      ? { imagePrefix: true }
+      : end !== last && { earlierReply: true, latestHint }),
+    changedSections: changedInstructions(
+      ctx.messages[latest] as CachedReply,
+      request,
+      current.system,
+    ),
     ageMs: age,
     previousInputTokens: prior.diagnostics?.inputTokens,
   };
@@ -336,7 +393,10 @@ export function warmHistory(
     const tail = messages.slice(verified);
     if (tail.some((message, i) => message !== fresh[fresh.length - tail.length + i]))
       return { ...stats, reason: "selection" };
-    messages = withoutThinkingFrom(messages, verified === prior.count ? verified + 1 : verified);
+    messages = withoutThinkingFrom(
+      messages,
+      verified === prior.count && reply.role === "assistant" ? verified + 1 : verified,
+    );
   }
   if (messages.length === fresh.length && messages.every((message, i) => message === fresh[i]))
     return {

@@ -1,11 +1,17 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { Trans, useLingui } from "@lingui/react/macro";
+
 import type { CollectionField, CollectionRecord } from "@krypton/contracts";
-import { entryDayKeys, localDateKey, monthGridDays, startOfDayLocal } from "@krypton/core";
+import {
+  collectionRecordTitle,
+  entryDayKeys,
+  localDateKey,
+  monthGridDays,
+  startOfDayLocal,
+} from "@krypton/core";
 import { Button } from "@krypton/ui-web";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
-import { collectionRecordTitle } from "./record-format";
 
 export function CollectionCalendarView({
   fields,

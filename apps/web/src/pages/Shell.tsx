@@ -28,8 +28,8 @@ import { desktopBridge } from "../lib/platform/desktop";
 import { useDesktopMacApps } from "../lib/platform/desktop-mac-apps";
 import { usePreloadRecoveryState } from "../lib/platform/preload-recovery";
 import { botsSidebarDensityPreference } from "../lib/preferences/bots-sidebar-density-pref";
-import { providerStallBlocked, useProviderStall } from "../lib/provider-stall"; // Krypton fork hook
 import { chatPreferencesQuery, useChatPreferences } from "../lib/preferences/chat-preferences";
+import { providerStallBlocked, useProviderStall } from "../lib/provider-stall"; // Krypton fork hook
 import { queryClient, spaceQueries } from "../lib/query/query";
 import type { RpcClient } from "../lib/query/rpc";
 import { createSpaceRpc, rpcForSpace, selectedSpaceId } from "../lib/query/rpc";
@@ -63,8 +63,8 @@ import { useComposerModelShortcuts } from "./shell/composer/use-composer-model-s
 import { ComputerPanel } from "./shell/computers/computer-panel";
 import { useComputerControls, useComputerState } from "./shell/computers/use-computer";
 import { HostComputerPrompt } from "./shell/host-computer-prompt";
-import { WorkingTasksPopover } from "./shell/run-task-list"; // Krypton fork hook
 import { usePointAsk } from "./shell/point-ask/use-point-ask";
+import { WorkingTasksPopover } from "./shell/run-task-list"; // Krypton fork hook
 import { KeyboardShortcuts, ShellDialogs, useShellDialogs } from "./shell/shell-dialogs";
 import { AppOverlays, ComputerOverlay, SettingsOverlays } from "./shell/shell-overlays";
 import { isApplePlatform } from "./shell/shell-shortcuts";
@@ -460,11 +460,12 @@ function SpaceShell({ inbox }: { inbox: ReturnType<typeof useInboxNavigation> })
     ) : undefined;
   const sideChats = useSideChats(rpc, userId, view, setPanel);
   const { composerMentionTargets, footerLogos, setFooterLogos } = useComposerMentions({
+    spaceId: openSpaceId,
+    userId,
     rpc,
     queries,
     bots,
     groups,
-    inGroup,
     groupId,
     integrationsOpen: overlay?.kind === "integrations",
     initialBotsLoaded,

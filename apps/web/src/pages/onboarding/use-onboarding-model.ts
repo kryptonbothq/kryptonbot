@@ -1,6 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 
-import { useLingui } from "@lingui/react/macro";
 import type { BillingStatus, HeldCreditAmount } from "@krypton/contracts";
 import {
   DEFAULT_MONTHLY_CREDIT_AMOUNT,
@@ -9,6 +8,7 @@ import {
   modelHeadersInput,
   modelRoutingInput,
   OPENAI_COMPATIBLE_PROVIDER_ID,
+  offeredCreditAmounts,
   openAiCompatibleConnectReady,
   providerDisplayName,
   SIGN_IN_MODELS,
@@ -21,6 +21,7 @@ import {
   popularModelProvidersFirst,
 } from "@krypton/core";
 import { localizeModelEntry } from "@krypton/i18n/model-provider";
+import { useLingui } from "@lingui/react/macro";
 import { useMemo, useState } from "react";
 import { useBilling } from "../../components/billing/SubscriptionGate";
 import { useCopyText } from "../../lib/copy-text";
@@ -280,7 +281,7 @@ export function useOnboardingModel({
     const nextModelId =
       nextProvider === OPENAI_COMPATIBLE_PROVIDER_ID
         ? ""
-        : // A subscription sign-in starts on its own model (Claude: Sonnet 5.5).
+        : // A subscription sign-in starts on its own model (Claude: Sonnet 5.6).
           pickCatalogModelId(
             catalog,
             nextProvider,
@@ -360,6 +361,7 @@ export function useOnboardingModel({
     saveModel,
     funding,
     needsPlan,
+    creditAmounts: offeredCreditAmounts(billing),
     amount,
     setAmount,
     offerCredits,

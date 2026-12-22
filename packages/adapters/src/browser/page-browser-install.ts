@@ -47,10 +47,21 @@ export function installAgentBrowserCommand(): string {
 export function installPageBrowserFilesCommand(): string {
   const wrapper = computerFile("krypton-page-browser");
   const secrets = computerFile("page_secrets.py");
-  const version = createHash("sha256").update(wrapper).update("\0").update(secrets).digest("hex");
-  // One archive, so both files change together.
+  const hydrate = computerFile("session_hydrate.py");
+  const version = createHash("sha256")
+    .update(wrapper)
+    .update("\0")
+    .update(secrets)
+    .update("\0")
+    .update(hydrate)
+    .digest("hex");
+  // One archive, so all helper files change together.
   const archive = gzipSync(
-    JSON.stringify({ "krypton-page-browser": wrapper, "page_secrets.py": secrets }),
+    JSON.stringify({
+      "krypton-page-browser": wrapper,
+      "page_secrets.py": secrets,
+      "session_hydrate.py": hydrate,
+    }),
     { level: 9 },
   ).toString("base64");
   const unpack = [
@@ -58,6 +69,7 @@ export function installPageBrowserFilesCommand(): string {
     "files = json.loads(gzip.decompress(sys.stdin.buffer.read()))",
     "os.makedirs('/usr/local/lib/krypton', exist_ok=True)",
     "for name, mode, target in (('page_secrets.py', 0o644, '/usr/local/lib/krypton/page_secrets.py'),",
+    "                           ('session_hydrate.py', 0o644, '/usr/local/lib/krypton/session_hydrate.py'),",
     "                           ('krypton-page-browser', 0o755, '/usr/local/bin/krypton-page-browser')):",
     "    with open(target + '.new', 'w', encoding='utf-8') as file:",
     "        file.write(files[name])",

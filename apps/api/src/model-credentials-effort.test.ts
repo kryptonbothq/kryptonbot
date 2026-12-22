@@ -19,9 +19,9 @@ describe("startingThinking", () => {
     expect(startingThinking({ ...base, provider: "xai", defaultModel: "grok-4.7" })).toBe("medium");
   });
 
-  it("starts a Claude sign-in's Sonnet 5.5 at medium", () => {
+  it("starts a Claude sign-in's Sonnet 5.6 at medium", () => {
     expect(
-      startingThinking({ ...base, provider: "anthropic", defaultModel: "claude-sonnet-5-5" }),
+      startingThinking({ ...base, provider: "anthropic", defaultModel: "claude-sonnet-5-6" }),
     ).toBe("medium");
   });
 

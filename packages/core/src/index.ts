@@ -79,6 +79,8 @@ export * from "./calls/voice-chat-groups.js";
 export * from "./calls/voice-response.js";
 export * from "./calls/voice-timing.js";
 export * from "./changelog/product-changelog.js";
+export * from "./chat-context-usage.js";
+export * from "./collections/record-format.js";
 export * from "./composer/composer-draft-key.js";
 export * from "./composer/composer-mention-bindings.js";
 export * from "./composer/composer-mention-picker.js";
@@ -93,6 +95,7 @@ export * from "./computers/home-versions.js";
 export * from "./computers/page-source-feed.js";
 export * from "./computers/private-surface.js";
 export * from "./computers/screen-reconnect.js";
+export * from "./data-transfer/index.js";
 export * from "./deployment/compose-update.js";
 export * from "./deployment/env-flag.js";
 export * from "./deployment/self-update.js";
@@ -113,6 +116,8 @@ export * from "./integrations/mcp-server-update.js";
 export * from "./integrations/mcp-source-presets.js";
 export * from "./integrations/plugin-catalog.js";
 export * from "./integrations/vault.js";
+export * from "./krypton-presets.js"; // Krypton fork hook
+export * from "./krypton-rebrand.js"; // Krypton fork hook
 export * from "./locale/device-timezone.js";
 export * from "./locale/text-direction.js";
 export * from "./locale/translate.js";
@@ -188,6 +193,7 @@ export {
 } from "./primitives/time.js";
 export * from "./primitives/user-error.js";
 export * from "./primitives/utf8.js";
+export * from "./provider-logos.js";
 export * from "./routines/inbound-routine.js";
 export * from "./routines/routine-dispatch.js";
 export * from "./routines/routine-draft.js";
@@ -213,8 +219,3 @@ export * from "./threads/thread-message-updates.js";
 export * from "./threads/thread-scroll.js";
 export * from "./threads/thread-snapshot-events.js";
 export * from "./threads/thread-subscription.js";
-export * from "./chat-context-usage.js";
-export * from "./data-transfer/index.js";
-export * from "./krypton-presets.js"; // Krypton fork hook
-export * from "./krypton-rebrand.js"; // Krypton fork hook
-export * from "./provider-logos.js";

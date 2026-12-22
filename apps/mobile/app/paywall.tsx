@@ -1,13 +1,11 @@
 // Modified for the Krypton fork, October 2026: Terms link points at the Krypton terms page.
 import { MenuView } from "@expo/ui/community/menu";
-import { ph } from "@lingui/core/macro";
-import { useLingui } from "@lingui/react/macro";
-import type { BillingStatus, ByokInterval } from "@krypton/contracts";
+import type { BillingStatus, ByokInterval, ModelCreditAmount } from "@krypton/contracts";
 import {
   AI_PRIVACY_URL,
   DEFAULT_MONTHLY_CREDIT_AMOUNT,
-  MODEL_CREDIT_AMOUNTS,
   ModelCreditAmountSchema,
+  offeredCreditAmounts,
   paymentOverdue,
   SELF_HOST_URL,
 } from "@krypton/contracts";
@@ -15,6 +13,8 @@ import { canDeleteOrganization } from "@krypton/core";
 import { writeSaved } from "@krypton/core/query";
 import { formatBillingAmount, planUsageLabel } from "@krypton/i18n/billing";
 import { botColors, botEyeColor, typeScale } from "@krypton/ui-tokens";
+import { ph } from "@lingui/core/macro";
+import { useLingui } from "@lingui/react/macro";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import type { ComponentProps, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -61,7 +61,6 @@ import {
 } from "../lib/spaces/organizations";
 import { confirmUnsentSendLoss } from "../lib/thread/send/unsent-send-warning";
 
-type Amount = (typeof MODEL_CREDIT_AMOUNTS)[number];
 type SymbolName = ComponentProps<typeof NativeSymbol>["android"];
 
 const TERMS_URL = "https://krypton.bot/terms";
@@ -89,7 +88,7 @@ export default function Paywall() {
   const router = useRouter();
   const dismissible = useLocalSearchParams<{ dismissible?: string }>().dismissible === "1";
   const [plan, setPlan] = useState<Plan>("byok");
-  const [amount, setAmount] = useState<Amount>(DEFAULT_MONTHLY_CREDIT_AMOUNT);
+  const [amount, setAmount] = useState<ModelCreditAmount>(DEFAULT_MONTHLY_CREDIT_AMOUNT);
   const [interval, setByokInterval] = useState<ByokInterval>("month");
   const [deleteOpen, setDeleteOpen] = useState(false);
   const webCheckout = allowsWebCheckout();
@@ -154,7 +153,12 @@ export default function Paywall() {
   const store = showPlay ? offers.data : null;
   const checkout = useSave({
     save: async (
-      input: { before: BillingStatus; plan: Plan; amount: Amount; interval: ByokInterval },
+      input: {
+        before: BillingStatus;
+        plan: Plan;
+        amount: ModelCreditAmount;
+        interval: ByokInterval;
+      },
       send,
     ) => {
       const { before, plan, amount, interval } = input;
@@ -591,7 +595,7 @@ export default function Paywall() {
                 label: t`${ph({ price: creditPrice })} / month`,
                 control: (
                   <MenuView
-                    actions={MODEL_CREDIT_AMOUNTS.map((value) => {
+                    actions={offeredCreditAmounts(status).map((value) => {
                       const usage = planUsageLabel(value, dateLocale);
                       return {
                         id: String(value),

@@ -1,6 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { Trans, useLingui } from "@lingui/react/macro";
-import { ORPCError } from "@orpc/client";
+
 import type { BillingStatus, ByokInterval, ByokTier, HeldCreditAmount } from "@krypton/contracts";
 import {
   byokTierChangeOffered,
@@ -11,6 +10,7 @@ import {
   isCancelledTrial,
   MODEL_CREDIT_AMOUNTS,
   ModelCreditAmountSchema,
+  offeredCreditAmounts,
 } from "@krypton/contracts";
 import {
   formatComputerHoursLeft,
@@ -35,6 +35,8 @@ import {
   SectionHeading,
   toast,
 } from "@krypton/ui-web";
+import { Trans, useLingui } from "@lingui/react/macro";
+import { ORPCError } from "@orpc/client";
 import { RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { analyticsSurface } from "../../lib/platform/desktop";
@@ -485,6 +487,7 @@ export function ModelCreditsSettings({
             <CreditAmountSelect
               monthly
               compact
+              offered={offeredCreditAmounts(status)}
               value={amount}
               held={
                 recurring
@@ -595,6 +598,7 @@ export function ModelCreditsSettings({
             </DialogDescription>
           </DialogHeader>
           <CreditAmountSelect
+            offered={offeredCreditAmounts(status)}
             value={topupAmount}
             onChange={(next) => setTopupAmount(ModelCreditAmountSchema.parse(next))}
           />

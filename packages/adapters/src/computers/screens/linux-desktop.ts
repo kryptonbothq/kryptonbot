@@ -301,10 +301,15 @@ export class LinuxDesktop {
         [
           `DISPLAY=${layout.display}`,
           `KRYPTON_CDP_PORT=${layout.debugPort}`,
+          ...(request.command === "hydrate_session"
+            ? [`KRYPTON_BROWSER_PROFILE=${shellQuote(browserProfilePathForScreen(key, env))}`]
+            : []),
           // Uploads are confined to the bot's home, which is the workspace here.
           `HOME=${shellQuote(env.workspaceDir)}`,
           "KRYPTON_BROWSER_ARGS_STDIN=1",
-          ...(request.command !== "purchase_check" && this.host.browserVmMemory
+          ...(request.command !== "purchase_check" &&
+          request.command !== "hydrate_session" &&
+          this.host.browserVmMemory
             ? ["KRYPTON_BROWSER_VM_MEMORY=1"]
             : []),
           "/usr/local/bin/krypton-page-browser",

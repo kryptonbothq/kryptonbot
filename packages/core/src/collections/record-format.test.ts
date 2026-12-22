@@ -1,7 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import type { CollectionField } from "@krypton/contracts";
 import { describe, expect, it } from "vitest";
-import { formatFieldValue } from "./record-format";
+import { formatFieldValue } from "./record-format.js";
 
 describe("formatFieldValue", () => {
   it("shows option labels for a multi-select field instead of option ids", () => {
@@ -25,6 +25,11 @@ describe("formatFieldValue", () => {
     expect(formatFieldValue(field, "2026-12-01T99:00:00Z", "Yes", "No")).toBe(
       "2026-12-01T99:00:00Z",
     );
+  });
+
+  it("shows an object value as JSON instead of [object Object]", () => {
+    const field: CollectionField = { id: "meta", name: "Meta", type: "text" };
+    expect(formatFieldValue(field, { a: 1 }, "Yes", "No")).toBe('{"a":1}');
   });
 
   it("shows a date saved with a time as a readable day", () => {
