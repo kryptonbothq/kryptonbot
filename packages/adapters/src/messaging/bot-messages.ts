@@ -108,6 +108,32 @@ export async function loadBotMessageContext(
   };
 }
 
+/** Krypton fork: the updates that joined this run's turn, oldest first; see peer-update-batch.ts. */
+export async function loadJoinedPeerUpdates(
+  prisma: PrismaClient,
+  run: { id: string; threadId: string; botId: string; createdAt?: Date },
+) {
+  const joined = await prisma.run.findMany({
+    where: {
+      threadId: run.threadId,
+      botId: run.botId,
+      trigger: "bot_message",
+      status: "completed",
+      delegatedFromRunId: run.id,
+      // Only newer updates join a turn.
+      createdAt: { gte: run.createdAt },
+    },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    select: { sourceMessageId: true },
+  });
+  const contexts = [];
+  for (const { sourceMessageId } of joined) {
+    const context = await loadBotMessageContext(prisma, sourceMessageId);
+    if (context) contexts.push(context);
+  }
+  return contexts;
+}
+
 const DELIVERY_ACTIVITY_LOOKBACK = 100;
 
 /** Bots named in a resolution error; a large Space must not turn one tool result into a wall. */
@@ -206,9 +232,9 @@ export async function messageBot(
     return { ok: false as const, error: BOT_MESSAGE_TOO_LONG };
   }
 
-  const sourceContext = await loadBotMessageContext(deps.prisma, run.sourceMessageId);
+  const runContext = await loadBotMessageContext(deps.prisma, run.sourceMessageId);
   const intent = input.intent ?? "request";
-  const hop = nextBotMessageHop(sourceContext?.hop);
+  const hop = nextBotMessageHop(runContext?.hop);
 
   const candidates = await deps.prisma.bot.findMany({
     where: { spaceId: run.spaceId, archivedAt: null },
@@ -238,6 +264,13 @@ export async function messageBot(
   if (target.id === sender.id) return { ok: false as const, error: "a bot cannot message itself" };
   const route = await botMessageRoute(deps.prisma, run, target);
   if ("error" in route) return { ok: false as const, error: route.error };
+  // Krypton fork: a turn can hold updates from several bots; a reply links to its recipient's own.
+  const sourceContext =
+    runContext && runContext.fromBotId !== target.id
+      ? ((await loadJoinedPeerUpdates(deps.prisma, run)).findLast(
+          (context) => context.fromBotId === target.id,
+        ) ?? runContext)
+      : runContext;
   const returnFrom = options?.returnFrom;
   const returnsToSender =
     returnFrom !== undefined &&

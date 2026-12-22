@@ -898,6 +898,20 @@ async function finalizeRunOnce(
       },
     });
     if (terminal.count !== 1) return null;
+    if (input.outcome === "failed") {
+      // Krypton fork: updates from other bots that joined this turn were not dealt with either;
+      // see peer-update-batch.ts.
+      await tx.run.updateMany({
+        where: {
+          threadId,
+          botId,
+          trigger: "bot_message",
+          status: "completed",
+          delegatedFromRunId: input.runId,
+        },
+        data: { status: "failed", error: input.error },
+      });
+    }
     if (input.outcome === "completed") await input.enqueueWorkspaceSave?.(tx);
     await tx.externalEffect.deleteMany({
       where: {

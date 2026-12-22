@@ -20,6 +20,7 @@ import { latestEndedDate } from "../../memory/memory-expiry.js";
 import { reportRecallFailure } from "../../memory/memory-failures.js";
 import { runRecallQuery } from "../../memory/recall-query.js";
 import { PARTIAL_REPLY_NOTE } from "../../messaging/automated-messages.prompt.js";
+import { loadJoinedPeerUpdates } from "../../messaging/bot-messages.js";
 import {
   historyWindowSize,
   selectCompactedHistory,
@@ -396,12 +397,16 @@ export async function loadTurnContext(
     messagingChannelRun ||
     runAllowsSilentEmpty(run.trigger) ||
     (Boolean(parts.records.conversationThread.groupId) && run.trigger === "follow_up");
+  // Krypton fork: with no reply from the model, every update in the turn still reaches the chat.
+  const joinedUpdates = peerMessage ? await loadJoinedPeerUpdates(deps.prisma, run) : [];
   const emptyResponseText = peerMessage
     ? peerMessage.intent === "result" ||
       peerMessage.intent === "status" ||
       peerMessage.intent === "question" ||
       peerMessage.repliesToRequest
-      ? `Update from ${peerMessage.fromBotName}: ${peerMessage.text}`
+      ? [peerMessage, ...joinedUpdates]
+          .map((update) => `Update from ${update.fromBotName}: ${update.text}`)
+          .join("\n\n")
       : DELEGATED_EMPTY_NOTICE
     : undefined;
   const capabilities = semanticMemory?.describe().capabilities;

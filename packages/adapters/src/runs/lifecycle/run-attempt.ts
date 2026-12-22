@@ -43,6 +43,7 @@ import type { resolveConnectedRunModel } from "../turn/run-model.js";
 import type { TakeoverContinuePlan } from "../turn/takeover-resume.js";
 import { takeoverContinuePlan } from "../turn/takeover-resume.js";
 import { wakeRun } from "../wakeups/wake-run.js";
+import { joinWaitingPeerUpdates } from "./peer-update-batch.js";
 import { claimRun, finishRunAttempt, renewRunLease, requeueComputerRun } from "./run-lifecycle.js";
 
 const RUN_HEARTBEAT_MS = 60_000;
@@ -114,6 +115,11 @@ export async function claimRunAttempt(deps: ExecutorDeps, run: ContinuableRun, w
   if (deps.stoppingSignal?.aborted || deps.shutdownSignal?.aborted) return;
   const claimed = await claimRun(deps, run, workerId);
   if (!claimed) return;
+  // Krypton fork: updates waiting behind this one share its turn. Without them it runs alone.
+  await bestEffort(
+    "join waiting bot updates",
+    joinWaitingPeerUpdates(deps, run, { workerId, fence: claimed.fence }),
+  );
   const claim = { run, runId: run.id, workerId, ...claimed, takeover };
   let started: Awaited<ReturnType<typeof startClaimedAttempt>>;
   let setupFailure: { error: unknown } | undefined;

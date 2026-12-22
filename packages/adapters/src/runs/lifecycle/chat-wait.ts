@@ -1,13 +1,15 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import {
   APP_CONNECTION_FOLLOW_UP_NONCE_PREFIX,
+  botMessageContext,
   CHAT_WAITING_RUN_TRIGGERS,
   isAppConnectionFollowUp,
+  isQuietPeerUpdate,
   PERSON_RUN_TRIGGERS,
   QUEUE_HOLDING_RUN_STATUSES,
 } from "@krypton/core";
-import type { Prisma } from "@krypton/db";
-import { HOLDS_CHAT, handQueuedRunToWorkingRun } from "@krypton/db";
+import type { Prisma, PrismaClient } from "@krypton/db";
+import { HOLDS_CHAT, handQueuedRunToWorkingRun, storedMessageBlocks } from "@krypton/db";
 import { bestEffort, getLogger } from "@krypton/logging";
 import { dueRoutineHandoverPrompt } from "../../routines/routine-conversation.prompt.js";
 import type { ExecutorDeps } from "../executor/executor-deps.js";
@@ -26,6 +28,7 @@ interface ChatWaitingRun {
   taskId: string;
   trigger: string;
   clientNonce: string | null;
+  sourceMessageId: string | null;
   status: string;
   startedAt: Date | null;
   wakeAt: Date | null;
@@ -35,6 +38,22 @@ interface ChatWaitingRun {
 
 function waitsForChat(run: Pick<ChatWaitingRun, "trigger" | "clientNonce">) {
   return CHAT_WAITING_TRIGGERS.includes(run.trigger) || isAppConnectionFollowUp(run);
+}
+
+/**
+ * Krypton fork: a status, FYI or result from another bot. It asks for no work, so unlike a request
+ * it may run beside other work in its chat; see busyRunWhere.
+ */
+export async function isPeerUpdateRun(
+  prisma: Pick<PrismaClient, "message">,
+  run: { trigger: string; sourceMessageId: string | null },
+): Promise<boolean> {
+  if (run.trigger !== "bot_message" || !run.sourceMessageId) return false;
+  const source = await prisma.message.findUnique({
+    where: { id: run.sourceMessageId },
+    select: { id: true, blocks: true },
+  });
+  return source ? isQuietPeerUpdate(botMessageContext(storedMessageBlocks(source))?.intent) : false;
 }
 
 export function isWaitingForFirstChatTurn(
@@ -54,8 +73,11 @@ export function isWaitingForFirstChatTurn(
 export function claimWaitsForChat(
   run: Pick<ChatWaitingRun, "id" | "botId" | "trigger" | "createdAt">,
   now: Date,
+  peerUpdate = false,
 ): Prisma.RunWhereInput {
-  const chatFree: Prisma.RunWhereInput = { thread: { runs: { none: busyRunWhere(run, now) } } };
+  const chatFree: Prisma.RunWhereInput = {
+    thread: { runs: { none: busyRunWhere(run, now, peerUpdate) } },
+  };
   if (run.trigger !== "routine") return chatFree;
   return { OR: [{ routine: { is: { inChat: false } } }, chatFree] };
 }
@@ -73,13 +95,20 @@ const PERSON_TURN: Prisma.RunWhereInput = {
 /**
  * Another run in the chat is under way, or due and ahead of this one: queued earlier, or a
  * person's turn, since someone waiting for an answer goes before work queued for the bot.
+ *
+ * Krypton fork: other work holds a teammate's update for CHAT_WAIT_MS at most, as with a scheduled
+ * task. Updates still take their turns one at a time.
  */
 function busyRunWhere(
   run: Pick<ChatWaitingRun, "id" | "botId" | "createdAt">,
   now: Date,
+  peerUpdate: boolean,
 ): Prisma.RunWhereInput {
   return {
     id: { not: run.id },
+    ...(peerUpdate && now.getTime() >= run.createdAt.getTime() + CHAT_WAIT_MS
+      ? { trigger: "bot_message" }
+      : {}),
     botId: run.botId,
     status: { in: [...QUEUE_HOLDING_RUN_STATUSES] },
     ...HOLDS_CHAT,
@@ -115,9 +144,10 @@ export async function holdRunForChat(deps: ExecutorDeps, run: ChatWaitingRun): P
   const now = new Date();
   // Not due yet: its wake comes back here.
   if (run.wakeAt && run.wakeAt > now) return;
+  const peerUpdate = await isPeerUpdateRun(deps.prisma, run);
   const chatBusy = async () =>
     (await deps.prisma.run.findFirst({
-      where: { threadId: run.threadId, ...busyRunWhere(run, new Date()) },
+      where: { threadId: run.threadId, ...busyRunWhere(run, new Date(), peerUpdate) },
       select: { id: true },
     })) !== null;
   if (!(await chatBusy())) return;

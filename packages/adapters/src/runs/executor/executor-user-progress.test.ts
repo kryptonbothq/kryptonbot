@@ -74,6 +74,7 @@ vi.mock("../lifecycle/run-notifications.js", async (importOriginal) => ({
 }));
 
 vi.mock("../../messaging/bot-messages.js", () => ({
+  loadJoinedPeerUpdates: vi.fn(async () => []),
   loadBotMessageContext: vi.fn(async () => ({
     fromBotId: "caller",
     fromBotName: "Caller",

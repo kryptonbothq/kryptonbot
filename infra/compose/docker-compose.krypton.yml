@@ -65,8 +65,25 @@ services:
     # Official entrypoint needs to initialize its private volume as postgres.
     cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     pids_limit: 200
-    mem_limit: 2g
-    memswap_limit: 2g
+    # Same tuning as docker-compose.prod.yml; the image defaults cache only 128 MB.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=${POSTGRES_SHARED_BUFFERS:-1GB}
+      - -c
+      - effective_cache_size=${POSTGRES_EFFECTIVE_CACHE_SIZE:-2GB}
+      - -c
+      - work_mem=8MB
+      - -c
+      - maintenance_work_mem=256MB
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - effective_io_concurrency=200
+    # Parallel queries share memory here; Docker's default is 64 MB.
+    shm_size: 256m
+    mem_limit: 2560m
+    memswap_limit: 2560m
     environment:
       POSTGRES_USER: krypton
       POSTGRES_DB: krypton

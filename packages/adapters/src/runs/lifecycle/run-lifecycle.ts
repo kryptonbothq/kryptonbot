@@ -55,6 +55,7 @@ import { continueRunClaimFence, TAKEOVER_RESUME_CHECKPOINTS } from "../turn/take
 import { wakeRun } from "../wakeups/wake-run.js";
 import {
   claimWaitsForChat,
+  isPeerUpdateRun,
   isWaitingForFirstChatTurn,
   startRunsWaitingOnChat,
 } from "./chat-wait.js";
@@ -554,6 +555,7 @@ export async function claimRun(
     threadId: string;
     trigger: string;
     clientNonce: string | null;
+    sourceMessageId: string | null;
     status: string;
     checkpoint: string | null;
     leaseFence: number;
@@ -566,6 +568,7 @@ export async function claimRun(
   // A Space being deleted starts nothing; its runs wait for the deletion to end or be called
   // off. Lock in Space, thread, run order.
   const waitsForChat = isWaitingForFirstChatTurn(run);
+  const peerUpdate = waitsForChat && (await isPeerUpdateRun(deps.prisma, run));
   const leaseRun = () =>
     deps.prisma.$transaction(
       async (tx) => {
@@ -580,7 +583,7 @@ export async function claimRun(
           where: {
             id: run.id,
             ...continueRunClaimFence(run),
-            ...(waitsForChat ? { AND: [claimWaitsForChat(run, now)] } : {}),
+            ...(waitsForChat ? { AND: [claimWaitsForChat(run, now, peerUpdate)] } : {}),
             OR: [
               { status: "queued", OR: [{ wakeAt: null }, { wakeAt: { lte: now } }] },
               // Human waits only resume on an explicit wake (answer or due retry), never a stale continue.

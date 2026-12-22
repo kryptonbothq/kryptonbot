@@ -60,7 +60,8 @@ export function ActiveBotGlyph({
   const [open, setOpen] = useState(false);
   const inner = (
     <>
-      <GroupAvatar members={bots} size={28} />
+      {/* Krypton fork: one face per bot; its queued messages are listed in the tasks popover. */}
+      <GroupAvatar members={[...new Map(bots.map((bot) => [bot.botId, bot])).values()]} size={28} />
       <span
         key={label}
         dir="auto"
