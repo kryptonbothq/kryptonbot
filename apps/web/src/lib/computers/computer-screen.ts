@@ -1,7 +1,7 @@
 import { isLocalhostOrLoopbackIp } from "@krypton/contracts";
 import { COMPUTER_SCREEN_PATH } from "@krypton/contracts/content-security-policy";
+import { screenProbeStatus, sliceWellFormed } from "@krypton/core";
 import { t } from "@lingui/core/macro";
-import { sliceWellFormed } from "@krypton/core";
 import { errorText } from "../query/user-error";
 
 export interface ComputerScreenResult {
@@ -184,7 +184,7 @@ export function screenFrameError(message: ScreenFrameMessage, fallback: string):
  * and `redirect: "manual"` hides that as an opaque redirect the probe would treat as a failed
  * screen. Other schemes, such as an embedded screen ticket, stay cookie-less.
  */
-function screenProbeCredentials(url: string): RequestCredentials {
+function screenProbeCredentials(url: string): "omit" | "same-origin" {
   const pageHref = pageLocationHref();
   if (!pageHref) return "omit";
   try {
@@ -235,23 +235,12 @@ export async function probeScreen(
  * The screen page's status through the proxy's access check, or null if it couldn't be asked.
  * Only the status is read; the body is dropped unread.
  */
-export async function probeScreenStatus(
+export function probeScreenStatus(
   url: string,
   fetchImpl: typeof fetch = fetch,
   signal?: AbortSignal,
 ): Promise<number | null> {
-  try {
-    const response = await fetchImpl(url, {
-      credentials: screenProbeCredentials(url),
-      cache: "no-store",
-      redirect: "manual",
-      signal,
-    });
-    void response.body?.cancel().catch(() => undefined);
-    return response.type === "opaqueredirect" ? 0 : response.status;
-  } catch {
-    return null;
-  }
+  return screenProbeStatus(url, { fetchImpl, signal, credentials: screenProbeCredentials(url) });
 }
 
 /**

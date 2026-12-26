@@ -14,6 +14,7 @@ import {
 import { Trans, useLingui } from "@lingui/react/macro";
 import { ArchiveRestore, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
+import { useRef } from "react";
 import type { createSpaceRpc } from "../../../lib/query/rpc";
 import { SidebarShelf } from "./sidebar-shelf";
 
@@ -36,6 +37,7 @@ export function ArchivedChats({
   setDeleteGroupTarget: (group: Group) => void;
 }) {
   const { t } = useLingui();
+  const restoring = useRef(new Set<string>());
   if (archivedBots.length + archivedGroups.length === 0 || showSpaceSearch) return null;
   const row = (
     key: string,
@@ -46,16 +48,21 @@ export function ArchivedChats({
     canManage = true,
   ) => {
     const onRestore = async () => {
+      if (restoring.current.has(key)) return;
+      restoring.current.add(key);
+      let restored = false;
       try {
         await restore();
-      } catch {
-        toast.error(t`Could not restore chat. Try again.`);
-        return;
-      }
-      try {
+        restored = true;
         await refreshBots(true);
       } catch {
-        toast.error(t`Chat restored, but the list could not refresh.`);
+        toast.error(
+          restored
+            ? t`Chat restored, but the list could not refresh.`
+            : t`Could not restore chat. Try again.`,
+        );
+      } finally {
+        restoring.current.delete(key);
       }
     };
     return (

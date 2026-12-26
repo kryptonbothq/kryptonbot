@@ -1,10 +1,11 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { Trans, useLingui } from "@lingui/react/macro";
+
 import type { AppIcon } from "@krypton/contracts";
 import { APP_ICONS, isAppIcon } from "@krypton/contracts";
 import { appIconLabel } from "@krypton/i18n/app-icon";
 import { ToggleGroup, ToggleGroupItem, toast } from "@krypton/ui-web";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Trans, useLingui } from "@lingui/react/macro";
+import { useQuery } from "@tanstack/react-query";
 import { useId } from "react";
 import { SettingsRow } from "../../components/settings/SettingsRows";
 import type { KryptonDesktop } from "../../lib/platform/desktop";
@@ -24,13 +25,12 @@ export function AppIconPicker() {
 function DesktopAppIconPicker({ bridge }: { bridge: NonNullable<KryptonDesktop["appIcon"]> }) {
   const { t } = useLingui();
   const labelId = useId();
-  const queryClient = useQueryClient();
   const { data: saved } = useQuery({ queryKey: APP_ICON_KEY, queryFn: () => bridge.get() });
   const change = useSave({
     save: async (icon: AppIcon) => {
       if (!(await bridge.set(icon))) throw new Error("The desktop app kept its icon.");
     },
-    onSaved: (_done, icon) => queryClient.setQueryData(APP_ICON_KEY, icon),
+    write: (_saved, icon, set) => set(APP_ICON_KEY, () => icon),
     // The bridge's reason is for logs, not the screen.
     onFailed: () => toast.error(t`Couldn't change the app icon`),
   });

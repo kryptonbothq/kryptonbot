@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { deferred } from "@krypton/core/test-async";
 import type { Frame, Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 import { captureScreenshot } from "../helpers/helpers";
@@ -52,6 +53,20 @@ test("an MCP server's app shows its tool result in the chat", async ({ page }, t
       await captureScreenshot(page, testInfo, `mcp-app-${theme}-${viewport.name}`);
     }
   }
+});
+
+test("a loading app holds its place until it starts", async ({ page }) => {
+  const ready = deferred<void>();
+  await page.route("**/api/artifacts/*", async (route) => {
+    await ready.promise;
+    await route.fulfill({ body: appHtml, contentType: "text/html;profile=mcp-app" });
+  });
+  await page.goto(fixture);
+  const placeholder = page.getByTestId("mcp-app").locator('[data-slot="skeleton"]');
+  await expect(placeholder.first()).toBeVisible();
+  ready.resolve();
+  await expect(page.locator('iframe[title="Forecast"]')).toBeVisible();
+  await expect(placeholder).toHaveCount(0);
 });
 
 test("an app with nothing to show leaves no empty card", async ({ page }) => {

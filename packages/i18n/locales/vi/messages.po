@@ -20542,7 +20542,6 @@ msgstr "Máy tính của bạn đã kết nối mạng cục bộ. Hãy khởi �
 msgid "Your plan requires your own AI. Krypton credits are billed immediately and your current plan won’t renew."
 msgstr "Gói của bạn yêu cầu AI của riêng bạn. Tín dụng Krypton sẽ được tính phí ngay lập tức và gói hiện tại của bạn sẽ không được gia hạn."
 
-
 #: packages/i18n/src/computer-preview.ts
 msgid "{excess, plural, one {Backup skipped. Move at least # file out of the workspace.} other {Backup skipped. Move at least # files out of the workspace.}}"
 msgstr "{excess, plural, other {Đã bỏ qua sao lưu. Hãy chuyển ít nhất # tệp ra khỏi không gian làm việc.}}"
@@ -20688,3 +20687,401 @@ msgstr "Connect Chrome extension"
 #: apps/web/src/pages/settings/SpaceBrowserSyncSetting.tsx
 msgid "Paste this secret code in the Krypton Browser Sync extension in Chrome. Nothing is uploaded until you choose sites in Chrome. Synced sessions are available only on your personal Krypton computers."
 msgstr "Paste this secret code in the Krypton Browser Sync extension in Chrome. Nothing is uploaded until you choose sites in Chrome. Synced sessions are available only on your personal Krypton computers."
+
+
+#: apps/mobile/app/paywall.tsx
+msgid "{price} in AI credits each month"
+msgstr "{price} tín dụng AI mỗi tháng"
+
+#. placeholder {0}: activeCollection.name
+#: apps/mobile/app/collections/index.tsx
+#: apps/web/src/pages/space/Collections.tsx
+msgid "Add records to the \"{0}\" list: "
+msgstr "Thêm bản ghi vào danh sách \"{0}\": "
+
+#: apps/mobile/components/bots/bot-email.tsx
+msgid "Allow recipient"
+msgstr "Cho phép người nhận"
+
+#: apps/mobile/components/cards/AskTitle.tsx
+#: packages/i18n/src/approval-action.ts
+msgid "Allow recipients for this bot"
+msgstr "Cho phép các người nhận cho trợ lý này"
+
+#: apps/mobile/components/bots/bot-email.tsx
+msgid "Allowed recipient"
+msgstr "Người nhận được phép"
+
+#: apps/web/src/components/BotEmailAddressField.tsx
+msgid "Allowed recipients"
+msgstr "Những người nhận được phép"
+
+#: apps/web/src/pages/auth/Paywall.tsx
+msgid "Back to plans"
+msgstr "Quay lại các gói"
+
+#: apps/mobile/app/paywall.tsx
+msgid "Bring your own AI"
+msgstr "Dùng AI của riêng bạn"
+
+#: apps/mobile/app/page-share.tsx
+#: apps/web/src/components/pages/SharePopover.tsx
+msgid "Can view"
+msgstr "Được xem"
+
+#: apps/web/src/pages/integrations/IntegrationCallback.tsx
+msgid "Checkout canceled"
+msgstr "Đã hủy thanh toán"
+
+#: apps/web/src/pages/integrations/IntegrationCallback.tsx
+msgid "Checkout complete"
+msgstr "Thanh toán hoàn tất"
+
+#: apps/web/src/pages/auth/Paywall.tsx
+msgid "Checkout link"
+msgstr "Liên kết thanh toán"
+
+#: apps/web/src/pages/auth/Paywall.tsx
+msgid "Copy checkout link"
+msgstr "Sao chép liên kết thanh toán"
+
+#: apps/mobile/lib/thread/send/thread-send.ts
+#: apps/web/src/pages/shell/composer/diagnose-reply.tsx
+msgid "Copy failed"
+msgstr "Sao chép thất bại"
+
+#: apps/mobile/lib/thread/send/thread-send.ts
+#: apps/web/src/pages/shell/composer/diagnose-reply.tsx
+msgid "Copy report"
+msgstr "Sao chép báo cáo"
+
+#: apps/mobile/lib/thread/send/thread-send.ts
+#: apps/web/src/pages/shell/composer/diagnose-reply.tsx
+msgid "Could not load diagnostics"
+msgstr "Không thể tải dữ liệu chẩn đoán"
+
+#: apps/mobile/app/collections/index.tsx
+msgid "Could not load lists."
+msgstr "Không thể tải danh sách."
+
+#: apps/mobile/components/bots/bot-email.tsx
+#: apps/web/src/components/BotEmailAddressField.tsx
+msgid "Could not update email recipients"
+msgstr "Không cập nhật được người nhận email"
+
+#: apps/web/src/pages/auth/Paywall.tsx
+msgid "Couldn’t open your browser"
+msgstr "Không thể mở trình duyệt của bạn"
+
+#: apps/mobile/app/collections/index.tsx
+#: apps/web/src/pages/space/Collections.tsx
+msgid "Create a list for "
+msgstr "Tạo danh sách cho "
+
+#: apps/mobile/components/composer/thread-composer.tsx
+#: apps/web/src/pages/shell/composer/composer-mentions.tsx
+msgid "Diagnose reply"
+msgstr "Chẩn đoán phản hồi"
+
+#: apps/web/src/pages/shell/composer/composer-error.tsx
+msgid "Dismiss notice"
+msgstr "Bỏ qua thông báo"
+
+#: apps/web/src/lib/routines/routine-draft.ts
+msgid "Each Space event topic can only be added once."
+msgstr "Mỗi chủ đề sự kiện Không gian chỉ có thể được thêm một lần."
+
+#: apps/mobile/components/models/model-providers.tsx
+#: apps/web/src/pages/model-settings/providers-section.tsx
+msgid "Ends in {days} days"
+msgstr "Kết thúc sau {days} ngày"
+
+#: apps/mobile/components/models/model-providers.tsx
+#: apps/web/src/pages/model-settings/providers-section.tsx
+msgid "Ends today"
+msgstr "Kết thúc hôm nay"
+
+#: apps/mobile/components/models/model-providers.tsx
+#: apps/web/src/pages/model-settings/providers-section.tsx
+msgid "Ends tomorrow"
+msgstr "Kết thúc vào ngày mai"
+
+#: apps/web/src/lib/routines/routine-draft.ts
+msgid "Enter a valid event topic (lowercase letters, numbers, dots, hyphens, or underscores)."
+msgstr "Hãy nhập chủ đề sự kiện hợp lệ (chữ thường, số, dấu chấm, dấu gạch ngang hoặc dấu gạch dưới)."
+
+#: apps/mobile/app/routine.tsx
+msgid "Enter a valid event topic."
+msgstr "Hãy nhập chủ đề sự kiện hợp lệ."
+
+#: apps/mobile/app/page-share.tsx
+#: apps/web/src/components/pages/SharePopover.tsx
+#: packages/i18n/src/page-review.ts
+msgid "Everyone in this Space"
+msgstr "Mọi người trong Không gian này"
+
+#: apps/web/src/pages/auth/Paywall.tsx
+msgid "Finish checkout in your browser"
+msgstr "Hoàn tất thanh toán trong trình duyệt của bạn"
+
+#. placeholder {0}: activeCollection.name
+#: apps/web/src/pages/space/Collections.tsx
+msgid "List: {0}"
+msgstr "Danh sách: {0}"
+
+#: apps/mobile/app/_layout.tsx
+#: apps/mobile/app/collections/index.tsx
+#: apps/web/src/pages/space/Collections.tsx
+#: packages/i18n/src/workspace-apps.ts
+msgid "Lists"
+msgstr "Danh sách"
+
+#: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
+msgid "New bots reply in short texts. You can change this in each bot’s settings."
+msgstr "Các trợ lý mới trả lời bằng tin nhắn ngắn. Bạn có thể thay đổi điều này trong phần cài đặt của từng trợ lý."
+
+#: apps/mobile/components/inbox/account-inboxes.tsx
+msgid "No chats"
+msgstr "Không có hội thoại"
+
+#: apps/mobile/app/collections/index.tsx
+#: apps/web/src/pages/space/Collections.tsx
+msgid "No lists yet"
+msgstr "Chưa có danh sách nào"
+
+#: apps/mobile/lib/thread/send/thread-send.ts
+#: apps/web/src/pages/shell/composer/diagnose-reply.tsx
+msgid "No reply to diagnose"
+msgstr "Không có phản hồi để chẩn đoán"
+
+#: apps/mobile/app/paywall.tsx
+msgid "No subscription found"
+msgstr "Không tìm thấy gói đăng ký"
+
+#: apps/mobile/app/page-share.tsx
+#: apps/web/src/components/pages/SharePopover.tsx
+msgid "Not for pages that show lists"
+msgstr "Không dành cho trang hiển thị danh sách"
+
+#: apps/mobile/app/(settings)/general.tsx
+#: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
+#: apps/web/src/pages/settings/settings-search.ts
+msgid "Notification sounds"
+msgstr "Âm thanh thông báo"
+
+#: apps/web/src/pages/auth/Paywall.tsx
+msgid "Open checkout"
+msgstr "Mở trang thanh toán"
+
+#: apps/mobile/app/calendar/index.tsx
+#: apps/web/src/pages/space/Calendar.tsx
+msgid "Open in Lists"
+msgstr "Mở trong Danh sách"
+
+#: apps/mobile/app/page-share.tsx
+#: apps/web/src/components/pages/SharePopover.tsx
+msgid "People you share with see your lists on this page: {lists}"
+msgstr "Những người bạn chia sẻ sẽ thấy các danh sách của bạn trên trang này: {lists}"
+
+#: apps/mobile/components/bots/bot-email.tsx
+#: apps/web/src/components/BotEmailAddressField.tsx
+msgid "Recipient email"
+msgstr "Email người nhận"
+
+#: apps/mobile/components/bots/bot-email.tsx
+msgid "Remove recipient?"
+msgstr "Xoá người nhận?"
+
+#: apps/mobile/app/routine.tsx
+#: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
+msgid "Remove Space event"
+msgstr "Xoá sự kiện Không gian"
+
+#: apps/mobile/lib/thread/send/thread-send.ts
+#: apps/web/src/pages/shell/composer/diagnose-reply.tsx
+msgid "Reply diagnostics"
+msgstr "Chẩn đoán phản hồi"
+
+#: apps/mobile/app/paywall.tsx
+msgid "Restore purchases"
+msgstr "Khôi phục giao dịch mua"
+
+#: apps/mobile/components/cards/AskTitle.tsx
+#: apps/web/src/components/messages/AskCard.tsx
+msgid "Send email?"
+msgstr "Gửi email?"
+
+#: apps/mobile/app/(settings)/general.tsx
+#: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
+#: apps/web/src/pages/settings/settings-search.ts
+msgid "Short replies in new chats"
+msgstr "Trả lời ngắn trong hội thoại mới"
+
+#: apps/mobile/app/(settings)/account.tsx
+msgid "Show all accounts in inbox"
+msgstr "Hiện tất cả tài khoản trong hộp thư đến"
+
+#: apps/mobile/components/thread/message-row.tsx
+#: apps/web/src/pages/shell/chat/message-hover-actions.tsx
+msgid "Show formatted"
+msgstr "Hiển thị bản đã định dạng"
+
+#: apps/mobile/components/thread/message-row.tsx
+#: apps/web/src/pages/shell/chat/message-hover-actions.tsx
+msgid "Show original"
+msgstr "Hiển thị bản gốc"
+
+#: apps/mobile/app/routine.tsx
+#: apps/web/src/pages/routines/routine-editor/add-trigger-menu.tsx
+#: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
+msgid "Space event"
+msgstr "Sự kiện Không gian"
+
+#: apps/mobile/app/routine.tsx
+msgid "Space event topic"
+msgstr "Chủ đề sự kiện Không gian"
+
+#: apps/mobile/app/paywall.tsx
+msgid "Start free trial on the web"
+msgstr "Bắt đầu dùng thử miễn phí trên web"
+
+#: apps/mobile/app/paywall.tsx
+msgid "Subscribe on the web"
+msgstr "Đăng ký trên web"
+
+#: packages/i18n/src/voice.ts
+msgid "The backup model couldn't answer. Check its credits or switch models."
+msgstr "Mô hình dự phòng không thể trả lời. Hãy kiểm tra tín dụng của mô hình đó hoặc chuyển sang mô hình khác."
+
+#: packages/i18n/src/voice.ts
+msgid "The model couldn't answer. Check your model credits or switch models."
+msgstr "Mô hình không thể trả lời. Hãy kiểm tra tín dụng mô hình của bạn hoặc chuyển sang mô hình khác."
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/run-error.ts
+msgid "The model provider blocked this request. Rephrase it or choose another model."
+msgstr "Nhà cung cấp mô hình đã chặn yêu cầu này. Hãy diễn đạt lại hoặc chọn mô hình khác."
+
+#: apps/mobile/app/collections/index.tsx
+#: apps/web/src/pages/space/Collections.tsx
+msgid "This removes the list and its records."
+msgstr "Thao tác này sẽ xóa danh sách và các bản ghi của nó."
+
+#: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
+msgid "Topic"
+msgstr "Chủ đề"
+
+#: apps/mobile/components/inbox/account-inboxes.tsx
+msgid "Unavailable"
+msgstr "Không khả dụng"
+
+#: apps/mobile/app/paywall.tsx
+msgid "Use an AI subscription or API key."
+msgstr "Dùng gói đăng ký AI hoặc khoá API."
+
+#. placeholder {0}: person.email
+#: apps/mobile/app/page-share.tsx
+#: apps/web/src/components/pages/PagePeople.tsx
+msgid "What {0} can do"
+msgstr "{0} có thể làm gì"
+
+#: apps/mobile/app/page-share.tsx
+#: apps/web/src/components/pages/SharePopover.tsx
+msgid "What everyone in this Space can do"
+msgstr "Mọi người trong Không gian này có thể làm gì"
+
+#: apps/mobile/lib/models/model-sign-in.ts
+#: apps/web/src/pages/shell/composer/composer-error.tsx
+msgid "You're signed in again."
+msgstr "Bạn đã đăng nhập lại."
+
+#: apps/mobile/lib/models/model-sign-in.ts
+#: apps/web/src/pages/shell/composer/composer-error.tsx
+msgid "Your {name} sign-in ends in {days} days."
+msgstr "Đăng nhập {name} của bạn sẽ kết thúc sau {days} ngày."
+
+#: apps/mobile/lib/models/model-sign-in.ts
+#: apps/web/src/pages/shell/composer/composer-error.tsx
+msgid "Your {name} sign-in ends today."
+msgstr "Đăng nhập {name} của bạn sẽ kết thúc hôm nay."
+
+#: apps/mobile/lib/models/model-sign-in.ts
+#: apps/web/src/pages/shell/composer/composer-error.tsx
+msgid "Your {name} sign-in ends tomorrow."
+msgstr "Đăng nhập {name} của bạn sẽ kết thúc vào ngày mai."
+
+#: apps/mobile/lib/models/model-sign-in.ts
+#: apps/web/src/pages/shell/composer/composer-error.tsx
+msgid "Your {name} sign-in expired."
+msgstr "Phiên đăng nhập {name} của bạn đã hết hạn."
+
+#: apps/mobile/app/(settings)/organization/index.tsx
+#: apps/mobile/components/settings/account-deletion.tsx
+#: apps/web/src/components/billing/StoreCancelNotice.tsx
+msgid "Your App Store subscription keeps billing until you cancel it in the App Store."
+msgstr "Gói đăng ký App Store của bạn sẽ tiếp tục bị tính phí cho đến khi bạn huỷ trong App Store."
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/run-error.ts
+msgid "Your model provider signed you out. Sign in again to keep using it."
+msgstr "Nhà cung cấp mô hình đã đăng xuất bạn. Hãy đăng nhập lại để tiếp tục sử dụng."
+
+#: apps/mobile/components/models/model-sign-in-action.tsx
+#: apps/web/src/pages/model-settings/connection-controls.tsx
+msgid "Your sign-in ends in {days} days."
+msgstr "Đăng nhập của bạn sẽ kết thúc sau {days} ngày."
+
+#: apps/mobile/components/models/model-sign-in-action.tsx
+#: apps/web/src/pages/model-settings/connection-controls.tsx
+msgid "Your sign-in ends today."
+msgstr "Đăng nhập của bạn sẽ kết thúc hôm nay."
+
+#: apps/mobile/components/models/model-sign-in-action.tsx
+#: apps/web/src/pages/model-settings/connection-controls.tsx
+msgid "Your sign-in ends tomorrow."
+msgstr "Đăng nhập của bạn sẽ kết thúc vào ngày mai."
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Original"
+msgstr "Nguyên bản"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Minimal"
+msgstr "Tối giản"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Camera"
+msgstr "Máy ảnh"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "None"
+msgstr "Không có"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Headphones"
+msgstr "Tai nghe"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Sprout"
+msgstr "Mầm cây"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Flower"
+msgstr "Hoa"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Beanie"
+msgstr "Mũ len"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/meeting.ts
+msgid "Saving…"
+msgstr "Đang lưu…"

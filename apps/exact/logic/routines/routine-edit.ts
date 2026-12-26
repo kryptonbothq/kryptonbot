@@ -1,7 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import type { Routine, RoutineEventTrigger } from "@krypton/contracts";
 import { modelOptionKey } from "@krypton/core/model-providers";
-import type { CronUnit } from "@krypton/core/routine-presets";
+import type { CronPreset, CronUnit } from "@krypton/core/routine-presets";
 import {
   CRON_FREQ_LABELS,
   CRON_FREQS,
@@ -128,7 +128,7 @@ function draftOf(routine: Routine): Draft {
     name: base.name,
     prompt: base.prompt,
     active: base.active,
-    schedules: base.schedules.map((schedule, id) => {
+    schedules: base.schedules.map((schedule: CronPreset, id: number) => {
       const unit: CronUnit = schedule.unit;
       return {
         id,

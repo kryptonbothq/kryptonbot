@@ -1,7 +1,6 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace, and
 // Report on bot replies (App Store 1.2 / Google Play AI content).
 
-import { i18n } from "@lingui/core";
 import type { MessageReaction, ThreadMessage } from "@krypton/contracts";
 import { canReactToThreadMessage, MESSAGE_REACTIONS } from "@krypton/contracts";
 import {
@@ -9,6 +8,7 @@ import {
   canPinMessage,
   copyableMessageText,
   formatTimeSeparator,
+  isPendingSendMessage,
   replyPageBlocks,
   skippableMessageImages,
 } from "@krypton/core";
@@ -25,9 +25,11 @@ import {
   PopoverTrigger,
   useCopyText,
 } from "@krypton/ui-web";
+import { i18n } from "@lingui/core";
 import { Trans, useLingui } from "@lingui/react/macro";
 import {
   Check,
+  Code,
   Copy,
   FilePlus2,
   Flag,
@@ -45,7 +47,6 @@ import {
 import { useState } from "react";
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { MessageHoverMetadata } from "../../../components/messages/MessageHoverMetadata";
-import { isPendingSendMessage } from "../../../lib/composer/pending-send";
 import type { ArtifactTarget } from "../../../lib/pages/artifact-open";
 import { useOpenPage } from "../../../lib/pages/pages";
 import { useSave } from "../../../lib/query/query";
@@ -54,6 +55,7 @@ import { ReportMessageDialog } from "../report-message-dialog"; // Krypton fork 
 import { useMessagePins } from "./message-pins";
 
 type MessageHoverActionsProps = {
+  markdown?: { original: boolean; toggle: () => void };
   message: ThreadMessage;
   side: "start" | "end";
   /** Names whose message this is, when the chat names speakers. */
@@ -142,6 +144,7 @@ function ReplyPageDialog({
 }
 
 function MessageActions({
+  markdown,
   pageTarget,
   message,
   side,
@@ -299,6 +302,12 @@ function MessageActions({
                   <DropdownMenuItem onClick={() => setSharing(true)}>
                     <FilePlus2 size={14} strokeWidth={1.7} />
                     <Trans>Share as page</Trans>
+                  </DropdownMenuItem>
+                ) : null}
+                {markdown ? (
+                  <DropdownMenuItem onClick={markdown.toggle}>
+                    <Code size={14} strokeWidth={1.7} />
+                    {markdown.original ? t`Show formatted` : t`Show original`}
                   </DropdownMenuItem>
                 ) : null}
                 <DropdownMenuItem onClick={copyMessage}>

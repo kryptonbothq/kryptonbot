@@ -1,7 +1,12 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 
 import type { Bot, Group } from "@krypton/contracts";
-import { GROUP_MEMBER_MAX, GROUP_MEMBER_MIN, GROUP_NAME_MAX_LENGTH } from "@krypton/contracts";
+import {
+  canJoinGroup,
+  GROUP_MEMBER_MAX,
+  GROUP_MEMBER_MIN,
+  GROUP_NAME_MAX_LENGTH,
+} from "@krypton/contracts";
 import { BotAvatar, Button, Checkbox, Input, SectionHeading } from "@krypton/ui-web";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { Trash2, X } from "lucide-react";
@@ -35,7 +40,7 @@ function MemberPicker({
 }: {
   bots: Bot[];
   selected: string[];
-  onChange: (selected: string[]) => void;
+  onChange?: (selected: string[]) => void;
   onOpenBot?: (botId: string) => void;
   initiallyExpanded?: boolean;
 }) {
@@ -50,10 +55,7 @@ function MemberPicker({
   if (selected.some((id) => !everPicked.has(id))) {
     setEverPicked(new Set([...everPicked, ...selected]));
   }
-  const selectable = useMemo(
-    () => bots.filter((bot) => !bot.archivedAt && bot.access !== "selected"),
-    [bots],
-  );
+  const selectable = useMemo(() => bots.filter(canJoinGroup), [bots]);
   // The filter field only exists in the expanded view; never let a stale
   // query hide members when the list is collapsed.
   const needle = expanded ? query.trim().toLowerCase() : "";
@@ -64,6 +66,7 @@ function MemberPicker({
   }, [expanded, selectable, everPicked, needle]);
 
   function toggle(botId: string) {
+    if (!onChange) return;
     if (selected.includes(botId)) {
       onChange(selected.filter((id) => id !== botId));
     } else if (selected.length < GROUP_MEMBER_MAX) {
@@ -130,6 +133,7 @@ function MemberPicker({
                 </span>
               </button>
               <Checkbox
+                disabled={!onChange}
                 checked={checked}
                 aria-label={
                   checked ? t`Remove ${bot.name} from the group` : t`Add ${bot.name} to the group`
@@ -244,7 +248,7 @@ export function GroupSettings({
 }: {
   group: Group;
   bots: Bot[];
-  onSave: (input: { name?: string; botIds?: string[] }) => Promise<void>;
+  onSave: (input: { name?: string; botIds?: string[]; expectedBotIds?: string[] }) => Promise<void>;
   onRemove: () => Promise<void>;
   onClose: () => void;
   onOpenBot?: (botId: string) => void;
@@ -261,7 +265,7 @@ export function GroupSettings({
   const [shownGroup, setShownGroup] = useState(group);
   if (group !== shownGroup) {
     setShownGroup(group);
-    if (name === shownGroup.name) setName(group.name);
+    if (group.name !== shownGroup.name && name.trim() === shownGroup.name) setName(group.name);
     const shownMembers = shownGroup.members.map((member) => member.botId);
     if (sameMembers(selected, shownMembers)) {
       setSelected(group.members.map((member) => member.botId));
@@ -299,14 +303,10 @@ export function GroupSettings({
     setSaving(true);
     setError(null);
     try {
+      const members = group.members.map((member) => member.botId);
       await onSave({
         name: name.trim() !== group.name ? name.trim() : undefined,
-        botIds: sameMembers(
-          selected,
-          group.members.map((member) => member.botId),
-        )
-          ? undefined
-          : selected,
+        ...(sameMembers(selected, members) ? {} : { botIds: selected, expectedBotIds: members }),
       });
     } catch (cause) {
       setError(errorText(cause, t`Could not save group`));
@@ -345,6 +345,7 @@ export function GroupSettings({
           <Trans>Name</Trans>
           <Input
             id={nameId}
+            disabled={saving}
             value={name}
             onChange={(e) => setName(e.target.value)}
             maxLength={GROUP_NAME_MAX_LENGTH}
@@ -354,7 +355,7 @@ export function GroupSettings({
         <MemberPicker
           bots={bots}
           selected={selected}
-          onChange={setSelected}
+          onChange={saving ? undefined : setSelected}
           onOpenBot={onOpenBot}
         />
         <Button

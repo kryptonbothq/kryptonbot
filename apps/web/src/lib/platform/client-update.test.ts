@@ -17,6 +17,7 @@ import {
   CLIENT_UPDATE_IDLE_MS,
   CLIENT_UPDATE_POLL_MS,
   CLIENT_UPDATE_REQUIRED_RETRIES,
+  CLIENT_UPDATE_SPREAD_MS,
   createClientUpdates,
 } from "./client-update";
 
@@ -67,6 +68,7 @@ function setup(overrides: Partial<ClientUpdateDeps> = {}) {
     offerReload: vi.fn(),
     hasUnsentDraft: vi.fn(() => false),
     now: () => now,
+    random: () => 0,
     setInterval: (callback) => {
       tick = callback;
       return 1;
@@ -110,9 +112,10 @@ describe("client updates", () => {
   it("reloads a tab that stays hidden after the web server confirms the newer build", async () => {
     const build = deferred<string | null>();
     const servedBuild = vi.fn(() => build.promise);
-    const { deps, doc, updates } = setup({ servedBuild });
+    const { deps, doc, updates, idleTick } = setup({ servedBuild });
     doc.visibilityState = "hidden";
     updates.noteServerBuild(NEW);
+    idleTick();
     expect(servedBuild).toHaveBeenCalledOnce();
     expect(deps.reload).not.toHaveBeenCalled();
     build.resolve(NEW);
@@ -120,12 +123,30 @@ describe("client updates", () => {
     expect(deps.reload).toHaveBeenCalledOnce();
   });
 
+  it("reloads tabs left hidden or idle at their own moment after a deploy", async () => {
+    for (const visibilityState of ["hidden", "visible"] as const) {
+      const { deps, doc, reply, idleTick, advance } = setup({ random: () => 0.9 });
+      doc.visibilityState = visibilityState;
+      reply(200, NEW);
+      advance(CLIENT_UPDATE_SPREAD_MS * 0.9 - 1);
+      idleTick();
+      await flush();
+      // Krypton fork: a visible tab already asked, to offer the build; no tab has reloaded.
+      expect(deps.reload).not.toHaveBeenCalled();
+      advance(1);
+      idleTick();
+      await flush();
+      expect(deps.reload).toHaveBeenCalledOnce();
+    }
+  });
+
   it("defers the update when the tab becomes visible during the build check", async () => {
     const build = deferred<string | null>();
     const servedBuild = vi.fn(async () => NEW as string | null).mockReturnValueOnce(build.promise);
     const { deps, doc, reply, fire, store, advance } = setup({ servedBuild });
-    doc.visibilityState = "hidden";
     reply(200, NEW);
+    doc.visibilityState = "hidden";
+    fire("visibilitychange");
     expect(servedBuild).toHaveBeenCalledOnce();
 
     doc.visibilityState = "visible";
@@ -229,6 +250,7 @@ describe("client updates", () => {
     });
     again.doc.visibilityState = "hidden";
     again.updates.noteServerBuild(NEW);
+    again.idleTick();
     again.updates.updateRequired();
     await flush();
     expect(again.deps.reload).not.toHaveBeenCalled();
@@ -236,6 +258,7 @@ describe("client updates", () => {
     vi.mocked(again.deps.servedBuild).mockResolvedValue(NEWER);
     again.advance(CLIENT_UPDATE_CHECK_SPACING_MS);
     again.updates.noteServerBuild(NEWER);
+    again.updates.navigated();
     await flush();
     expect(again.deps.reload).toHaveBeenCalledOnce();
   });

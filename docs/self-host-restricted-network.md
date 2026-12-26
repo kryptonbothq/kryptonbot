@@ -4,15 +4,20 @@
 Use a mirror you control or pre-copy files when GitHub or container registries are unreachable.
 These settings change downloads; model and remote-computer providers still need network access.
 
-| Failure                            | Setting or action                                                                        |
-| ---------------------------------- | ---------------------------------------------------------------------------------------- |
-| Cannot fetch the installer         | Download it from your mirror or copy it locally                                          |
-| Cannot fetch Compose files         | `KRYPTON_DOWNLOAD_BASE`, `--local`, or `KRYPTON_DOWNLOAD_SKIP_EXISTING=1`                  |
-| Cannot find the latest release     | `KRYPTON_IMAGE_TAG` set to a release such as `v0.8.0`, or the Compose file settings above |
+| Failure                            | Setting or action                                                                            |
+| ---------------------------------- | -------------------------------------------------------------------------------------------- |
+| Cannot fetch the installer         | Download it from your mirror or copy it locally                                              |
+| Cannot fetch Compose files         | `KRYPTON_DOWNLOAD_BASE`, `--local`, or `KRYPTON_DOWNLOAD_SKIP_EXISTING=1`                    |
+| Cannot find the latest release     | `KRYPTON_IMAGE_TAG` set to a release such as `v0.8.0`, or the Compose file settings above    |
 | Cannot pull app or computer images | `KRYPTON_IMAGE`, `KRYPTON_IMAGE_TAG`, `KRYPTON_COMPUTER_IMAGE`, `KRYPTON_COMPUTER_IMAGE_TAG` |
-| Cannot pull Postgres or busybox    | `POSTGRES_IMAGE`, `BUSYBOX_IMAGE`, or Docker daemon `registry-mirrors`                   |
+| Cannot pull Postgres or busybox    | `POSTGRES_IMAGE`, `BUSYBOX_IMAGE`, or Docker daemon `registry-mirrors`                       |
+| Cannot load plugin registries      | `PLUGIN_REGISTRIES_ENABLED=false` (see [Integrations](./self-host-integrations.md))          |
 
 English | [简体中文](./zh-CN/self-host-restricted-network.md)
+
+With `RELEASE_CHECK_ENABLED=true` in `.env`, opening `/admin` makes the API ask the public GitHub
+API how far behind the build is. It is off by default; see
+[knowing you are behind](./self-host-upgrading.md#knowing-you-are-behind).
 
 ## Installer script
 

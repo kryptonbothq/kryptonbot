@@ -3,11 +3,7 @@ import { REPLY_QUOTE_MAX_LENGTH } from "@krypton/contracts";
 import type { PrismaClient } from "@krypton/db";
 import { describe, expect, it, vi } from "vitest";
 import { toHistory } from "../../runtime/pi/pi-runtime-history.js";
-import {
-  loadReplyContext,
-  messageToAgentHistorySegments,
-  messageToAgentHistoryText,
-} from "./reply-context.js";
+import { loadReplyContext, messageReplay, messageToAgentHistoryText } from "./reply-context.js";
 
 const OFFERED = new Set(["shell", "SLACK_FIND_CHANNELS", "read_file"]);
 
@@ -32,6 +28,24 @@ const target = {
 };
 
 describe("reply context", () => {
+  it("reuses the loaded reply only when the thread and source match", async () => {
+    const { prisma, findFirst } = harness();
+    const source = {
+      id: "user-reply",
+      threadId: "thread-1",
+      role: "user",
+      blocks: [],
+      replyTo: target,
+      replyQuote: null,
+      replyQuotes: null,
+    };
+    expect((await loadReplyContext(prisma, "thread-1", source.id, [source]))?.note).toContain(
+      "Hello!",
+    );
+    expect(findFirst).not.toHaveBeenCalled();
+    expect(await loadReplyContext(prisma, "another-thread", source.id, [source])).toBeUndefined();
+    expect(findFirst).toHaveBeenCalledTimes(1);
+  });
   it("loads the selected message independently of recent conversation history", async () => {
     const { prisma, findFirst } = harness(target);
     const context = (await loadReplyContext(prisma, "thread-1", "user-reply"))?.note;
@@ -330,7 +344,7 @@ describe("earlier turns' tool work", () => {
           id: "bot-install",
           role: "assistant",
           content: messageToAgentHistoryText(message),
-          segments: messageToAgentHistorySegments(message),
+          segments: messageReplay(message).segments,
         },
       ],
       "Did you install the extension?",
@@ -345,7 +359,7 @@ describe("earlier turns' tool work", () => {
       ],
     });
     expect(
-      messageToAgentHistorySegments({ ...message, blocks: [{ kind: "text", text: "Hi." }] }),
+      messageReplay({ ...message, blocks: [{ kind: "text", text: "Hi." }] }).segments,
     ).toBeUndefined();
   });
 });

@@ -23578,7 +23578,6 @@ msgstr "你的電腦已連上區域網路。重新啟動本機伺服器即可允
 msgid "Your plan requires your own AI. Krypton credits are billed immediately and your current plan won’t renew."
 msgstr "你的方案需要自備 AI。Krypton 點數將立即扣款，且你目前的方案不會續訂。"
 
-
 #: packages/i18n/src/computer-preview.ts
 msgid "{excess, plural, one {Backup skipped. Move at least # file out of the workspace.} other {Backup skipped. Move at least # files out of the workspace.}}"
 msgstr "{excess, plural, other {已略過備份。請至少將 # 個檔案移出工作空間。}}"
@@ -23724,3 +23723,401 @@ msgstr "Connect Chrome extension"
 #: apps/web/src/pages/settings/SpaceBrowserSyncSetting.tsx
 msgid "Paste this secret code in the Krypton Browser Sync extension in Chrome. Nothing is uploaded until you choose sites in Chrome. Synced sessions are available only on your personal Krypton computers."
 msgstr "Paste this secret code in the Krypton Browser Sync extension in Chrome. Nothing is uploaded until you choose sites in Chrome. Synced sessions are available only on your personal Krypton computers."
+
+
+#: apps/mobile/app/paywall.tsx
+msgid "{price} in AI credits each month"
+msgstr "每月 {price} 的 AI 額度"
+
+#. placeholder {0}: activeCollection.name
+#: apps/mobile/app/collections/index.tsx
+#: apps/web/src/pages/space/Collections.tsx
+msgid "Add records to the \"{0}\" list: "
+msgstr "新增記錄到「{0}」清單："
+
+#: apps/mobile/components/bots/bot-email.tsx
+msgid "Allow recipient"
+msgstr "允許收件者"
+
+#: apps/mobile/components/cards/AskTitle.tsx
+#: packages/i18n/src/approval-action.ts
+msgid "Allow recipients for this bot"
+msgstr "允許此機器人使用這些收件者"
+
+#: apps/mobile/components/bots/bot-email.tsx
+msgid "Allowed recipient"
+msgstr "已允許的收件者"
+
+#: apps/web/src/components/BotEmailAddressField.tsx
+msgid "Allowed recipients"
+msgstr "已允許的收件者"
+
+#: apps/web/src/pages/auth/Paywall.tsx
+msgid "Back to plans"
+msgstr "返回方案"
+
+#: apps/mobile/app/paywall.tsx
+msgid "Bring your own AI"
+msgstr "自備 AI"
+
+#: apps/mobile/app/page-share.tsx
+#: apps/web/src/components/pages/SharePopover.tsx
+msgid "Can view"
+msgstr "可檢視"
+
+#: apps/web/src/pages/integrations/IntegrationCallback.tsx
+msgid "Checkout canceled"
+msgstr "已取消結帳"
+
+#: apps/web/src/pages/integrations/IntegrationCallback.tsx
+msgid "Checkout complete"
+msgstr "結帳完成"
+
+#: apps/web/src/pages/auth/Paywall.tsx
+msgid "Checkout link"
+msgstr "結帳連結"
+
+#: apps/web/src/pages/auth/Paywall.tsx
+msgid "Copy checkout link"
+msgstr "複製結帳連結"
+
+#: apps/mobile/lib/thread/send/thread-send.ts
+#: apps/web/src/pages/shell/composer/diagnose-reply.tsx
+msgid "Copy failed"
+msgstr "複製失敗"
+
+#: apps/mobile/lib/thread/send/thread-send.ts
+#: apps/web/src/pages/shell/composer/diagnose-reply.tsx
+msgid "Copy report"
+msgstr "複製報告"
+
+#: apps/mobile/lib/thread/send/thread-send.ts
+#: apps/web/src/pages/shell/composer/diagnose-reply.tsx
+msgid "Could not load diagnostics"
+msgstr "無法載入診斷資訊"
+
+#: apps/mobile/app/collections/index.tsx
+msgid "Could not load lists."
+msgstr "無法載入清單。"
+
+#: apps/mobile/components/bots/bot-email.tsx
+#: apps/web/src/components/BotEmailAddressField.tsx
+msgid "Could not update email recipients"
+msgstr "無法更新電子郵件收件者"
+
+#: apps/web/src/pages/auth/Paywall.tsx
+msgid "Couldn’t open your browser"
+msgstr "無法開啟您的瀏覽器"
+
+#: apps/mobile/app/collections/index.tsx
+#: apps/web/src/pages/space/Collections.tsx
+msgid "Create a list for "
+msgstr "建立清單，用於"
+
+#: apps/mobile/components/composer/thread-composer.tsx
+#: apps/web/src/pages/shell/composer/composer-mentions.tsx
+msgid "Diagnose reply"
+msgstr "診斷回覆"
+
+#: apps/web/src/pages/shell/composer/composer-error.tsx
+msgid "Dismiss notice"
+msgstr "關閉通知"
+
+#: apps/web/src/lib/routines/routine-draft.ts
+msgid "Each Space event topic can only be added once."
+msgstr "每個空間事件主題只能新增一次。"
+
+#: apps/mobile/components/models/model-providers.tsx
+#: apps/web/src/pages/model-settings/providers-section.tsx
+msgid "Ends in {days} days"
+msgstr "{days} 天後結束"
+
+#: apps/mobile/components/models/model-providers.tsx
+#: apps/web/src/pages/model-settings/providers-section.tsx
+msgid "Ends today"
+msgstr "今天結束"
+
+#: apps/mobile/components/models/model-providers.tsx
+#: apps/web/src/pages/model-settings/providers-section.tsx
+msgid "Ends tomorrow"
+msgstr "明天結束"
+
+#: apps/web/src/lib/routines/routine-draft.ts
+msgid "Enter a valid event topic (lowercase letters, numbers, dots, hyphens, or underscores)."
+msgstr "請輸入有效的事件主題（小寫字母、數字、句點、連字號或底線）。"
+
+#: apps/mobile/app/routine.tsx
+msgid "Enter a valid event topic."
+msgstr "請輸入有效的事件主題。"
+
+#: apps/mobile/app/page-share.tsx
+#: apps/web/src/components/pages/SharePopover.tsx
+#: packages/i18n/src/page-review.ts
+msgid "Everyone in this Space"
+msgstr "此空間中的所有人"
+
+#: apps/web/src/pages/auth/Paywall.tsx
+msgid "Finish checkout in your browser"
+msgstr "請在瀏覽器中完成結帳"
+
+#. placeholder {0}: activeCollection.name
+#: apps/web/src/pages/space/Collections.tsx
+msgid "List: {0}"
+msgstr "清單：{0}"
+
+#: apps/mobile/app/_layout.tsx
+#: apps/mobile/app/collections/index.tsx
+#: apps/web/src/pages/space/Collections.tsx
+#: packages/i18n/src/workspace-apps.ts
+msgid "Lists"
+msgstr "清單"
+
+#: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
+msgid "New bots reply in short texts. You can change this in each bot’s settings."
+msgstr "新的機器人會以簡短訊息回覆。你可以在每個機器人的設定中變更。"
+
+#: apps/mobile/components/inbox/account-inboxes.tsx
+msgid "No chats"
+msgstr "沒有聊天"
+
+#: apps/mobile/app/collections/index.tsx
+#: apps/web/src/pages/space/Collections.tsx
+msgid "No lists yet"
+msgstr "尚無清單"
+
+#: apps/mobile/lib/thread/send/thread-send.ts
+#: apps/web/src/pages/shell/composer/diagnose-reply.tsx
+msgid "No reply to diagnose"
+msgstr "沒有可診斷的回覆"
+
+#: apps/mobile/app/paywall.tsx
+msgid "No subscription found"
+msgstr "找不到訂閱"
+
+#: apps/mobile/app/page-share.tsx
+#: apps/web/src/components/pages/SharePopover.tsx
+msgid "Not for pages that show lists"
+msgstr "不適用於顯示清單的頁面"
+
+#: apps/mobile/app/(settings)/general.tsx
+#: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
+#: apps/web/src/pages/settings/settings-search.ts
+msgid "Notification sounds"
+msgstr "通知提示音"
+
+#: apps/web/src/pages/auth/Paywall.tsx
+msgid "Open checkout"
+msgstr "開啟結帳頁面"
+
+#: apps/mobile/app/calendar/index.tsx
+#: apps/web/src/pages/space/Calendar.tsx
+msgid "Open in Lists"
+msgstr "在清單中開啟"
+
+#: apps/mobile/app/page-share.tsx
+#: apps/web/src/components/pages/SharePopover.tsx
+msgid "People you share with see your lists on this page: {lists}"
+msgstr "與你分享的人會在此頁面看到你的清單：{lists}"
+
+#: apps/mobile/components/bots/bot-email.tsx
+#: apps/web/src/components/BotEmailAddressField.tsx
+msgid "Recipient email"
+msgstr "收件者電子郵件"
+
+#: apps/mobile/components/bots/bot-email.tsx
+msgid "Remove recipient?"
+msgstr "要移除收件者嗎？"
+
+#: apps/mobile/app/routine.tsx
+#: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
+msgid "Remove Space event"
+msgstr "移除空間事件"
+
+#: apps/mobile/lib/thread/send/thread-send.ts
+#: apps/web/src/pages/shell/composer/diagnose-reply.tsx
+msgid "Reply diagnostics"
+msgstr "回覆診斷"
+
+#: apps/mobile/app/paywall.tsx
+msgid "Restore purchases"
+msgstr "恢復購買"
+
+#: apps/mobile/components/cards/AskTitle.tsx
+#: apps/web/src/components/messages/AskCard.tsx
+msgid "Send email?"
+msgstr "要傳送電子郵件嗎？"
+
+#: apps/mobile/app/(settings)/general.tsx
+#: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
+#: apps/web/src/pages/settings/settings-search.ts
+msgid "Short replies in new chats"
+msgstr "新聊天中的簡短回覆"
+
+#: apps/mobile/app/(settings)/account.tsx
+msgid "Show all accounts in inbox"
+msgstr "在收件匣顯示所有帳號"
+
+#: apps/mobile/components/thread/message-row.tsx
+#: apps/web/src/pages/shell/chat/message-hover-actions.tsx
+msgid "Show formatted"
+msgstr "顯示格式化內容"
+
+#: apps/mobile/components/thread/message-row.tsx
+#: apps/web/src/pages/shell/chat/message-hover-actions.tsx
+msgid "Show original"
+msgstr "顯示原文"
+
+#: apps/mobile/app/routine.tsx
+#: apps/web/src/pages/routines/routine-editor/add-trigger-menu.tsx
+#: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
+msgid "Space event"
+msgstr "空間事件"
+
+#: apps/mobile/app/routine.tsx
+msgid "Space event topic"
+msgstr "空間事件主題"
+
+#: apps/mobile/app/paywall.tsx
+msgid "Start free trial on the web"
+msgstr "前往網頁版開始免費試用"
+
+#: apps/mobile/app/paywall.tsx
+msgid "Subscribe on the web"
+msgstr "前往網頁版訂閱"
+
+#: packages/i18n/src/voice.ts
+msgid "The backup model couldn't answer. Check its credits or switch models."
+msgstr "備援模型無法回應。請檢查其額度，或更換模型。"
+
+#: packages/i18n/src/voice.ts
+msgid "The model couldn't answer. Check your model credits or switch models."
+msgstr "模型無法回應。請檢查你的模型額度，或更換模型。"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/run-error.ts
+msgid "The model provider blocked this request. Rephrase it or choose another model."
+msgstr "模型供應商已封鎖此請求。請改寫內容，或選擇其他模型。"
+
+#: apps/mobile/app/collections/index.tsx
+#: apps/web/src/pages/space/Collections.tsx
+msgid "This removes the list and its records."
+msgstr "這會移除此清單及其中的記錄。"
+
+#: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
+msgid "Topic"
+msgstr "主題"
+
+#: apps/mobile/components/inbox/account-inboxes.tsx
+msgid "Unavailable"
+msgstr "無法使用"
+
+#: apps/mobile/app/paywall.tsx
+msgid "Use an AI subscription or API key."
+msgstr "使用 AI 訂閱或 API 金鑰。"
+
+#. placeholder {0}: person.email
+#: apps/mobile/app/page-share.tsx
+#: apps/web/src/components/pages/PagePeople.tsx
+msgid "What {0} can do"
+msgstr "{0} 可以做什麼"
+
+#: apps/mobile/app/page-share.tsx
+#: apps/web/src/components/pages/SharePopover.tsx
+msgid "What everyone in this Space can do"
+msgstr "此空間中的所有人可以做什麼"
+
+#: apps/mobile/lib/models/model-sign-in.ts
+#: apps/web/src/pages/shell/composer/composer-error.tsx
+msgid "You're signed in again."
+msgstr "你已重新登入。"
+
+#: apps/mobile/lib/models/model-sign-in.ts
+#: apps/web/src/pages/shell/composer/composer-error.tsx
+msgid "Your {name} sign-in ends in {days} days."
+msgstr "你的 {name} 登入將在 {days} 天後結束。"
+
+#: apps/mobile/lib/models/model-sign-in.ts
+#: apps/web/src/pages/shell/composer/composer-error.tsx
+msgid "Your {name} sign-in ends today."
+msgstr "你的 {name} 登入將在今天結束。"
+
+#: apps/mobile/lib/models/model-sign-in.ts
+#: apps/web/src/pages/shell/composer/composer-error.tsx
+msgid "Your {name} sign-in ends tomorrow."
+msgstr "你的 {name} 登入將在明天結束。"
+
+#: apps/mobile/lib/models/model-sign-in.ts
+#: apps/web/src/pages/shell/composer/composer-error.tsx
+msgid "Your {name} sign-in expired."
+msgstr "你的 {name} 登入已過期。"
+
+#: apps/mobile/app/(settings)/organization/index.tsx
+#: apps/mobile/components/settings/account-deletion.tsx
+#: apps/web/src/components/billing/StoreCancelNotice.tsx
+msgid "Your App Store subscription keeps billing until you cancel it in the App Store."
+msgstr "在 App Store 取消之前，您的 App Store 訂閱會持續扣款。"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/run-error.ts
+msgid "Your model provider signed you out. Sign in again to keep using it."
+msgstr "你的模型供應商已將你登出。請重新登入以繼續使用。"
+
+#: apps/mobile/components/models/model-sign-in-action.tsx
+#: apps/web/src/pages/model-settings/connection-controls.tsx
+msgid "Your sign-in ends in {days} days."
+msgstr "你的登入將在 {days} 天後結束。"
+
+#: apps/mobile/components/models/model-sign-in-action.tsx
+#: apps/web/src/pages/model-settings/connection-controls.tsx
+msgid "Your sign-in ends today."
+msgstr "你的登入將在今天結束。"
+
+#: apps/mobile/components/models/model-sign-in-action.tsx
+#: apps/web/src/pages/model-settings/connection-controls.tsx
+msgid "Your sign-in ends tomorrow."
+msgstr "你的登入將在明天結束。"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Original"
+msgstr "原版"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Minimal"
+msgstr "最低"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Camera"
+msgstr "相機"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "None"
+msgstr "無"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Headphones"
+msgstr "耳機"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Sprout"
+msgstr "新芽"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Flower"
+msgstr "花朵"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Beanie"
+msgstr "毛帽"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/meeting.ts
+msgid "Saving…"
+msgstr "正在儲存…"

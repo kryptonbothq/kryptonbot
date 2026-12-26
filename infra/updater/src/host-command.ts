@@ -1,6 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import type { ExecFileException } from "node:child_process";
 import { execFile } from "node:child_process";
+import { statfs } from "node:fs/promises";
 import { truncateOutput } from "./updater-logic.js";
 
 export interface CommandResult {
@@ -80,7 +81,7 @@ function directArguments(args: readonly string[]): string[] | undefined {
  * git as one argument and reaches Compose not at all, so there is no string a caller can craft
  * that becomes part of a command line, a build argument, or a service definition.
  */
-export const runHostCommand: UpdaterCommandRunner = (command, args, options) => {
+const execute: UpdaterCommandRunner = (command, args, options) => {
   const argv = directArguments(args);
   if ((command !== "git" && command !== "docker") || !argv) {
     return Promise.resolve({
@@ -126,3 +127,44 @@ export const runHostCommand: UpdaterCommandRunner = (command, args, options) => 
     else execFile("docker", argv, execOptions, done);
   });
 };
+
+// The updater's root overlay shares Docker's backing disk on the Compose host.
+// Allow for both image downloads and extraction, then check the remaining
+// database reserve before Compose can replace any service.
+export function withDiskReserve(
+  run: UpdaterCommandRunner,
+  freeBytes: () => Promise<number>,
+): UpdaterCommandRunner {
+  async function check(gib: number): Promise<CommandResult | undefined> {
+    let output: string;
+    try {
+      if ((await freeBytes()) >= gib * 1024 ** 3) return;
+      output = `Update deferred. Docker needs at least ${gib} GiB free.`;
+    } catch {
+      output = "Could not check free disk space for the update.";
+    }
+    return { ok: false, exitCode: null, stdout: "", output };
+  }
+  return async (command, args, options) => {
+    // composeBase puts option/value pairs before the subcommand. A project
+    // named "pull" must not block a cached rollback.
+    let index = 0;
+    if (args[0] === "compose") {
+      index = 1;
+      while (args[index]?.startsWith("-")) index += 2;
+    }
+    const pull = args[index] === "pull";
+    const build = args[index] === "up" && args.includes("--build");
+    if (command !== "docker" || (!pull && !build)) return run(command, args, options);
+    const refusal = await check(8);
+    if (refusal) return refusal;
+    const result = await run(command, args, options);
+    if (!result.ok || !pull) return result;
+    return (await check(3)) ?? result;
+  };
+}
+
+export const runHostCommand = withDiskReserve(execute, async () => {
+  const { bavail, bsize } = await statfs("/");
+  return bavail * bsize;
+});

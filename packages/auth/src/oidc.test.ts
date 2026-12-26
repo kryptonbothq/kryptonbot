@@ -2,7 +2,7 @@
 import { createHash, createHmac, generateKeyPairSync, sign } from "node:crypto";
 import { DESKTOP_SSO_RETURN_URL, EXACT_SIGN_IN_CALLBACK_URL } from "@krypton/contracts";
 import type * as Db from "@krypton/db";
-import { recordSecurityEvent } from "@krypton/db";
+import { recordSecurityEvent, securityEventMetadata } from "@krypton/db";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Auth, AuthEnv } from "./index.js";
@@ -240,6 +240,14 @@ async function start(
 }
 async function signIn(claims?: Record<string, unknown>) {
   return request(await start(claims));
+}
+/** What the last sign-in event stores, after the filter that drops content-like keys. */
+function storedSignInMetadata() {
+  const event = vi
+    .mocked(recordSecurityEvent)
+    .mock.calls.map(([input]) => input)
+    .findLast(({ type }) => type === "auth.sign_in");
+  return securityEventMetadata(event?.metadata);
 }
 const rows = (model: string) => state.db[model] ?? [];
 const hashedIdentifier = (identifier: string) =>
@@ -1020,6 +1028,11 @@ describe("OIDC callbacks", () => {
     });
     expect(response.headers.get("location")).toContain("error=EMAIL_NOT_ALLOWED");
     expect(rows("user")).toHaveLength(0);
+  });
+  it("names the provider in the sign-in event", async () => {
+    setup();
+    await signIn();
+    expect(storedSignInMetadata()).toEqual({ via: "/callback/:id", providerId: "oidc" });
   });
   it("admits allowlisted verified identities", async () => {
     setup({ signupAllowlist: "sso@example.test" });
@@ -2372,6 +2385,12 @@ describe.each(["google", "apple"] as const)("%s ordinary OAuth boundary", (provi
       `/callback/${callbackProvider}?code=offline-code&state=${url.searchParams.get("state")}`,
     );
   }
+  it("names the provider in the sign-in event", async () => {
+    await linked();
+    expect(storedSignInMetadata()).toEqual({ via: "/sign-up/email" });
+    await callback(await begin());
+    expect(storedSignInMetadata()).toEqual({ via: "/callback/:id", providerId });
+  });
   it("signs a returning desktop user in through a separate browser", async () => {
     await linked();
     cookies = "";

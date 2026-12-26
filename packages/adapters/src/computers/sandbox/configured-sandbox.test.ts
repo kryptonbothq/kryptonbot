@@ -1,5 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import type { ComputerRef, SandboxProvider } from "@krypton/adapter-kit";
+import { SandboxProviderAccountError } from "@krypton/adapter-kit";
+import { COMPUTER_OWN_ACCOUNT_ERROR } from "@krypton/contracts";
 import type { PrismaClient } from "@krypton/db";
 import { describe, expect, it, vi } from "vitest";
 import { FakeSandboxProvider } from "../../providers/computer/fake/fake-sandbox.js";
@@ -172,6 +174,31 @@ describe("ConfiguredSandbox", () => {
     expect(
       (await sandbox.provision({ botId: "theirs", homePath: "/h" }, ctx)).ownConnection,
     ).toBeUndefined();
+  });
+
+  it("tells an owner apart from the operator when the provider account refuses to start", async () => {
+    const refuse = () => {
+      const provider = new FakeSandboxProvider();
+      provider.provision = () => Promise.reject(new SandboxProviderAccountError());
+      return provider;
+    };
+    const sandbox = new ConfiguredSandbox(
+      refuse(),
+      async () => ({ provider: "default", settings: null }),
+      {
+        loadOwn: async (homeKey) => (homeKey === "mine" ? settings : null),
+        createProvider: async () => refuse(),
+      },
+    );
+    await expect(sandbox.provision({ botId: "mine", homePath: "/h" }, ctx)).rejects.toMatchObject({
+      ownAccount: true,
+      message: COMPUTER_OWN_ACCOUNT_ERROR,
+    });
+    await expect(sandbox.provision({ botId: "theirs", homePath: "/h" }, ctx)).rejects.toMatchObject(
+      {
+        ownAccount: false,
+      },
+    );
   });
 
   it("keeps a computer on the default desktop until it starts again on its owner's", async () => {

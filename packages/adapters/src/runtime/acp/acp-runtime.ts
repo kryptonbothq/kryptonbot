@@ -6,7 +6,6 @@ import { join } from "node:path";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import type { Api, Model, Models } from "@earendil-works/pi-ai";
 import { validateToolArguments } from "@earendil-works/pi-ai";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import type {
   AdapterContext,
   AgentRunRequest,
@@ -16,6 +15,7 @@ import type {
 import { DEFAULT_THINKING_LEVEL } from "@krypton/contracts";
 import { abortableDelay, clampCatalogThinkingLevel, pollUntil } from "@krypton/core";
 import { bestEffort, getLogger } from "@krypton/logging";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { isTerminatingReplyResult, terminatingReplyText } from "../../approvals/approval-effect.js";
 import { cliEnv, privateFolder } from "../../cli-models/cli-process.js";
 import type { PersonalCliAccessCheck } from "../../cli-models/personal-access.js";
@@ -259,6 +259,10 @@ async function runAcpTurn(
     const ownToolCalls = new Set(
       agentTools.map((tool) => descriptor.toolCallName(ACP_TOOL_SERVER, tool.name)),
     );
+    const ownServerPrefix = descriptor.toolCallName(ACP_TOOL_SERVER, "");
+    const isOwnServerTool = (name: string) =>
+      ownToolCalls.has(name) ||
+      (agentTools.length > 0 && ownServerPrefix !== "" && name.startsWith(ownServerPrefix));
     let toolsRunning = 0;
     let quietSince = Date.now();
     let afterTool = false;
@@ -362,7 +366,7 @@ async function runAcpTurn(
           // Every call the CLI reports must be one of Krypton's; anything else means its own
           // tools were not off after all.
           if (update.sessionUpdate === "tool_call" || name !== undefined) {
-            if (!name || !ownToolCalls.has(name)) refuse(name ?? "an unnamed tool");
+            if (!name || !isOwnServerTool(name)) refuse(name ?? "an unnamed tool");
           }
           return;
         }
@@ -429,7 +433,7 @@ async function runAcpTurn(
                 : typeof toolCall.title === "string"
                   ? toolCall.title
                   : undefined;
-            if (reqName && ownToolCalls.has(reqName)) {
+            if (reqName && isOwnServerTool(reqName)) {
               const options = Array.isArray(params.options)
                 ? params.options.filter(
                     (option): option is { kind?: unknown; optionId: string } =>

@@ -1,6 +1,8 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 import {
+  botNameColor,
   continuedSenderMessageIds,
+  personColors,
   resolvePersonaColorDef,
   shouldShowBotSenderName,
 } from "@krypton/core";
@@ -168,7 +170,7 @@ it.each(["text", "image"] as const)("keeps per-bot sender colours on %s messages
         actionProps={{}}
       />,
     );
-    const senderColor = resolvePersonaColorDef(id, color).hex;
+    const senderColor = botNameColor(resolvePersonaColorDef(id, color).hex, darkTokens);
     expect(html).toContain(`color:${senderColor}`);
     for (const surface of [darkTokens.muted, darkTokens.background]) {
       expect(contrastRatio(senderColor, surface)).toBeGreaterThanOrEqual(3);
@@ -247,6 +249,7 @@ it.each(["text", "image"] as const)(
           message={{
             id: "message",
             role: "user",
+            author: { id: "ana", name: "Ana" },
             blocks: [
               kind === "text"
                 ? { kind, text: "Hello" }
@@ -258,17 +261,18 @@ it.each(["text", "image"] as const)(
       );
     const theirs = render("Ana");
     expect(theirs).toContain(">Ana</span>");
-    expect(theirs).toContain(`background-color:${darkTokens.muted}`);
+    expect(theirs).toContain(`background-color:${personColors("ana", darkTokens).bubble}`);
     expect(theirs).not.toContain(`background-color:${darkTokens.chatUser}`);
 
     const followUp = render("Ana", true);
     expect(followUp).not.toContain(">Ana</span>");
-    if (kind === "text") expect(followUp).toContain(`background-color:${darkTokens.muted}`);
+    if (kind === "text")
+      expect(followUp).toContain(`background-color:${personColors("ana", darkTokens).bubble}`);
     expect(followUp).not.toContain(`background-color:${darkTokens.chatUser}`);
 
     const mine = render();
     expect(mine).not.toContain("Ana");
-    expect(mine).not.toContain(`background-color:${darkTokens.muted}`);
+    expect(mine).not.toContain(`background-color:${personColors("ana", darkTokens).bubble}`);
     // An inline image of one's own carries no bubble at all.
     if (kind === "text") expect(mine).toContain(`background-color:${darkTokens.chatUser}`);
   },

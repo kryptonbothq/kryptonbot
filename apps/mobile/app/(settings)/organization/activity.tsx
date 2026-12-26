@@ -1,10 +1,10 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { MenuView } from "@expo/ui/community/menu";
-import { useLingui } from "@lingui/react/macro";
 import type { AuditEventFilter } from "@krypton/contracts";
 import { AUDIT_OUTCOMES } from "@krypton/contracts";
 import type { AuditFilterDraft } from "@krypton/core";
-import { auditFilter, localDateKey } from "@krypton/core";
+import { auditFilter, auditRoleChange, localDateKey } from "@krypton/core";
+import { useLingui } from "@lingui/react/macro";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useIsFocused } from "expo-router";
 import { useState } from "react";
@@ -150,6 +150,7 @@ function ActivityPage() {
                 detail={[
                   event.actorLabel || event.actorType,
                   event.targetLabel,
+                  auditRoleChange(event),
                   event.spaceName,
                   new Date(event.createdAt).toLocaleString(i18n.locale),
                 ]

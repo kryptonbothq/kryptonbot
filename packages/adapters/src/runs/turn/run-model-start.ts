@@ -1,7 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import type { AgentRunModel, AgentRunRequest } from "@krypton/adapter-kit";
 import { isModelCredentialRejected } from "@krypton/adapter-kit";
-import type { ModelRoleChoice } from "@krypton/contracts";
+import type { ModelRoleChoice, ModelRoleSettings } from "@krypton/contracts";
 import { creditOfferingFromConnectionId, modelRoleConnectionId } from "@krypton/contracts";
 import { MISSING_MODEL_RUN_ERROR, MODEL_ACCESS_REQUIRED_RUN_ERROR } from "@krypton/core";
 import {
@@ -17,6 +17,7 @@ import type { DeploymentModelDefaults } from "../../models/model-roles.js";
 import {
   effectiveModelRole,
   ORGANIZATION_MODEL_CONNECTION_PREFIX,
+  withModelDefaults,
   withSameProviderFallbacks,
 } from "../../models/model-roles.js";
 import type { ModelCredential } from "../../models/model-selection.js";
@@ -46,6 +47,7 @@ export function runModelBackups(
   scripted: boolean,
   registerSecrets: (values: string[]) => void,
   fixedPrimaryConnection = false,
+  mainRole?: ModelRoleSettings,
 ) {
   let backupChoices: Promise<ModelRoleChoice[]> | undefined;
   // A fixed primary connection must not silently switch to an account backup.
@@ -53,7 +55,10 @@ export function runModelBackups(
     (backupChoices ??=
       scripted || fixedPrimaryConnection
         ? Promise.resolve([])
-        : effectiveModelRole(deps.prisma, run, "main", defaults)
+        : (mainRole
+            ? Promise.resolve(withModelDefaults(mainRole, "main", defaults))
+            : effectiveModelRole(deps.prisma, run, "main", defaults)
+          )
             .then((role) => withoutDeclinedModels(deps, run, role.backups))
             .catch((error: unknown) => {
               getLogger().warn("Backup models could not be loaded", { runId: run.id, error });

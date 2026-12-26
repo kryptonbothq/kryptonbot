@@ -9,6 +9,7 @@ import type {
   WebSearchRequest,
 } from "@krypton/adapter-kit";
 import { WebProviderBusyError } from "@krypton/adapter-kit";
+import { decodeHtmlEntities } from "@krypton/contracts";
 import { productPhotoUrl } from "@krypton/core";
 import { Readability } from "@mozilla/readability";
 import { isToolImage } from "../../../media/tool-result-image.js";
@@ -320,9 +321,11 @@ function stripHtmlFallback(html: string): { title: string; text: string } {
   const titleEnd = titleOpen === -1 ? -1 : html.indexOf(">", titleOpen);
   const titleClose = titleEnd === -1 ? -1 : forwardSearch(html, "</title>")(titleEnd + 1);
   const title = titleClose === -1 ? "" : html.slice(titleEnd + 1, titleClose);
+  const text = stripTags(removeElements(removeElements(html, "script"), "style"));
+  // Entities decode after the tags are gone, so an escaped "&lt;b&gt;" stays text.
   return {
-    title: normalizeWhitespace(title) || "Untitled",
-    text: normalizeArticleText(stripTags(removeElements(removeElements(html, "script"), "style"))),
+    title: normalizeWhitespace(decodeHtmlEntities(title)) || "Untitled",
+    text: normalizeArticleText(decodeHtmlEntities(text)),
   };
 }
 

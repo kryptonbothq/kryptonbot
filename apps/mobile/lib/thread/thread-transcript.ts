@@ -1,11 +1,13 @@
 import {
   expandPeerReplies,
   foldPeerReplies,
+  otherAuthor,
   peerExchangeLines,
   pinAnswerableAsks,
   projectBotMentions,
   projectMessageReactions,
   shouldShowBotSenderName,
+  threadWindowMessages,
 } from "@krypton/core";
 import { useMemo, useRef, useState } from "react";
 import type { MobileMessage } from "../api/mobile-types";
@@ -65,10 +67,17 @@ const NO_ASKS: ReadonlySet<string> = new Set();
  * here hidden. Unanswered ask cards stay last, right above the composer, like on the web.
  */
 export function useThreadTranscript(
-  messages: MobileMessage[] | undefined,
+  snapshotMessages: MobileMessage[] | undefined,
   inGroup: boolean,
+  newerCursor: number | null,
+  userId: string | undefined,
   answerableAskIds: ReadonlySet<string> = NO_ASKS,
 ) {
+  // A pinned announcement must not fold into a reply beyond the gap.
+  const messages = useMemo(
+    () => snapshotMessages && threadWindowMessages(snapshotMessages, newerCursor),
+    [snapshotMessages, newerCursor],
+  );
   const [dismissedChoiceQuestions, setDismissedChoiceQuestions] = useState<
     ReadonlyMap<string, ReadonlySet<string>>
   >(() => new Map());
@@ -79,11 +88,12 @@ export function useThreadTranscript(
     () =>
       shouldShowBotSenderName({
         isGroup: inGroup,
+        hasOtherPeople: (messages ?? []).some((message) => otherAuthor(message.author, userId)),
         speakerBotIds: (messages ?? [])
           .filter((message) => message.role === "bot")
           .map((message) => message.botId),
       }),
-    [inGroup, messages],
+    [inGroup, messages, userId],
   );
   const peerTranscript = useMemo(
     () => foldPeerReplies(messages ?? [], { includePeerReceipts: true }),

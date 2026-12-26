@@ -1,5 +1,6 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 // @vitest-environment jsdom
+import { IMAGE_MARKS_MAX } from "@krypton/contracts";
 import { deferred } from "@krypton/core/test-async";
 import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -350,4 +351,18 @@ it("drops a pin with the keyboard at the spot the arrow keys moved to", async ()
   await act(async () => button("Send").click());
   const [point] = markUp.mock.lastCall![0].marks[0].at;
   expect(point).toBeCloseTo(0.55);
+});
+
+it("keeps the last slot for the stroke in progress when Enter is pressed", async () => {
+  const pin = () =>
+    act(async () => {
+      overlay().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+  for (let i = 1; i < IMAGE_MARKS_MAX; i++) await pin();
+  await pointer("pointerdown", 10, 10);
+  await pointer("pointermove", 80, 60);
+  await pin();
+  await pointer("pointerup", 80, 60);
+  expect(container.querySelectorAll('input[aria-label^="Note "]')).toHaveLength(IMAGE_MARKS_MAX);
+  expect(overlay().querySelector("polyline")).not.toBeNull();
 });

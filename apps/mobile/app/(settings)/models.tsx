@@ -1,7 +1,6 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 // November 2026: Providers rows switch on and off.
 
-import { useLingui } from "@lingui/react/macro";
 import type { ModelRoleView } from "@krypton/contracts";
 import {
   canonicalPiProviderId,
@@ -14,12 +13,12 @@ import {
   isFirstModelConnection,
   MAIN_MODEL_PROVIDER_OPTIONS,
   modelMark,
-  moreModelsSectionState,
   popularModelProvidersFirst,
 } from "@krypton/core";
 import { fetchFresh } from "@krypton/core/query";
-import { localizeModelEntry } from "@krypton/i18n/model-provider";
+import { localizeModelEntry, moreModelsSection } from "@krypton/i18n/model-provider";
 import { bestEffort } from "@krypton/logging/best-effort";
+import { useLingui } from "@lingui/react/macro";
 import { isCancelledError, useQuery } from "@tanstack/react-query";
 import type { Href } from "expo-router";
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
@@ -407,21 +406,7 @@ export default function Models() {
     me?.needsModel || me?.starterCredits,
     credentials.length,
   );
-  const {
-    mainSeesImages,
-    roles: moreModelRoles,
-    hasMoreModels,
-  } = moreModelsSectionState({
-    mainRole,
-    hasImageModels: Boolean(media?.image.options.length),
-    hasVideoModels: Boolean(media?.video.options.length),
-  });
-  const moreModelRoleLabels = {
-    computer: t`Computer-use`,
-    image: t`Image`,
-    video: t`Video`,
-  } as const;
-  const moreModelSummary = moreModelRoles.map((role) => moreModelRoleLabels[role]).join(", ");
+  const { mainSeesImages, hasMoreModels, moreModelSummary } = moreModelsSection(mainRole, media);
   const hasOrganizationModels = (organizationModels?.connections.length ?? 0) > 0;
   const shared = {
     credentials,
@@ -601,17 +586,17 @@ export default function Models() {
                   />
                 </SettingsGroup>
                 {moreModelsOpen && mainSeesImages ? computerModelSection : null}
-                {media ? (
-                  <MediaModelSettings
-                    view={media}
-                    target={target}
-                    scope={target.scope}
-                    readKey={mediaRead.queryKey}
-                    openPicker={pushModelPicker}
-                    visible={moreModelsOpen}
-                  />
-                ) : null}
               </>
+            ) : null}
+            {media ? (
+              <MediaModelSettings
+                view={media}
+                target={target}
+                scope={target.scope}
+                readKey={mediaRead.queryKey}
+                openPicker={pushModelPicker}
+                visible={!firstConnection && moreModelsOpen}
+              />
             ) : null}
           </>
         ) : null}

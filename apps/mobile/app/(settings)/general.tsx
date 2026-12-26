@@ -1,19 +1,18 @@
-import { useLingui } from "@lingui/react/macro";
 import type { AccountChatPreferencesPatch } from "@krypton/contracts";
 import { canCreateAvatarDesigner } from "@krypton/contracts";
 import { APP_LOCALE_LABELS, avatarDesignerRequest } from "@krypton/core";
 import { appIconLabel } from "@krypton/i18n/app-icon";
 import { avatarRequestText } from "@krypton/i18n/avatar-label";
 import { serverAdminCopy } from "@krypton/i18n/server-admin";
+import { useLingui } from "@lingui/react/macro";
 import * as Clipboard from "expo-clipboard";
 import * as Notifications from "expo-notifications";
 import { useFocusEffect, useIsFocused, useNavigation, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Alert, AppState, Platform, Text, View } from "react-native";
 import { AvatarPackPicker } from "../../components/bots/avatar-pack-picker";
-import { TextSizeSetting } from "../../components/text-size-setting"; // Krypton, 2026-11-12
-import { KryptonBotAlerts } from "../../components/krypton-bot-alerts"; // Krypton, 2026-11-12
 import { supportsComposerHardwareEnter } from "../../components/composer/composer-keyboard";
+import { KryptonBotAlerts } from "../../components/krypton-bot-alerts"; // Krypton, 2026-11-12
 import { NativeSegmentedControl } from "../../components/native/native-segmented-control";
 import {
   SettingsGroup,
@@ -22,6 +21,7 @@ import {
   SettingsSwitch,
 } from "../../components/settings/settings-group";
 import { SettingsScreen } from "../../components/settings/settings-screen";
+import { TextSizeSetting } from "../../components/text-size-setting"; // Krypton, 2026-11-12
 import { currentApiBase, selectedSpaceId, subscribeSpaceSelection } from "../../lib/api/api";
 import type { MobileMe } from "../../lib/api/mobile-types";
 import { useLiveStream } from "../../lib/api/roster-signals";
@@ -171,6 +171,7 @@ export default function General() {
     DEFAULT_LIVE_NOTIFICATION_SETTINGS,
   );
   const [notificationsReady, setNotificationsReady] = useState(Platform.OS !== "android");
+  const liveRequested = useRef(notifications.liveConnection);
   const notificationQueue = useRef<ReturnType<
     typeof createQueuedSave<LiveNotificationSettings>
   > | null>(null);
@@ -244,7 +245,10 @@ export default function General() {
 
   function updateNotifications(next: LiveNotificationSettings) {
     notificationQueue.current ??= createQueuedSave(notifications, {
-      onChange: setNotifications,
+      onChange: (settings) => {
+        liveRequested.current = settings.liveConnection;
+        setNotifications(settings);
+      },
       equals: (a, b) =>
         a.liveConnection === b.liveConnection &&
         a.messages === b.messages &&
@@ -259,10 +263,15 @@ export default function General() {
         );
       },
       onSaved: async (settings) => {
-        if (settings.liveConnection && !(await canPostPromotedNotifications())) {
+        if (
+          settings.liveConnection &&
+          !(await canPostPromotedNotifications()) &&
+          liveRequested.current
+        ) {
           await openPromotedNotificationSettings();
         }
         setPushIssue(await registerPushToken());
+        setNotificationError(null);
       },
       onError: (cause) => setNotificationError(errorText(cause, t`Could not update notifications`)),
     });
@@ -273,7 +282,7 @@ export default function General() {
   const soundSwitch =
     me?.chatPreferences?.notificationSounds === undefined ? null : (
       <SettingsSwitch
-        label={t`Sound for alerts that need attention`}
+        label={t`Notification sounds`}
         value={me.chatPreferences.notificationSounds}
         disabled={chatSaveDisabled}
         onChange={(notificationSounds) => chatSave.run({ notificationSounds })}
@@ -460,6 +469,14 @@ export default function General() {
         </SettingsGroup>
       ) : null}
       <SettingsGroup>
+        {me?.chatPreferences?.shortReplies !== undefined ? (
+          <SettingsSwitch
+            label={t`Short replies in new chats`}
+            value={me.chatPreferences.shortReplies}
+            disabled={chatSaveDisabled}
+            onChange={(shortReplies) => chatSave.run({ shortReplies })}
+          />
+        ) : null}
         <SettingsSwitch
           label={t`Stream replies`}
           value={me?.chatPreferences?.streamReplies ?? deviceStreamReplies}

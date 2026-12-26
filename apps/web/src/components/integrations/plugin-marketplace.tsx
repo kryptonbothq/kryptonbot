@@ -5,20 +5,17 @@ import type {
   PluginPart,
   PluginPreview,
 } from "@krypton/contracts";
-import {
-  MCP_OAUTH_CLIENT_REQUIRED,
-  mcpServerConnection,
-  mcpServerNeedsSignIn,
-  PluginPreviewSchema,
-} from "@krypton/contracts";
+import { MCP_OAUTH_CLIENT_REQUIRED, mcpServerConnection } from "@krypton/contracts";
 import {
   activeOrganizationForSpace,
   canShareWithOrganization,
-  installedPluginParts,
   isLocalProgramSource,
   organizationOfSpace,
+  pluginInstallDetails,
+  pluginInstallInput,
   pluginInstallIsReadOnly,
   pluginInstallScope,
+  pluginServerSetup,
   pluginSite,
   selectPluginInstall,
 } from "@krypton/core";
@@ -309,13 +306,7 @@ export function PluginDetail({
     organizationScope,
   );
   const readOnly = pluginInstallIsReadOnly(install, organizationScope, canShare);
-  const parts = install ? installedPluginParts(install.config) : [];
-  const servers =
-    install && parts.includes("connector")
-      ? allServers.filter((server) => server.installId === install.id)
-      : [];
-  const parsed = install ? PluginPreviewSchema.safeParse(install.config) : null;
-  const detail = parsed?.success ? parsed.data : preview;
+  const { parts, detail, servers, toggle } = pluginInstallDetails(install, preview, allServers);
   const installed = Boolean(install);
   const sourceLink = isLocalProgramSource(selection.installedSource)
     ? null
@@ -400,13 +391,7 @@ export function PluginDetail({
         else if (preview)
           installId = (
             await client.capabilities.install({
-              kind: "plugin",
-              name: preview.name,
-              source: preview.pinnedSource ?? selection.source,
-              pluginDigest: preview.digest,
-              ...(organizationScope ? { organization: true } : {}),
-              config: {},
-              pluginParts: next,
+              ...pluginInstallInput(preview, selection.source, organizationScope, next),
             })
           )?.id;
         setConfirmRemove(false);
@@ -415,10 +400,6 @@ export function PluginDetail({
       },
       failure,
     );
-  const toggle = (part: PluginPart, on: boolean) =>
-    on
-      ? [...parts.filter((value) => value !== part), part]
-      : parts.filter((value) => value !== part);
 
   const signIn = (server: McpServer) =>
     run(
@@ -762,15 +743,8 @@ export function PluginDetail({
               </li>
             ) : servers.length ? (
               servers.map((server) => {
-                const state = mcpServerConnection(server);
-                const manageable = server.manageable !== false;
-                const needsClient = state === "needs_client";
-                const showSetup = manageable && (needsClient || editingOAuthId === server.id);
-                const authorizationServer =
-                  server.oauthAuthorizationServer ??
-                  detail?.mcpServers.find((entry) => entry.endpoint === server.endpoint)
-                    ?.oauthAuthorizationServer ??
-                  null;
+                const { state, needsClient, showSetup, showSignIn, authorizationServer } =
+                  pluginServerSetup(server, detail, editingOAuthId, noAuth);
                 return (
                   <li key={server.id} aria-label={server.name}>
                     <div className="flex items-center gap-3 px-4 py-3">
@@ -789,10 +763,7 @@ export function PluginDetail({
                           aria-label={t`Connected`}
                           className="size-4 text-success"
                         />
-                      ) : !manageable ||
-                        needsClient ||
-                        noAuth.has(server.id) ||
-                        !mcpServerNeedsSignIn(server) ? null : (
+                      ) : !showSignIn ? null : (
                         <>
                           {server.oauthClientId && !showSetup ? (
                             <Button

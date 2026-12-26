@@ -1,6 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { createRouterClient } from "@orpc/server";
-import { RPCHandler } from "@orpc/server/fetch";
+
 import { SAVED_LOGIN_UNREADABLE, VaultItemRefusedError, VaultRetryError } from "@krypton/adapters";
 import type { Actor, ProductEvent } from "@krypton/contracts";
 import { BLOCKED_ITEM_ANSWER, UNCHOSEN_ITEM_ANSWER } from "@krypton/contracts";
@@ -9,6 +8,8 @@ import { deferred } from "@krypton/core/test-async";
 import type { PrismaClient } from "@krypton/db";
 import { AnswerTooLongError } from "@krypton/db";
 import { createLogger, createTestSink, installLogger } from "@krypton/logging";
+import { createRouterClient } from "@orpc/server";
+import { RPCHandler } from "@orpc/server/fetch";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RouterDeps } from "../router.js";
 import { HEARTBEAT_MS, SESSION_RECHECK_MS } from "../router.js";
@@ -745,7 +746,7 @@ describe("threads.endCall", () => {
     };
   }
 
-  it("closes the card and queues a call_end run", async () => {
+  it("closes the card without starting the bot", async () => {
     const { call, created, events, tx, enqueue } = fixture();
     const response = await call();
     expect(response.status).toBe(200);
@@ -764,13 +765,9 @@ describe("threads.endCall", () => {
       messageId: "message-1",
     });
     expect(events[0]?.payload).toMatchObject({ callId: "call-1", messageId: "message-1" });
-    expect(tx.run.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({ trigger: "call_end", taskId: "task-1" }),
-      }),
-    );
-    expect(String(tx.run.create.mock.calls[0]?.[0]?.data?.clientNonce)).toMatch(/^call:call-1:/);
-    expect(enqueue).toHaveBeenCalledOnce();
+    expect(tx.task.create).not.toHaveBeenCalled();
+    expect(tx.run.create).not.toHaveBeenCalled();
+    expect(enqueue).not.toHaveBeenCalled();
   });
 
   it("keeps the connected time the caller reported on the card", async () => {

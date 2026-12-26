@@ -1,14 +1,14 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import type {
   Bot,
-  MessageBlock,
   KryptonDesktopPointAskState,
+  MessageBlock,
   ThreadMessage,
 } from "@krypton/contracts";
+import { isLiveMessage } from "@krypton/core";
 import { BotAvatar } from "@krypton/ui-web";
 import { AppWindow } from "lucide-react";
 import { use } from "react";
-import { isLiveMessage } from "../../../lib/composer/pending-send";
 import { PointPanelContext } from "./point-panel-context";
 import { PointWorking } from "./point-working";
 

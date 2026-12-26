@@ -1,8 +1,12 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { useLingui } from "@lingui/react/macro";
+
 import type { MeetingBot } from "@krypton/chat-ui/in-person-meeting";
 import { canLeaveMeeting } from "@krypton/contracts";
-import { meetingDestination, showCalendarStatusRetry } from "@krypton/core";
+import {
+  meetingDestination,
+  refreshQueriesAfterInFlight,
+  showCalendarStatusRetry,
+} from "@krypton/core";
 import {
   meetingLinkNotice,
   meetingPlatformLabel,
@@ -11,6 +15,7 @@ import {
   meetingTime,
 } from "@krypton/i18n/meeting";
 import { bestEffort } from "@krypton/logging/best-effort";
+import { useLingui } from "@lingui/react/macro";
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text } from "react-native";
@@ -31,7 +36,7 @@ import { useRecordingAccount } from "../lib/meetings/recording-device";
 import { native, useThemedStyles } from "../lib/native/native";
 import { useScreenHeader } from "../lib/navigation/screen-header";
 import { openExternalUrl } from "../lib/platform/open-url";
-import { rpcQuery, useSave } from "../lib/query/query";
+import { queryClient, rpcQuery, useSave } from "../lib/query/query";
 import { useScreenQuery } from "../lib/query/screen-query";
 
 export default function MeetingsScreen() {
@@ -89,7 +94,7 @@ function AccountMeetings() {
   const focused = useIsFocused();
   useSpaceChanges(
     "meetings",
-    () => list.refetch({ cancelRefetch: false }),
+    () => refreshQueriesAfterInFlight(queryClient, { queryKey: read.queryKey }),
     focused && Boolean(botId),
   );
 

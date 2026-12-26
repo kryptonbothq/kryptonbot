@@ -6,6 +6,7 @@ import {
   searchHitThreadTarget,
 } from "@krypton/core";
 import { fetchFresh } from "@krypton/core/query";
+import { bestEffort } from "@krypton/logging/best-effort";
 import { toast } from "@krypton/ui-web";
 import { t } from "@lingui/core/macro";
 import type { Dispatch, RefObject, SetStateAction } from "react";
@@ -108,7 +109,7 @@ export function useMessageJump({
     setSearchParams(next, { replace: true });
   }
 
-  async function jumpToMessage(target: JumpTarget) {
+  async function jumpToMessage(target: JumpTarget, fromUrl = false) {
     const threadTarget = searchHitThreadTarget(target);
     const epoch = historyEpoch.current;
     jumpGeneration.current += 1;
@@ -123,6 +124,7 @@ export function useMessageJump({
     if (epoch !== historyEpoch.current || jumpId !== jumpGeneration.current) return;
     if (target.groupId && activeGroupId.current !== target.groupId) return;
     if (target.botId && activeBotId.current !== target.botId) return;
+    if (fromUrl && searchParamsRef.current.get("m") !== target.messageId) return;
     // A reply folded under its peer marker counts: the transcript expands the marker to show it.
     const pageTranscript = foldPeerReplies(page.messages, { includePeerReceipts: true });
     // A relay's dropped marker (e.g. a search hit) lands on its "Messaged X" receipt.
@@ -193,17 +195,21 @@ export function useMessageJump({
     setSearchParams(next, { replace: true });
   }
 
+  const urlGeneration = useRef(0);
   function jumpOrFallBack(target: JumpTarget) {
+    const generation = ++urlGeneration.current;
     const epoch = historyEpoch.current;
-    const jump = jumpToMessage(target);
+    const jump = jumpToMessage(target, true);
     // jumpToMessage bumps the generation synchronously; a newer jump still wins.
     const jumpId = jumpGeneration.current;
-    void jump
-      .catch(() => {
-        toast(t`Couldn't open that message`);
-        scrollToEnd(null, epoch, jumpId, target.focus);
-      })
-      .finally(() => clearJumpParam(target));
+    const fallBack = jump.catch((error: unknown) => {
+      toast(t`Couldn't open that message`);
+      scrollToEnd(null, epoch, jumpId, target.focus);
+      throw error;
+    });
+    void bestEffort("Open linked chat message", fallBack).then(() => {
+      if (generation === urlGeneration.current) clearJumpParam(target);
+    });
   }
 
   // The routine panel copies a routine's data into local draft state at click time
@@ -270,9 +276,13 @@ export function useMessageJump({
     initiallyScrolledThread.current = snapshot.threadId;
   }, [active, groupId, inGroup, snapshot?.botId, snapshot?.groupId, snapshot?.threadId]);
 
+  const clearJumpParamRef = useRef(clearJumpParam);
+  clearJumpParamRef.current = clearJumpParam;
   const jumpToMessageRef = useRef(jumpToMessage);
   jumpToMessageRef.current = jumpToMessage;
   const jumpToReplyMessage = useCallback((replyId: string) => {
+    const pending = searchParamsRef.current.get("m");
+    if (pending) clearJumpParamRef.current({ messageId: pending });
     const messageId = jumpTargetId(transcriptRef.current, replyId);
     const inTranscript =
       transcriptRef.current.markerOf.has(messageId) ||

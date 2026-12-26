@@ -1,5 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { Plural, Trans, useLingui } from "@lingui/react/macro";
+
 import type { Bot, GROK_BOT_EXPORT_PATH } from "@krypton/contracts";
 import {
   AGENT_IMPORT_MAX_BATCH,
@@ -14,16 +14,17 @@ import {
   newClientId,
   resolveGrokBotGroups,
 } from "@krypton/core";
-import { Button, Checkbox, DialogFooter, FieldError, Label, SectionHeading } from "@krypton/ui-web";
-import { Check, ChevronRight } from "lucide-react";
-import type { Dispatch, RefObject, SetStateAction } from "react";
-import { useMemo } from "react";
 import {
   agentImportErrorText,
   grokBotErrorText,
   kryptonExportErrorText,
   kryptonImportErrorText,
-} from "../../../lib/bots/agent-import-errors";
+} from "@krypton/i18n/agent-import-errors";
+import { Button, Checkbox, DialogFooter, FieldError, Label, SectionHeading } from "@krypton/ui-web";
+import { Plural, Trans, useLingui } from "@lingui/react/macro";
+import { Check, ChevronRight } from "lucide-react";
+import type { Dispatch, RefObject, SetStateAction } from "react";
+import { useMemo } from "react";
 import { useSave } from "../../../lib/query/query";
 import type { ExportBatch, ExportedBot } from "./use-agent-import-source";
 

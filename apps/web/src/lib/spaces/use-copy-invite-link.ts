@@ -1,7 +1,8 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { useLingui } from "@lingui/react/macro";
+
 import { toast, writeClipboard } from "@krypton/ui-web";
-import { useRef, useState } from "react";
+import { useLingui } from "@lingui/react/macro";
+import { useLayoutEffect, useRef, useState } from "react";
 
 /**
  * Copies an invite link and says so. `manualLink` is the last link the browser would not copy,
@@ -13,6 +14,13 @@ export function useCopyInviteLink() {
   const [manualLink, setManualLink] = useState<string | null>(null);
   /** Counts copies and dismissals: only the newest copy may show its outcome. */
   const latest = useRef(0);
+  useLayoutEffect(
+    () => () => {
+      latest.current += 1;
+    },
+    [],
+  );
+
   async function copyLink(url: string) {
     const attempt = ++latest.current;
     const isCurrent = () => latest.current === attempt;

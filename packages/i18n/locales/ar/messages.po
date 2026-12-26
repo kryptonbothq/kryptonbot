@@ -20542,7 +20542,6 @@ msgstr "انضم حاسوبك إلى شبكة محلية. أعد تشغيل ال
 msgid "Your plan requires your own AI. Krypton credits are billed immediately and your current plan won’t renew."
 msgstr "تتطلب خطتك استخدام الذكاء الاصطناعي الخاص بك. تتم محاسبتك على رصيد Krypton فورًا ولن يتم تجديد خطتك الحالية."
 
-
 #: packages/i18n/src/computer-preview.ts
 msgid "{excess, plural, one {Backup skipped. Move at least # file out of the workspace.} other {Backup skipped. Move at least # files out of the workspace.}}"
 msgstr "{excess, plural, zero {تم تخطي النسخ الاحتياطي. انقل ملفًا واحدًا على الأقل خارج مساحة العمل.} one {تم تخطي النسخ الاحتياطي. انقل ملفًا واحدًا على الأقل خارج مساحة العمل.} two {تم تخطي النسخ الاحتياطي. انقل ملفين على الأقل خارج مساحة العمل.} few {تم تخطي النسخ الاحتياطي. انقل # ملفات على الأقل خارج مساحة العمل.} many {تم تخطي النسخ الاحتياطي. انقل # ملفًا على الأقل خارج مساحة العمل.} other {تم تخطي النسخ الاحتياطي. انقل # ملف على الأقل خارج مساحة العمل.}}"
@@ -20688,3 +20687,401 @@ msgstr "Connect Chrome extension"
 #: apps/web/src/pages/settings/SpaceBrowserSyncSetting.tsx
 msgid "Paste this secret code in the Krypton Browser Sync extension in Chrome. Nothing is uploaded until you choose sites in Chrome. Synced sessions are available only on your personal Krypton computers."
 msgstr "Paste this secret code in the Krypton Browser Sync extension in Chrome. Nothing is uploaded until you choose sites in Chrome. Synced sessions are available only on your personal Krypton computers."
+
+
+#: apps/mobile/app/paywall.tsx
+msgid "{price} in AI credits each month"
+msgstr "رصيد ذكاء اصطناعي بقيمة {price} كل شهر"
+
+#. placeholder {0}: activeCollection.name
+#: apps/mobile/app/collections/index.tsx
+#: apps/web/src/pages/space/Collections.tsx
+msgid "Add records to the \"{0}\" list: "
+msgstr "أضف سجلات إلى قائمة \"{0}\": "
+
+#: apps/mobile/components/bots/bot-email.tsx
+msgid "Allow recipient"
+msgstr "السماح بمستلم"
+
+#: apps/mobile/components/cards/AskTitle.tsx
+#: packages/i18n/src/approval-action.ts
+msgid "Allow recipients for this bot"
+msgstr "السماح بمستلمين لهذا الروبوت"
+
+#: apps/mobile/components/bots/bot-email.tsx
+msgid "Allowed recipient"
+msgstr "مستلم مسموح به"
+
+#: apps/web/src/components/BotEmailAddressField.tsx
+msgid "Allowed recipients"
+msgstr "المستلمون المسموح بهم"
+
+#: apps/web/src/pages/auth/Paywall.tsx
+msgid "Back to plans"
+msgstr "العودة إلى الخطط"
+
+#: apps/mobile/app/paywall.tsx
+msgid "Bring your own AI"
+msgstr "استخدم الذكاء الاصطناعي الخاص بك"
+
+#: apps/mobile/app/page-share.tsx
+#: apps/web/src/components/pages/SharePopover.tsx
+msgid "Can view"
+msgstr "يمكنه العرض"
+
+#: apps/web/src/pages/integrations/IntegrationCallback.tsx
+msgid "Checkout canceled"
+msgstr "أُلغيت عملية الدفع"
+
+#: apps/web/src/pages/integrations/IntegrationCallback.tsx
+msgid "Checkout complete"
+msgstr "اكتملت عملية الدفع"
+
+#: apps/web/src/pages/auth/Paywall.tsx
+msgid "Checkout link"
+msgstr "رابط الدفع"
+
+#: apps/web/src/pages/auth/Paywall.tsx
+msgid "Copy checkout link"
+msgstr "نسخ رابط الدفع"
+
+#: apps/mobile/lib/thread/send/thread-send.ts
+#: apps/web/src/pages/shell/composer/diagnose-reply.tsx
+msgid "Copy failed"
+msgstr "فشل النسخ"
+
+#: apps/mobile/lib/thread/send/thread-send.ts
+#: apps/web/src/pages/shell/composer/diagnose-reply.tsx
+msgid "Copy report"
+msgstr "نسخ التقرير"
+
+#: apps/mobile/lib/thread/send/thread-send.ts
+#: apps/web/src/pages/shell/composer/diagnose-reply.tsx
+msgid "Could not load diagnostics"
+msgstr "تعذّر تحميل التشخيصات"
+
+#: apps/mobile/app/collections/index.tsx
+msgid "Could not load lists."
+msgstr "تعذّر تحميل القوائم."
+
+#: apps/mobile/components/bots/bot-email.tsx
+#: apps/web/src/components/BotEmailAddressField.tsx
+msgid "Could not update email recipients"
+msgstr "تعذّر تحديث مستلمي البريد الإلكتروني"
+
+#: apps/web/src/pages/auth/Paywall.tsx
+msgid "Couldn’t open your browser"
+msgstr "تعذّر فتح المتصفح"
+
+#: apps/mobile/app/collections/index.tsx
+#: apps/web/src/pages/space/Collections.tsx
+msgid "Create a list for "
+msgstr "أنشئ قائمة لـ "
+
+#: apps/mobile/components/composer/thread-composer.tsx
+#: apps/web/src/pages/shell/composer/composer-mentions.tsx
+msgid "Diagnose reply"
+msgstr "تشخيص الرد"
+
+#: apps/web/src/pages/shell/composer/composer-error.tsx
+msgid "Dismiss notice"
+msgstr "إغلاق الإشعار"
+
+#: apps/web/src/lib/routines/routine-draft.ts
+msgid "Each Space event topic can only be added once."
+msgstr "يمكن إضافة كل موضوع من مواضيع أحداث المساحة مرة واحدة فقط."
+
+#: apps/mobile/components/models/model-providers.tsx
+#: apps/web/src/pages/model-settings/providers-section.tsx
+msgid "Ends in {days} days"
+msgstr "ينتهي خلال {days} أيام"
+
+#: apps/mobile/components/models/model-providers.tsx
+#: apps/web/src/pages/model-settings/providers-section.tsx
+msgid "Ends today"
+msgstr "ينتهي اليوم"
+
+#: apps/mobile/components/models/model-providers.tsx
+#: apps/web/src/pages/model-settings/providers-section.tsx
+msgid "Ends tomorrow"
+msgstr "ينتهي غدًا"
+
+#: apps/web/src/lib/routines/routine-draft.ts
+msgid "Enter a valid event topic (lowercase letters, numbers, dots, hyphens, or underscores)."
+msgstr "أدخل موضوع حدث صالحًا (أحرف صغيرة أو أرقام أو نقاط أو واصلات أو شرطات سفلية)."
+
+#: apps/mobile/app/routine.tsx
+msgid "Enter a valid event topic."
+msgstr "أدخل موضوع حدث صالحًا."
+
+#: apps/mobile/app/page-share.tsx
+#: apps/web/src/components/pages/SharePopover.tsx
+#: packages/i18n/src/page-review.ts
+msgid "Everyone in this Space"
+msgstr "جميع من في هذه المساحة"
+
+#: apps/web/src/pages/auth/Paywall.tsx
+msgid "Finish checkout in your browser"
+msgstr "أكمل الدفع في متصفحك"
+
+#. placeholder {0}: activeCollection.name
+#: apps/web/src/pages/space/Collections.tsx
+msgid "List: {0}"
+msgstr "القائمة: {0}"
+
+#: apps/mobile/app/_layout.tsx
+#: apps/mobile/app/collections/index.tsx
+#: apps/web/src/pages/space/Collections.tsx
+#: packages/i18n/src/workspace-apps.ts
+msgid "Lists"
+msgstr "القوائم"
+
+#: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
+msgid "New bots reply in short texts. You can change this in each bot’s settings."
+msgstr "ترد البوتات الجديدة برسائل قصيرة. يمكنك تغيير ذلك من إعدادات كل بوت."
+
+#: apps/mobile/components/inbox/account-inboxes.tsx
+msgid "No chats"
+msgstr "لا توجد محادثات"
+
+#: apps/mobile/app/collections/index.tsx
+#: apps/web/src/pages/space/Collections.tsx
+msgid "No lists yet"
+msgstr "لا توجد قوائم بعد"
+
+#: apps/mobile/lib/thread/send/thread-send.ts
+#: apps/web/src/pages/shell/composer/diagnose-reply.tsx
+msgid "No reply to diagnose"
+msgstr "لا يوجد رد لتشخيصه"
+
+#: apps/mobile/app/paywall.tsx
+msgid "No subscription found"
+msgstr "لم يتم العثور على اشتراك"
+
+#: apps/mobile/app/page-share.tsx
+#: apps/web/src/components/pages/SharePopover.tsx
+msgid "Not for pages that show lists"
+msgstr "غير متاح للصفحات التي تعرض قوائم"
+
+#: apps/mobile/app/(settings)/general.tsx
+#: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
+#: apps/web/src/pages/settings/settings-search.ts
+msgid "Notification sounds"
+msgstr "أصوات الإشعارات"
+
+#: apps/web/src/pages/auth/Paywall.tsx
+msgid "Open checkout"
+msgstr "فتح صفحة الدفع"
+
+#: apps/mobile/app/calendar/index.tsx
+#: apps/web/src/pages/space/Calendar.tsx
+msgid "Open in Lists"
+msgstr "فتح في القوائم"
+
+#: apps/mobile/app/page-share.tsx
+#: apps/web/src/components/pages/SharePopover.tsx
+msgid "People you share with see your lists on this page: {lists}"
+msgstr "يرى الأشخاص الذين تشاركهم قوائمك في هذه الصفحة: {lists}"
+
+#: apps/mobile/components/bots/bot-email.tsx
+#: apps/web/src/components/BotEmailAddressField.tsx
+msgid "Recipient email"
+msgstr "البريد الإلكتروني للمستلم"
+
+#: apps/mobile/components/bots/bot-email.tsx
+msgid "Remove recipient?"
+msgstr "إزالة المستلم؟"
+
+#: apps/mobile/app/routine.tsx
+#: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
+msgid "Remove Space event"
+msgstr "إزالة حدث المساحة"
+
+#: apps/mobile/lib/thread/send/thread-send.ts
+#: apps/web/src/pages/shell/composer/diagnose-reply.tsx
+msgid "Reply diagnostics"
+msgstr "تشخيصات الرد"
+
+#: apps/mobile/app/paywall.tsx
+msgid "Restore purchases"
+msgstr "استعادة المشتريات"
+
+#: apps/mobile/components/cards/AskTitle.tsx
+#: apps/web/src/components/messages/AskCard.tsx
+msgid "Send email?"
+msgstr "إرسال الرسالة؟"
+
+#: apps/mobile/app/(settings)/general.tsx
+#: apps/web/src/pages/settings/AccountSettingsOverlay.tsx
+#: apps/web/src/pages/settings/settings-search.ts
+msgid "Short replies in new chats"
+msgstr "ردود قصيرة في المحادثات الجديدة"
+
+#: apps/mobile/app/(settings)/account.tsx
+msgid "Show all accounts in inbox"
+msgstr "إظهار كل الحسابات في البريد الوارد"
+
+#: apps/mobile/components/thread/message-row.tsx
+#: apps/web/src/pages/shell/chat/message-hover-actions.tsx
+msgid "Show formatted"
+msgstr "عرض النص المنسّق"
+
+#: apps/mobile/components/thread/message-row.tsx
+#: apps/web/src/pages/shell/chat/message-hover-actions.tsx
+msgid "Show original"
+msgstr "عرض النص الأصلي"
+
+#: apps/mobile/app/routine.tsx
+#: apps/web/src/pages/routines/routine-editor/add-trigger-menu.tsx
+#: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
+msgid "Space event"
+msgstr "حدث المساحة"
+
+#: apps/mobile/app/routine.tsx
+msgid "Space event topic"
+msgstr "موضوع حدث المساحة"
+
+#: apps/mobile/app/paywall.tsx
+msgid "Start free trial on the web"
+msgstr "ابدأ التجربة المجانية على الويب"
+
+#: apps/mobile/app/paywall.tsx
+msgid "Subscribe on the web"
+msgstr "اشترك على الويب"
+
+#: packages/i18n/src/voice.ts
+msgid "The backup model couldn't answer. Check its credits or switch models."
+msgstr "تعذّر على النموذج الاحتياطي الرد. تحقق من رصيده أو بدّل النموذج."
+
+#: packages/i18n/src/voice.ts
+msgid "The model couldn't answer. Check your model credits or switch models."
+msgstr "تعذّر على النموذج الرد. تحقق من رصيد النموذج أو بدّل النموذج."
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/run-error.ts
+msgid "The model provider blocked this request. Rephrase it or choose another model."
+msgstr "حظر مزوّد النموذج هذا الطلب. أعد صياغته أو اختر نموذجًا آخر."
+
+#: apps/mobile/app/collections/index.tsx
+#: apps/web/src/pages/space/Collections.tsx
+msgid "This removes the list and its records."
+msgstr "سيؤدي هذا إلى حذف القائمة وسجلاتها."
+
+#: apps/web/src/pages/routines/routine-editor/trigger-cards.tsx
+msgid "Topic"
+msgstr "الموضوع"
+
+#: apps/mobile/components/inbox/account-inboxes.tsx
+msgid "Unavailable"
+msgstr "غير متاح"
+
+#: apps/mobile/app/paywall.tsx
+msgid "Use an AI subscription or API key."
+msgstr "استخدم اشتراك ذكاء اصطناعي أو مفتاح API."
+
+#. placeholder {0}: person.email
+#: apps/mobile/app/page-share.tsx
+#: apps/web/src/components/pages/PagePeople.tsx
+msgid "What {0} can do"
+msgstr "ما يمكن لـ {0} فعله"
+
+#: apps/mobile/app/page-share.tsx
+#: apps/web/src/components/pages/SharePopover.tsx
+msgid "What everyone in this Space can do"
+msgstr "ما يمكن لجميع من في هذه المساحة فعله"
+
+#: apps/mobile/lib/models/model-sign-in.ts
+#: apps/web/src/pages/shell/composer/composer-error.tsx
+msgid "You're signed in again."
+msgstr "لقد سجّلت الدخول مرة أخرى."
+
+#: apps/mobile/lib/models/model-sign-in.ts
+#: apps/web/src/pages/shell/composer/composer-error.tsx
+msgid "Your {name} sign-in ends in {days} days."
+msgstr "ينتهي تسجيل دخولك إلى {name} خلال {days} أيام."
+
+#: apps/mobile/lib/models/model-sign-in.ts
+#: apps/web/src/pages/shell/composer/composer-error.tsx
+msgid "Your {name} sign-in ends today."
+msgstr "ينتهي تسجيل دخولك إلى {name} اليوم."
+
+#: apps/mobile/lib/models/model-sign-in.ts
+#: apps/web/src/pages/shell/composer/composer-error.tsx
+msgid "Your {name} sign-in ends tomorrow."
+msgstr "ينتهي تسجيل دخولك إلى {name} غدًا."
+
+#: apps/mobile/lib/models/model-sign-in.ts
+#: apps/web/src/pages/shell/composer/composer-error.tsx
+msgid "Your {name} sign-in expired."
+msgstr "انتهت صلاحية تسجيل دخولك إلى {name}."
+
+#: apps/mobile/app/(settings)/organization/index.tsx
+#: apps/mobile/components/settings/account-deletion.tsx
+#: apps/web/src/components/billing/StoreCancelNotice.tsx
+msgid "Your App Store subscription keeps billing until you cancel it in the App Store."
+msgstr "سيستمر تحصيل رسوم اشتراكك في App Store إلى أن تلغيه من App Store."
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/run-error.ts
+msgid "Your model provider signed you out. Sign in again to keep using it."
+msgstr "لقد سجّل مزوّد النموذج خروجك. سجّل الدخول مرة أخرى لمتابعة استخدامه."
+
+#: apps/mobile/components/models/model-sign-in-action.tsx
+#: apps/web/src/pages/model-settings/connection-controls.tsx
+msgid "Your sign-in ends in {days} days."
+msgstr "ينتهي تسجيل دخولك خلال {days} أيام."
+
+#: apps/mobile/components/models/model-sign-in-action.tsx
+#: apps/web/src/pages/model-settings/connection-controls.tsx
+msgid "Your sign-in ends today."
+msgstr "ينتهي تسجيل دخولك اليوم."
+
+#: apps/mobile/components/models/model-sign-in-action.tsx
+#: apps/web/src/pages/model-settings/connection-controls.tsx
+msgid "Your sign-in ends tomorrow."
+msgstr "ينتهي تسجيل دخولك غدًا."
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Original"
+msgstr "أصلي"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Minimal"
+msgstr "بسيط"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Camera"
+msgstr "كاميرا"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "None"
+msgstr "لا شيء"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Headphones"
+msgstr "سماعات رأس"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Sprout"
+msgstr "برعم"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Flower"
+msgstr "زهرة"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/avatar-messages.ts
+msgid "Beanie"
+msgstr "قبعة صوفية"
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/meeting.ts
+msgid "Saving…"
+msgstr "جارٍ الحفظ…"

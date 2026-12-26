@@ -1,15 +1,8 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { useLingui } from "@lingui/react/macro";
-import { APPROVAL_RULES_CHANGED } from "@krypton/contracts";
+
 import type { AppPermissionTool, AppToolPermissionChange } from "@krypton/core";
-import {
-  appToolLabel,
-  appToolPermissionChoices,
-  appToolPermissionRequest,
-  appToolRules,
-  errorCode,
-  groupAppPermissionTools,
-} from "@krypton/core";
+import { appToolPermissions } from "@krypton/i18n/approval-action";
+import { useLingui } from "@lingui/react/macro";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { errorText } from "../../lib/api/user-error";
@@ -35,41 +28,27 @@ export function ToolPermissions({
   const permissionsRead = rpcQuery("approvalRules/effective", {});
   const permissions = useScreenQuery(permissionsRead);
   const snapshot = permissions.data;
-  const rules = appToolRules(snapshot?.rules ?? []);
+  const { options, groups, compactTools, toolInfo, save, onFailed } = appToolPermissions(
+    permissions,
+    tools,
+    slug,
+  );
   const change = useSave({
-    save: async (selection: AppToolPermissionChange, send) => {
-      if (!snapshot) return;
-      const request = appToolPermissionRequest(selection, rules, snapshot.target);
-      if (request?.kind === "remove") await send("approvalRules/remove", request.input);
-      if (request?.kind === "set") await send("approvalRules/set", request.input);
-    },
+    save: (selection: AppToolPermissionChange, send) =>
+      save(selection, {
+        remove: (input) => send("approvalRules/remove", input),
+        set: (input) => send("approvalRules/set", input),
+      }),
     stale: [permissionsRead.queryKey, rpcQuery("approvalRules/list", {}).queryKey],
-    onFailed: (error) => {
-      if (errorCode(error) === APPROVAL_RULES_CHANGED) return permissions.refetch();
-    },
+    onFailed,
   });
   const loadError = permissions.error;
   const disabled = !snapshot || permissions.isFetching || Boolean(loadError) || change.pending;
-  const mode = snapshot?.mode;
-  const labels = {
-    default: t`Default`,
-    always_allow: t`Allow`,
-    require_approval: t`Ask`,
-    deny: t`Block`,
-  };
-  const choices = appToolPermissionChoices(mode).map(({ permission, disabled }) => ({
-    key: permission,
-    label: labels[permission],
-    disabled,
-  }));
-  const grouped = groupAppPermissionTools(tools);
-  const titles = { reads: t`Reads`, other: t`Other actions` };
+  const choices = options.map(({ value, ...option }) => ({ key: value, ...option }));
   const failure = change.error ?? loadError;
 
   const renderTool = (tool: AppPermissionTool) => {
-    const key = tool.approvalKey;
-    const label = appToolLabel(tool.name, slug);
-    const description = tool.description !== tool.name ? tool.description : undefined;
+    const { key, label, description, value } = toolInfo(tool);
     return (
       <View key={key ?? tool.name} style={styles.toolsToggle}>
         <View style={styles.toolSummary}>
@@ -86,7 +65,7 @@ export function ToolPermissions({
               label={label}
               menuTitle={compact ? description || undefined : undefined}
               choices={choices}
-              value={rules.get(key.toLowerCase())?.effect ?? "default"}
+              value={value}
               disabled={disabled}
               plain
               showLabel={false}
@@ -107,13 +86,12 @@ export function ToolPermissions({
       {!compact && (open.reads || open.other) ? (
         <Text style={styles.secondary}>{t`Other approval rules still apply.`}</Text>
       ) : null}
-      {mode === "never" ? (
+      {snapshot?.mode === "never" ? (
         <Text style={styles.secondary}>{t`Only Block rules apply in Never ask.`}</Text>
       ) : null}
       {compact
-        ? [...grouped.other, ...grouped.reads].map(renderTool)
-        : (["reads", "other"] as const).map((group) => {
-            if (!grouped[group].length) return null;
+        ? compactTools.map(renderTool)
+        : groups.map(({ key: group, title, tools }) => {
             return (
               <View key={group}>
                 <Pressable
@@ -122,12 +100,10 @@ export function ToolPermissions({
                   onPress={() => setOpen((current) => ({ ...current, [group]: !current[group] }))}
                   style={styles.toolsToggle}
                 >
-                  <Text style={styles.title}>{titles[group]}</Text>
+                  <Text style={styles.title}>{title}</Text>
                   <Chevron expanded={open[group]} />
                 </Pressable>
-                {open[group] ? (
-                  <View style={styles.toolsBody}>{grouped[group].map(renderTool)}</View>
-                ) : null}
+                {open[group] ? <View style={styles.toolsBody}>{tools.map(renderTool)}</View> : null}
               </View>
             );
           })}

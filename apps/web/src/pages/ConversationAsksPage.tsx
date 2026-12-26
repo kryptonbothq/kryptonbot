@@ -1,9 +1,10 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { useLingui } from "@lingui/react/macro";
-import type { LoginFieldInput, MessageBlock, ThreadMessage } from "@krypton/contracts";
+
+import type { CardAnswer, LoginFieldInput, MessageBlock, ThreadMessage } from "@krypton/contracts";
 import { PAGE_WEB_APP_SPACE_PARAM } from "@krypton/contracts";
 import { followStream } from "@krypton/core";
 import { buttonVariants } from "@krypton/ui-web";
+import { useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft } from "lucide-react";
 import { useEffect } from "react";
@@ -41,21 +42,25 @@ function ConversationAsks({ conversationId }: { conversationId: string }) {
     }),
     refetchOnWindowFocus: "always",
   });
-  const subscribe = queries.notifications.subscribe.call;
-  const { refetch } = asks;
-  useEffect(
-    () =>
-      followStream(
-        (signal) => subscribe(undefined, { signal }),
-        (frame) => {
-          if (frame.type === "runs") void refetch();
-        },
-      ),
-    [subscribe, refetch],
-  );
+  const { refetch, isPending } = asks;
+  useEffect(() => {
+    // Each stream opens with a runs signal. During the first read, refetch would join it.
+    if (isPending) return;
+    return followStream(
+      (signal) => queries.notifications.subscribe.call(undefined, { signal }),
+      (frame) => {
+        if (frame.type === "runs") void refetch();
+      },
+    );
+  }, [queries, refetch, isPending]);
   const answer = async (
     message: ThreadMessage,
-    input: { answer: string; fields?: LoginFieldInput[]; remember?: false; dismiss?: true },
+    input: {
+      answer: CardAnswer["answer"];
+      fields?: LoginFieldInput[];
+      remember?: false;
+      dismiss?: true;
+    },
   ) => {
     await rpc.externalConversations.answer({
       externalConversationId: conversationId,

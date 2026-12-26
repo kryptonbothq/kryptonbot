@@ -4,7 +4,6 @@
 // Modified for the Krypton fork, November 2026: Apple revoke on deletion, desktop browser return.
 // Modified for the Krypton fork, November 2026: emailed-code account deletion (krypton-account-deletion).
 import { expo } from "@better-auth/expo";
-import { passkey } from "@better-auth/passkey";
 import type {
   PartnerProgram,
   ProductAnalytics,
@@ -32,7 +31,7 @@ import {
 import type { PrismaClient, SecurityEventType } from "@krypton/db";
 import { clearAccountIdentity, recordSecurityEvent, runAsSystem } from "@krypton/db";
 import { bestEffort } from "@krypton/logging";
-import type { BetterAuthOptions, BetterAuthPlugin } from "better-auth";
+import type { BetterAuthOptions } from "better-auth";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import {
@@ -67,19 +66,23 @@ import { DEACTIVATED_AT_FIELD, directoryAdmission } from "./directory.js";
 import type { EmailLocaleOf } from "./email.js";
 import { emailLocale, passwordResetEmail, signInCodeEmail, verificationEmail } from "./email.js";
 import { EXACT_SIGN_IN_CODE_PREFIX, exactSignIn } from "./exact-sign-in.js";
-import { hasRecentIdentityConfirmation, identityConfirmation } from "./identity-confirmation.js";
+import {
+  hasRecentIdentityConfirmation,
+  identityConfirmation,
+  reserveSignInCodeGuess,
+} from "./identity-confirmation.js";
 import {
   accountDeletedEmail,
   kryptonAccountDeletion,
   takeDeletionDetails,
 } from "./krypton-account-deletion.js"; // Krypton fork hook
-import { kryptonDesktopReturn } from "./krypton-desktop-return.js"; // Krypton fork hook
 import { revokeAppleTokens } from "./krypton-apple-revoke.js"; // Krypton fork hook: Apple revoke on deletion
+import { kryptonDesktopReturn } from "./krypton-desktop-return.js"; // Krypton fork hook
 import type { mcpOAuthPlugins } from "./mcp-oauth.js";
 import { MOBILE_PASSKEY_CODE_PREFIX, mobilePasskeySignIn } from "./mobile-passkey.js";
 import type { OidcConfig } from "./oidc.js";
 import { isCurrentOidcAccount, oidcDiscovery } from "./oidc.js";
-import { passkeyRelyingParty } from "./passkey.js";
+import { passkeyRelyingParty, passkeySignIn } from "./passkey.js";
 import { PHONE_PAIRING_CODE_PREFIX, phonePairing } from "./phone-pairing.js";
 import { signupAdmission } from "./signup/admission.js";
 import type { AppleProviderConfig, GoogleProviderConfig, SocialAuthConfig } from "./social.js";
@@ -88,11 +91,13 @@ import {
   googleEmailVerified,
   isBuiltinAuthorizationURL,
   requestProviderId,
+  socialLinkRefusal,
   socialTrustedOrigins,
 } from "./social.js";
 import { socialCallbackProtection } from "./social-callback-protection.js";
 import type { TokenKey } from "./token-storage.js";
 import { encryptStoredOAuthTokens, openIdToken, sealIdToken } from "./token-storage.js";
+import { CODE_SIGN_IN_PATH, SEND_SIGN_IN_CODE_PATH, unprovenAddress } from "./unproven-address.js";
 
 export { hashPassword, verifyPassword } from "better-auth/crypto";
 export { agentImportEmail } from "./agent-import-email.js";
@@ -130,6 +135,7 @@ export {
 export { referralEmail } from "./referral-email.js";
 export type { SocialAuthConfig } from "./social.js";
 export { publicSignInProviders, socialAuthFromFields } from "./social.js";
+export { unprovenAddressRecord } from "./unproven-address.js";
 export { welcomeEmail } from "./welcome-email.js";
 
 export interface AuthEnv {
@@ -198,9 +204,6 @@ const SIGNUP_REFUSAL_MESSAGES: Record<SignupRefusal, string> = {
 };
 
 type AuthSession = { id: string; userId: string };
-
-const SEND_SIGN_IN_CODE_PATH = "/email-otp/send-verification-otp";
-const CODE_SIGN_IN_PATH = "/sign-in/email-otp";
 
 const CREDENTIAL_PATHS = [
   "/sign-in/email",
@@ -520,14 +523,9 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
           return;
         }
         if (builtinSocial) {
-          // A verified provider email may join an account whose address is already verified.
-          if (source.action === "link-account") {
-            if (!verified) return { error: "unable_to_link_account" };
-            const target = await ctx.context.internalAdapter.findUserById(String(user.id));
-            if (!target?.emailVerified) return { error: "unable_to_link_account" };
-            if (target.email.toLowerCase() !== email) return { error: "email_does_not_match" };
-          }
-          return;
+          if (source.action !== "link-account") return;
+          const requested = Boolean((await getOAuthState())?.link);
+          return socialLinkRefusal(prisma, String(user.id), { email, verified, requested });
         }
         if (source.action === "link-account") {
           if (!verified) return { error: "unable_to_link_account" };
@@ -610,6 +608,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
     plugins: [
       ...(env.mcpOAuthPlugins ?? []),
       socialCallbackProtection(),
+      unprovenAddress(),
       signedBearer,
       expo(),
       ...(env.passwordAuth !== false
@@ -653,16 +652,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
       ...(env.breachedPasswordCheck ? [breachedPasswordCheck()] : []),
       // Registration keeps the plugin default: a fresh session of the signed-in user.
       // Sign-in creates its session through the session hooks below like every other method.
-      ...(relyingParty
-        ? [
-            passkey({
-              rpID: relyingParty.rpID,
-              rpName: "Krypton",
-              origin: relyingParty.origins,
-            }) as BetterAuthPlugin,
-            mobilePasskeySignIn(env.webOrigin),
-          ]
-        : []),
+      ...(relyingParty ? [passkeySignIn(relyingParty), mobilePasskeySignIn(env.webOrigin)] : []),
       apiKeys(env.apiKeyRequestsPerMinute),
       // Marks the method on the sign-in page; written only alongside a new session cookie.
       lastLoginMethod({ cookieName: LAST_SIGN_IN_COOKIE }),
@@ -767,6 +757,14 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
           const email = String(ctx.body?.email ?? "")
             .trim()
             .toLowerCase();
+          // Krypton fork: a limit per address, whichever networks the guesses come from.
+          if (
+            ctx.path === CODE_SIGN_IN_PATH &&
+            !(await reserveSignInCodeGuess(ctx.context.internalAdapter, email))
+          )
+            throw new APIError("TOO_MANY_REQUESTS", {
+              message: "Too many attempts. Please try again later.",
+            });
           if (!(await ctx.context.internalAdapter.findUserByEmail(email))) {
             const refusal = await signupRefusal(email, ctx?.headers);
             // A throwaway domain says nothing about which accounts exist, so it is named.
@@ -971,7 +969,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
                 userId: session.userId,
                 ip: session.ipAddress,
                 userAgent: session.userAgent,
-                metadata: { via: ctx?.path ?? null },
+                metadata: { via: ctx?.path ?? null, providerId: requestProviderId(ctx) },
               });
             }
             const context =

@@ -52,6 +52,7 @@ describe("memory provider descriptors", () => {
       "honcho",
       "hindsight",
       "mnemoverse",
+      "caura",
     ]);
     expect(descriptors.map((entry) => entry.displayName)).toEqual([
       "Supermemory",
@@ -59,6 +60,7 @@ describe("memory provider descriptors", () => {
       "Honcho",
       "Hindsight",
       "Mnemoverse",
+      "Caura",
     ]);
   });
 
@@ -290,11 +292,19 @@ describe("memory provider descriptors", () => {
     expect(isReservedHonchoPeerId("user-alex")).toBe(false);
     expect(connecting.ready()).toBe(true);
     expect(connecting.sends()).toEqual({
-      settings: { mode: "cloud", workspaceId: "team-notes", userPeerId: "user-alex" },
+      settings: {
+        mode: "cloud",
+        indexNotes: "false",
+        workspaceId: "team-notes",
+        userPeerId: "user-alex",
+      },
       credentials: { apiKey: "hch-test-key" },
     });
     // Clearing the workspace takes the peer with it.
-    expect(connecting.fill({ workspaceId: "" }).sends().settings).toEqual({ mode: "cloud" });
+    expect(connecting.fill({ workspaceId: "" }).sends().settings).toEqual({
+      mode: "cloud",
+      indexNotes: "false",
+    });
 
     connecting.fill({ mode: "local" });
     expect(connecting.shown("apiKey")?.placeholder).toBeUndefined();

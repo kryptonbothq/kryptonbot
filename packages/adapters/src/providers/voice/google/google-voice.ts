@@ -17,6 +17,7 @@ import type {
 import { deadlineSignal } from "@krypton/core";
 import { parsePcmContentType, pcmToWav } from "../../../voice/pcm-wav.js";
 import {
+  MAX_VOICE_AUDIO_JSON_BYTES,
   readVoiceJson,
   VoiceProviderRefusedError,
   verifyVoiceHttpGet,
@@ -89,8 +90,8 @@ function transcriptionUsage(
   };
 }
 
-async function readGeneration(res: Response, operation: string) {
-  const body = await readVoiceJson(res, { requireValid: res.ok });
+async function readGeneration(res: Response, operation: string, maxBytes?: number) {
+  const body = await readVoiceJson(res, { requireValid: res.ok, maxBytes });
   if (res.ok) return body as GenerateContentResponse;
   // A quota rejection may link to billing even when the limit is temporary.
   if (res.status === 429) {
@@ -195,7 +196,7 @@ export class GoogleVoiceProvider implements VoiceProvider {
       }),
       signal,
     });
-    const body = await readGeneration(res, "speaking");
+    const body = await readGeneration(res, "speaking", MAX_VOICE_AUDIO_JSON_BYTES);
     const inline = body?.candidates?.[0]?.content?.parts?.find(
       (part) => part.inlineData?.data,
     )?.inlineData;

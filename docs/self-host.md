@@ -168,12 +168,12 @@ Each Docker computer runs Xvfb, a window manager and a full Chromium driven by a
 decides for itself what to open, so it is capped. These defaults provide a starting point for the
 Docker computer topology:
 
-| Variable | Default | Accepts |
-| --- | --- | --- |
-| `KRYPTON_COMPUTER_MEMORY` | `4g` | `4g`, `1536m`, a byte count. Minimum `6m`, Docker's own floor. Also caps swap, so the ceiling holds. |
-| `KRYPTON_COMPUTER_CPUS` | `2` | Whole or fractional cores, e.g. `1.5` |
-| `KRYPTON_COMPUTER_PIDS_LIMIT` | `2048` | A positive integer |
-| `KRYPTON_COMPUTER_SHM` | `1g` | `/dev/shm` size, e.g. `1g` or `512m`. Chromium needs room here; too small crashes tabs with "Aw, Snap!" error code 9. |
+| Variable                      | Default | Accepts                                                                                                               |
+| ----------------------------- | ------- | --------------------------------------------------------------------------------------------------------------------- |
+| `KRYPTON_COMPUTER_MEMORY`     | `4g`    | `4g`, `1536m`, a byte count. Minimum `6m`, Docker's own floor. Also caps swap, so the ceiling holds.                  |
+| `KRYPTON_COMPUTER_CPUS`       | `2`     | Whole or fractional cores, e.g. `1.5`                                                                                 |
+| `KRYPTON_COMPUTER_PIDS_LIMIT` | `2048`  | A positive integer                                                                                                    |
+| `KRYPTON_COMPUTER_SHM`        | `1g`    | `/dev/shm` size, e.g. `1g` or `512m`. Chromium needs room here; too small crashes tabs with "Aw, Snap!" error code 9. |
 
 Set any of them to `0`, `none` or `unlimited` to remove that ceiling. A malformed value fails the
 supervisor at startup naming the variable, rather than surfacing later as a failed bot.
@@ -931,7 +931,6 @@ OpenRouter inference requests include the normal Krypton user ID in `user`, `HTT
 HTTPS inference endpoints, never to compatible custom hosts. Recovery uses the existing configured
 deployment credential; no Redis or external accounting service is required.
 
-
 The adapter pins Stripe API `2026-09-30.endive`. Configure webhook destinations for your own account,
 using snapshot payloads on the same API version. Subscribe to all `customer.subscription` events,
 `customer.deleted`, `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
@@ -1478,7 +1477,6 @@ Slack identities/conversations must be relinked before using workspace installs.
 not override workspace installations or personal DMs. Slack tools authorized from
 the Integrations screen are a separate connection from this messaging surface.
 
-
 ### Settings with names you choose
 
 The Compose files pass the API and worker only the settings each one reads, listed by name, rather than the whole `.env`. A setting whose name you choose, such as `TELEGRAM_BOT_TOKEN_<NAME>`, therefore needs its own line: add it under `api` and `worker` `environment` in an override file layered after the base file (and in `KRYPTON_COMPOSE_FILE` when the updater is enabled), with no value so Compose fills it from `.env`. `install-images.sh` names any `.env` setting that no container receives.
@@ -1564,11 +1562,11 @@ It never prints the key. Store a copy somewhere other than the server and its ba
 
 **The switch.** `CONTENT_ENCRYPTION=on|off` in `.env`:
 
-| Install | Unset means |
-| --- | --- |
-| Compose files, published images, Railway | `on` |
-| Desktop app, **This computer** | `off` (the computer's disk encryption covers it) |
-| Source checkout with `NODE_ENV=development` or `KRYPTON_ALLOW_DEV_SECRETS=1` | `off` |
+| Install                                                                      | Unset means                                      |
+| ---------------------------------------------------------------------------- | ------------------------------------------------ |
+| Compose files, published images, Railway                                     | `on`                                             |
+| Desktop app, **This computer**                                               | `off` (the computer's disk encryption covers it) |
+| Source checkout with `NODE_ENV=development` or `KRYPTON_ALLOW_DEV_SECRETS=1` | `off`                                            |
 
 With `off`, new content and files are stored readable, so you can query your own database
 directly and a lost key cannot lose them. Content encrypted earlier still reads with the key, so
@@ -2155,12 +2153,12 @@ check alerts when a sink is configured but the shipper is not running.
 Alert in the destination, not on the host. Starting points, written as Axiom APL here but plain
 filters in any log store:
 
-| Alert | Query |
-| --- | --- |
-| Login with an unnamed key | `where event == "ssh.login" and key_name == "unknown"` |
-| Watched file changed | `where event == "file.change"` outside your own deploys and maintenance |
+| Alert                               | Query                                                                                                 |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Login with an unnamed key           | `where event == "ssh.login" and key_name == "unknown"`                                                |
+| Watched file changed                | `where event == "file.change"` outside your own deploys and maintenance                               |
 | Root use outside the deploy account | `where (event == "sudo.command" and user != "deploy") or event == "su" or event == "identity.change"` |
-| Shipping stopped | no `shipper.heartbeat` from a `host` for more than two heartbeat intervals |
+| Shipping stopped                    | no `shipper.heartbeat` from a `host` for more than two heartbeat intervals                            |
 
 ### Docker computers on the production stack
 
@@ -2375,11 +2373,11 @@ application traffic queued indefinitely.
 The release pipeline publishes the images to `ghcr.io/<owner>/<repo>/…`, so a fork's CI fills the
 fork's own namespace. For this repository that is:
 
-| Image | Contents |
-| --- | --- |
-| `ghcr.io/kryptonbothq/kryptonbot/app` | api, worker, web, and sandbox supervisor — one image, multiple commands |
-| `ghcr.io/kryptonbothq/kryptonbot/computer` | Linux desktop used as each bot computer |
-| `ghcr.io/kryptonbothq/kryptonbot/updater` | the updater sidecar, plus the Docker CLI |
+| Image                                     | Contents                                                                |
+| ----------------------------------------- | ----------------------------------------------------------------------- |
+| `ghcr.io/kryptonbothq/kryptonbot/app`      | api, worker, web, and sandbox supervisor — one image, multiple commands |
+| `ghcr.io/kryptonbothq/kryptonbot/computer` | Linux desktop used as each bot computer                                 |
+| `ghcr.io/kryptonbothq/kryptonbot/updater`  | the updater sidecar, plus the Docker CLI                                |
 
 `infra/compose/docker-compose.images.yml` is the no-checkout path for those app and computer tags
 plus Postgres. The supervisor runs from the app image on the internal network only (not a separate
@@ -2389,14 +2387,14 @@ also pull the same app tags once `KRYPTON_IMAGE_TAG` is set to a published value
 If you deploy from your own fork, set `KRYPTON_IMAGE` and `KRYPTON_UPDATER_IMAGE` to your namespace —
 your CI cannot publish into someone else's.
 
-| Tag | Published on | Moves? |
-| --- | --- | --- |
-| `local` | nothing — built locally by `up --build` | rebuilt in place |
-| `local-<full-commit>` | nothing — built on the server by a fork update | never |
-| `vX.Y.Z`, `vX.Y` | release tags | conventionally no / on patch releases |
-| `latest` | stable `vX.Y.Z` tags only (not prereleases) | yes, to the newest stable release |
-| `sha-<full-commit>` | every main commit, release tag and manual run | source-addressed; used by the updater sidecar |
-| `edge` | pushes to main | yes, to the newest main build |
+| Tag                   | Published on                                   | Moves?                                        |
+| --------------------- | ---------------------------------------------- | --------------------------------------------- |
+| `local`               | nothing — built locally by `up --build`        | rebuilt in place                              |
+| `local-<full-commit>` | nothing — built on the server by a fork update | never                                         |
+| `vX.Y.Z`, `vX.Y`      | release tags                                   | conventionally no / on patch releases         |
+| `latest`              | stable `vX.Y.Z` tags only (not prereleases)    | yes, to the newest stable release             |
+| `sha-<full-commit>`   | every main commit, release tag and manual run  | source-addressed; used by the updater sidecar |
+| `edge`                | pushes to main                                 | yes, to the newest main build                 |
 
 Every publish, including `edge` from main merges, is multi-arch (`amd64` + `arm64`): each
 architecture builds natively, on Depot when the `DEPOT_PROJECT_ID` repository variable names a
@@ -2453,11 +2451,11 @@ apply/rollback over that private HTTP API. Only deployment tooling calls it; app
 The API cannot update itself — its image has no `.git`, and nothing inside the container would
 restart it — so the work happens in a separate `updater` container that outlives the recreate:
 
-- *Official repository:* resolves the newest stable release and its source commit with
+- _Official repository:_ resolves the newest stable release and its source commit with
   `git ls-remote --tags`, pins the corresponding full `sha-<commit>` image tag in `.env`, keeps the
   outgoing tag in `KRYPTON_IMAGE_TAG_PREVIOUS`, explicitly pulls the new image, then runs
   `up -d --wait --pull never`. No build runs on the server.
-- *Fork (Advanced):* a fork has no published images, so the sidecar fast-forwards the checkout in
+- _Fork (Advanced):_ a fork has no published images, so the sidecar fast-forwards the checkout in
   `KRYPTON_DEPLOY_DIR` and runs `up -d --build`. This builds on the server and takes minutes rather
   than seconds. Point it only at a fork you control and have reviewed — the sidecar runs that
   Compose file through a root-equivalent Docker socket.
@@ -2478,7 +2476,7 @@ untracked source tree fails closed before anything runs (the application Dockerf
 (`${KRYPTON_DEPLOY_DIR}:${KRYPTON_DEPLOY_DIR}`), and that is load-bearing rather than tidy. Production
 Compose defaults both sides to `/srv/krypton`; set the variable for any other layout. When the
 updater runs `docker compose -p <project> --file $KRYPTON_DEPLOY_DIR/infra/compose/docker-compose.prod.yml up -d`,
-the Compose CLI *inside* the container expands this file's relative bind mounts — `../../.env`,
+the Compose CLI _inside_ the container expands this file's relative bind mounts — `../../.env`,
 `./Caddyfile.prod` — against that path and hands the results to the daemon. The daemon has to be
 able to resolve the same strings, or it silently creates empty directories where your `.env` and
 Caddyfile should be. Compose makes the effective `-p` value available for interpolation but does
@@ -2526,10 +2524,10 @@ docker compose --env-file .env -f infra/compose/docker-compose.prod.yml \
   --profile updater run --rm updater git -C "$KRYPTON_DEPLOY_DIR" log --oneline -1
 ```
 
-  That must print your checkout's HEAD. The two tempting wrong answers both fail: a native Windows
-  path is rejected by the daemon (`mount denied: … too many colons`, because the drive letter's
-  colon collides with the bind-mount separator), and `/mnt/c/...` fails *silently* — the container
-  starts, the mount is an empty directory, and the updater simply reports no checkout.
+That must print your checkout's HEAD. The two tempting wrong answers both fail: a native Windows
+path is rejected by the daemon (`mount denied: … too many colons`, because the drive letter's
+colon collides with the bind-mount separator), and `/mnt/c/...` fails _silently_ — the container
+starts, the mount is an empty directory, and the updater simply reports no checkout.
 
 ### The updater's privileges
 
@@ -2868,6 +2866,18 @@ node dist/cli/admin.js billing refund person@example.test EXAMPLE-0001 --confirm
   end a recurring plan.
 
 ## Reporting a problem
+
+For a slow or failed reply, type `/diagnose` in the chat and select **Diagnose reply**.
+To inspect an older message, choose **Reply** on it first. This reads your own run in that
+chat without calling a model. Review the report, choose **Copy report**, then paste it into a
+[GitHub issue](https://github.com/kryptonbothq/kryptonbot/issues/new) with what you expected to happen.
+Nothing is posted automatically.
+
+First response measures when the server produced the first visible output. Total includes
+later work and waits for input. Tool calls can overlap, so their durations do not add up to
+the total. Custom tool names, arguments, results and raw error text are excluded.
+
+For installation problems or when you cannot open chat, use the server report below.
 
 Attach a diagnostics report to a [self-host issue](https://github.com/kryptonbothq/kryptonbot/issues/new?template=self-host.yml):
 

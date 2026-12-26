@@ -3,9 +3,9 @@
 import { PageIcon } from "@krypton/chat-ui/native";
 import type { PageSummary } from "@krypton/contracts";
 import { PAGE_TITLE_MAX_LENGTH } from "@krypton/contracts";
+import { pageSharingLabel } from "@krypton/i18n/page-review";
 import { ph } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { pageSharingLabel } from "@krypton/i18n/page-review";
 import * as Clipboard from "expo-clipboard";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
@@ -107,7 +107,7 @@ export default function PagesScreen() {
     }
   };
   const row = (page: PageSummary) => {
-    const sharing = pageSharingLabel(page.visibility);
+    const sharing = pageSharingLabel(page.visibility, page.spaceWide);
     const updated = formatActivityRelativeTime(page.updatedAt);
     return (
       <LongPressMenu

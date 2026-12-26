@@ -1,4 +1,4 @@
-import type { LoginFieldInput, RpcInput } from "@krypton/contracts";
+import type { CardAnswer, LoginFieldInput, RpcInput } from "@krypton/contracts";
 import { bestEffort } from "@krypton/logging/best-effort";
 import type { MobileMessage } from "../api/mobile-types";
 import { hapticSuccess } from "../native/haptics";
@@ -29,7 +29,7 @@ export async function answerThreadMessage(
     markRead,
   }: ThreadAnswerContext,
   message: Pick<MobileMessage, "id" | "runId">,
-  answer: string,
+  answer: CardAnswer["answer"],
   fields?: readonly LoginFieldInput[],
   dismiss?: boolean,
   remember?: false,

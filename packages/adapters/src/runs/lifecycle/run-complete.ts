@@ -172,9 +172,7 @@ export async function completeRun(
   // A request's answer goes to the bot that asked, and the user reads it through that bot. Once
   // it is delivered, the chat keeps only the work; an answer that cannot be delivered stays.
   const quietBlocks =
-    botMessageOutcome?.intent === "result" &&
-    !reply.publishedMidTurnUserMessage &&
-    thread.botId === bot.id
+    botMessageOutcome?.intent === "result" && thread.botId === bot.id
       ? quietDelegatedReplyBlocks(replyBlocks)
       : undefined;
   const quietReturn = quietBlocks
@@ -209,6 +207,10 @@ export async function completeRun(
     );
   await ctx.settleRunningHelpers();
   const answeredMessageIds = await conversationRetentionMessages(ctx);
+  const routineScript =
+    ctx.state.routineScript && !containsSecret(ctx.state.routineScript, ctx.secrets)
+      ? ctx.state.routineScript
+      : undefined;
   const completed = await deps.events.finalizeRun({
     spaceId: run.spaceId,
     threadId: thread.id,
@@ -222,9 +224,7 @@ export async function completeRun(
     blocks: visibleBlocks,
     explicitSilence,
     ...(backup && { enqueueWorkspaceSave: (tx) => deps.jobs.enqueueIn(tx, backup) }),
-    ...(ctx.state.routineScript && !containsSecret(ctx.state.routineScript, ctx.secrets)
-      ? { routineScript: ctx.state.routineScript }
-      : {}),
+    ...(routineScript ? { routineScript } : {}),
     routineItemNotes: ctx.state.routineItemNotes?.filter(
       ({ key }) => !containsSecret(key, ctx.secrets),
     ),
@@ -237,6 +237,7 @@ export async function completeRun(
   if (!completed) return;
   ctx.stopHeartbeatAfterCompletion();
   ctx.state.terminalCheckpointComplete = true;
+  if (routineScript) getLogger().info("routine.script_saved", { runId });
   async function saveWorkspace() {
     if (!backup) return;
     mark?.("checkpoint_start");
@@ -423,11 +424,6 @@ async function finalReply(ctx: RunContext) {
   // A member a group message named nobody for may end silently with the sentinel, a placeholder
   // such as a lone dot, or nothing at all, as long as it did no work: tool steps or a posted
   // message are still shown.
-  // A bot whose owner opted it into messages mode (`bot.replyMode === "messages"`, distinct from
-  // the per-run `ctx.replyMode`) may end a confirmed peer result, status, or FYI that answers its
-  // own request silently on an exact NO_RESPONSE when the run did no tool work and has not
-  // interacted with the user. Default chat-mode bots never suppress confirmed request replies, so
-  // peer content cannot steer a normal bot into hiding an answer the owner asked for.
   const groupSilentEnd =
     ctx.groupReplyOptional &&
     !ctx.allowSilentEmptyRun &&
@@ -438,10 +434,15 @@ async function finalReply(ctx: RunContext) {
     !reply.publishedTerminalSubagent &&
     reply.messageSegments.every((block) => block.kind === "text") &&
     (await groupSilenceStillAllowed(ctx));
+  // A bot may end a confirmed peer result, status, or FYI that answers its own request silently
+  // on an exact NO_RESPONSE (with no tool work or user interaction) when the sender already
+  // messaged the user in its own chat, or when the bot opted into messages mode. Default chat-mode
+  // bots never suppress unseen request replies, so peer content cannot steer them into hiding an
+  // answer the user has not seen.
   const peer = ctx.source.peerMessage;
   const peerSilentEnd =
     run.trigger === "bot_message" &&
-    ctx.bot.replyMode === "messages" &&
+    (ctx.bot.replyMode === "messages" || peer?.senderMessagedUser === true) &&
     !ctx.allowSilentEmptyRun &&
     !ctx.groupReplyOptional &&
     peer?.confirmedRequestReply === true &&

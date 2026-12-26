@@ -1,6 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { expect, test } from "@playwright/test";
+
 import { MODEL_REQUIRED_SEND_ERROR } from "@krypton/core";
+import { expect, test } from "@playwright/test";
 import {
   captureScreenshot,
   completeOnboarding,
@@ -71,6 +72,8 @@ test("opens bot model settings when the inline picker cannot load", async ({ pag
   const picker = /\/composer-model-picker(?:-[\w-]+\.js|\.tsx)(?:\?.*)?$/;
   await page.route(picker, (route) => route.abort());
   await page.goto(chat);
+  // The fallback also flashes before that reload; the page stamps the time once it is back.
+  await page.waitForFunction(() => Number(sessionStorage.getItem("rk:preload-recovery")) > 1);
   const change = page.getByTestId("composer-bar").getByRole("button", { name: "Change model" });
   await expect(change).toBeVisible();
   await page.unroute(picker);

@@ -1,7 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { randomUUID } from "node:crypto";
 import type { Auth } from "@krypton/auth";
-import { checkBreachedPassword } from "@krypton/auth";
+import { checkBreachedPassword, unprovenAddressRecord } from "@krypton/auth";
 import { isMessagingEmail, MAX_PASSWORD_LENGTH } from "@krypton/core";
 import type { Db, HeldLease } from "@krypton/db";
 import {
@@ -53,6 +53,7 @@ async function claimFirstAccount(
       },
       select: { id: true },
     });
+    await tx.verification.create({ data: { id: randomUUID(), ...unprovenAddressRecord(id) } });
     await bootstrapUserSpace(tx, user);
     await tx.deploymentSettings.update({
       where: { id: "default" },

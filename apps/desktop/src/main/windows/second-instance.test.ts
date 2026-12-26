@@ -11,7 +11,10 @@ import {
 } from "./second-instance.js";
 import { commitServerWindow } from "./server-windows.js";
 
-function fakeWindow(overrides: Partial<BrowserWindow> = {}, currentUrl = "https://krypton.example") {
+function fakeWindow(
+  overrides: Partial<BrowserWindow> = {},
+  currentUrl = "https://krypton.example",
+) {
   const loadURL = vi.fn(() => Promise.resolve());
   return {
     isDestroyed: vi.fn(() => false),
@@ -117,6 +120,28 @@ describe("desktop deep-link events", () => {
     desktop.setupWindow = null;
     desktop.mainWindow = null;
     desktop.currentTargetUrl = null;
+  });
+
+  it("brings checkout back to the app without navigating the signed-in window", () => {
+    const events = listen();
+    const win = fakeWindow();
+    desktop.mainWindow = win;
+    expect(events.openUrl("krypton://billing")).toHaveBeenCalled();
+    events.launch("krypton://billing/");
+    expect(win.focus).toHaveBeenCalledTimes(2);
+    expect(win.webContents.loadURL).not.toHaveBeenCalled();
+  });
+
+  it("reopens a closed window on checkout return without racing startup or an existing open", () => {
+    const events = listen();
+    events.openUrl("krypton://billing");
+    expect(events.reopen).not.toHaveBeenCalled();
+    events.finishStartup();
+    events.openUrl("krypton://billing");
+    expect(events.reopen).toHaveBeenCalledOnce();
+    events.isOpening.mockReturnValue(true);
+    events.openUrl("krypton://billing/");
+    expect(events.reopen).toHaveBeenCalledOnce();
   });
 
   it("opens a page only in the server window it belongs to", () => {
@@ -245,7 +270,7 @@ describe("desktop deep-link events", () => {
     desktop.mainWindow = win;
 
     events.launch("--regular-launch");
-    expect(events.openUrl("krypton://billing")).not.toHaveBeenCalled();
+    expect(events.openUrl("krypton://billing/unknown")).not.toHaveBeenCalled();
     expect(win.focus).toHaveBeenCalledOnce();
     expect(win.webContents.loadURL).not.toHaveBeenCalled();
   });

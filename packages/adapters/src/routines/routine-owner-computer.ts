@@ -45,6 +45,7 @@ function botEventRoutines(botIds: string[]) {
   return {
     botId: { in: botIds },
     OR: [
+      { subscriptions: { array_contains: [{ kind: "event" }] } },
       { webhookEnabled: true },
       { githubEnabled: true },
       { messageProvider: { not: null } },

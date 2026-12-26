@@ -58,13 +58,14 @@ import { previewMessageText } from "../chat/chat-shared";
 import { ProviderStallNotice } from "../provider-stall-notice"; // Krypton fork hook
 import { isApplePlatform, isEditableTarget, primaryModifier } from "../shell-shortcuts";
 import { ComposerDock, noDock } from "./composer-dock";
+import type { ComposerErrorProps } from "./composer-error";
 import { ComposerError } from "./composer-error";
 import { ComposerChip, ComposerMentionHighlights } from "./composer-mentions";
 import {
   ComposerActions,
   ComposerAttach,
   composerGrid,
-  isBareEscape,
+  handleComposerEscape,
   MentionPicker,
   PendingAttachmentChips,
   SlashPicker,
@@ -107,6 +108,7 @@ const ComposerBody = memo(function Composer({
   onOpenConnections,
   runError,
   runErrorId,
+  modelSignIn,
   onRunErrorPresented,
   onDismissError,
   onRetryRun,
@@ -117,6 +119,7 @@ const ComposerBody = memo(function Composer({
   onRemoveAttachment,
   onSend,
   onStop,
+  onDismissPanel,
   phoneCallsEnabled,
   voiceCall,
   dictationTranscribe,
@@ -140,7 +143,7 @@ const ComposerBody = memo(function Composer({
   sendColors,
   modelPicker,
   docked = false,
-}: {
+}: Omit<ComposerErrorProps, "onSendAsFile" | "textareaRef"> & {
   /** Krypton fork: the context ring, shown before Send. */
   contextRing?: ReactNode;
   activeName?: string;
@@ -150,17 +153,7 @@ const ComposerBody = memo(function Composer({
   disabled?: boolean;
   pendingAttachments: PendingAttachment[];
   attachmentNotice: string | null;
-  sendError: string | null;
-  imageConfirmation?: boolean;
   onDraftEdited?: () => void;
-  onOpenModels: () => void;
-  onOpenConnections: () => void;
-  runError: string | null;
-  runErrorId: string | null;
-  onRunErrorPresented: (runId: string) => void;
-  onDismissError: () => void;
-  /** Present while the failed reply on screen can run again. */
-  onRetryRun?: () => void;
   sending: boolean;
   stopping: boolean;
   fileInputRef: RefObject<HTMLInputElement | null>;
@@ -173,6 +166,8 @@ const ComposerBody = memo(function Composer({
     imageHandling?: "file",
   ) => Promise<boolean>;
   onStop: () => Promise<void>;
+  /** Closes an open details side panel on Escape while keeping composer focus. */
+  onDismissPanel?: () => boolean;
   phoneCallsEnabled?: boolean;
   voiceCall?: ComponentProps<typeof ComposerActions>["voiceCall"];
   /** Hold-to-talk falls back to the voice provider's transcription; undefined while unknown. */
@@ -356,10 +351,9 @@ const ComposerBody = memo(function Composer({
   // A draft reloaded without edits may still belong to a send whose answer never
   // came; its nonce is stored beside it. Anything that would change the next
   // payload (attachments, an armed reply, an open page) disqualifies the stored nonce.
+  const nonceRecoverable = !replyTarget && !hasExtras && openPageId === null;
   const [storedRetryNonce] = useState(() =>
-    !pickKeys && pendingAttachments.length === 0 && !replyTarget && openPageId === null
-      ? readComposerRetryNonce(draftKey)
-      : null,
+    nonceRecoverable ? readComposerRetryNonce(draftKey) : null,
   );
   const retryNonce = useRef(storedRetryNonce);
   // Opening or closing a page counts as an edit, like a reply change.
@@ -528,7 +522,6 @@ const ComposerBody = memo(function Composer({
     setLargePaste(null);
     const revision = editRevision.current;
     // Recovery rebuilds only plain text. Reusing a nonce for a different payload would lose edits.
-    const nonceRecoverable = !replyTarget && !hasExtras && openPageId === null;
     const clientNonce =
       retryNonce.current ??
       // A chat reopened before its unsettled send failed has not edited since
@@ -701,6 +694,7 @@ const ComposerBody = memo(function Composer({
         onSendAsFile={imageConfirmation && !sending ? () => void send("file") : undefined}
         runError={runError}
         runErrorId={runErrorId}
+        modelSignIn={modelSignIn}
         onRunErrorPresented={onRunErrorPresented}
         onOpenModels={onOpenModels}
         onOpenConnections={onOpenConnections}
@@ -957,16 +951,14 @@ const ComposerBody = memo(function Composer({
                   void send();
                   return;
                 }
-                if (
-                  isBareEscape(event) &&
-                  pickKeys === undefined &&
-                  running &&
-                  !stopping &&
-                  !talk.recording?.locked
-                ) {
-                  event.preventDefault();
-                  void onStop();
-                }
+                handleComposerEscape(event, {
+                  pickKeys,
+                  running,
+                  stopping,
+                  recordingLocked: Boolean(talk.recording?.locked),
+                  onStop,
+                  onDismissPanel,
+                });
               }}
               disabled={disabled}
               placeholder={

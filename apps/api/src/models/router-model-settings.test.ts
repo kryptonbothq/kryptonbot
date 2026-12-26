@@ -1,11 +1,12 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { RPCHandler } from "@orpc/server/fetch";
+
 import { SecretStoreUnavailableError } from "@krypton/adapter-kit";
 import { listPiCatalog } from "@krypton/adapters";
 import type { Actor, BillingStatus } from "@krypton/contracts";
 import { MAX_MODEL_SETTINGS_PER_CONNECTION, REPLY_QUOTE_MAX_LENGTH } from "@krypton/contracts";
 import { MODEL_REQUIRED_SEND_ERROR } from "@krypton/core";
 import type { PrismaClient } from "@krypton/db";
+import { RPCHandler } from "@orpc/server/fetch";
 import { describe, expect, it, vi } from "vitest";
 import type { RouterDeps } from "../router.js";
 import type { RouterHandler } from "../router-test-support.js";
@@ -27,7 +28,9 @@ describe("model setup gate", () => {
   }) {
     const prisma = {
       spacePolicy: { findUnique: async () => null },
+      taughtSkill: { findFirst: async () => null },
       user: {
+        findMany: async () => [],
         findFirst: async () => null,
         findUniqueOrThrow: vi.fn().mockResolvedValue({
           email: "user@krypton.test",

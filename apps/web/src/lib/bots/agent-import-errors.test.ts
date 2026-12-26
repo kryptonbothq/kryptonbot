@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { agentImportErrorText } from "@krypton/i18n/agent-import-errors";
 import { i18n } from "@lingui/core";
 import { ORPCError } from "@orpc/client";
 import { beforeEach, describe, expect, it } from "vitest";
 import { UI_LOCALES } from "../locale/ui-locale";
-import { agentImportErrorText } from "./agent-import-errors";
 
 beforeEach(() => {
   i18n.load("en", {});

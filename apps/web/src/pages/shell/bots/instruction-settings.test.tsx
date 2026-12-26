@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { i18n } from "@lingui/core";
+
 import type { Bot } from "@krypton/contracts";
 import { deferred } from "@krypton/core/test-async";
+import { i18n } from "@lingui/core";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { act } from "react";
 import type { Root } from "react-dom/client";
@@ -167,4 +168,36 @@ it("says why an edit was not saved, keeps it and offers the field again", async 
   expect(field().disabled).toBe(false);
   expect(field().value).toBe("Edited");
   expect(api.list).toHaveBeenCalledTimes(1);
+});
+
+it("uses the refreshed baseline when another edit already saved the draft", async () => {
+  const client = new QueryClient();
+  const show = (updatedAt: string) =>
+    act(async () => {
+      root.render(
+        <QueryClientProvider client={client}>
+          <InstructionSettings key={bot.id} bot={{ ...bot, instructions: "", updatedAt }} />
+        </QueryClientProvider>,
+      );
+    });
+  api.get.mockResolvedValue({ ...detail, instructionHistory: [] });
+  await show("2026-10-01T00:00:00Z");
+  await vi.waitFor(() => expect(field().value).toBe("Current"));
+  await edit("B");
+  api.get.mockResolvedValue({ ...detail, instructions: "B" });
+  await show("2026-10-02T00:00:00Z");
+  await vi.waitFor(() =>
+    expect(host.querySelector('[aria-label="Instruction history"]')).not.toBeNull(),
+  );
+  await leave();
+  expect(api.update).not.toHaveBeenCalled();
+
+  api.update.mockResolvedValue({ ...detail, instructions: "C" });
+  await edit("C");
+  await leave();
+  expect(api.update).toHaveBeenCalledExactlyOnceWith({
+    botId: bot.id,
+    instructions: "C",
+    expectedInstructions: "B",
+  });
 });

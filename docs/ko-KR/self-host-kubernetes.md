@@ -48,8 +48,8 @@ API와 worker가 같은 노드의 데이터 볼륨을 공유하므로, 여러 �
   필요합니다. 컴퓨터 한 대의 한도는 CPU 2개와 메모리 4 GiB이며 앱과 서버 몫도
   남겨야 합니다. local-path 볼륨의 요청 크기는 **디스크 사용량 제한이 아닙니다**.
 
-예제의 앱·컴퓨터 이미지는 v0.32.0(리비전
-`8ac2e56031fc68773f65367977f441e38f7407bb`)의 일치하는 조합으로 고정했습니다.
+예제의 앱·컴퓨터 이미지는 v0.40.0(리비전
+`c55e150a2abe3ee7bbd334d72427a6bce426b13c`)의 일치하는 조합으로 고정했습니다.
 재현 가능한 출발점이며 최신 버전을 보장하지 않습니다. 업그레이드할 때는
 일치하는 조합을 선택하고 Job을 포함한 모든 앱 이미지와 컴퓨터 이미지 설정을
 함께 바꾸세요. PostgreSQL은 별도로 18 버전에 고정되어 있습니다.
@@ -199,8 +199,8 @@ kubectl -n krypton wait --for=condition=complete job/krypton-bootstrap --timeout
 [Caddy 예제](../examples/kubernetes/Caddyfile.edge.example)의 프로세스 환경에는
 다음 세 값을 넣습니다.
 
-| 값                        | 의미                                                    |
-| ------------------------- | ------------------------------------------------------- |
+| 값                         | 의미                                                    |
+| -------------------------- | ------------------------------------------------------- |
 | `KRYPTON_PUBLIC_HOST`      | `app.example.com` 같은 공개 도메인                      |
 | `KRYPTON_PRIVATE_UPSTREAM` | 외부 입구만 접근 가능한 ingress 주소와 포트             |
 | `KRYPTON_AUTH_UPSTREAM`    | 같은 ingress로 전달하는 비공개 oauth2-proxy 주소와 포트 |

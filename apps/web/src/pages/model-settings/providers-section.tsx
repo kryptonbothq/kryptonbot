@@ -1,8 +1,8 @@
 // Modified for the Krypton fork, October 2026: every row numbered by priority; each connection shows its status; subscriptions show their usage; each row is one hover and click target; its own Settings tab hides the duplicate title; connections keep the member's priority order, with Refresh and when the list last updated. November 2026: every row has an on/off switch; an off row is muted and skipped.
 
-import { canonicalPiProviderId, MAX_MODEL_CONNECTION_LABEL } from "@krypton/contracts";
-import { PROVIDER_LOGO_VIEWBOX, providerLogoPath } from "@krypton/core";
 import { useListSearch } from "@krypton/chat-ui/hooks";
+import { canonicalPiProviderId, MAX_MODEL_CONNECTION_LABEL } from "@krypton/contracts";
+import { daysUntilSignInExpiry, PROVIDER_LOGO_VIEWBOX, providerLogoPath } from "@krypton/core";
 import {
   Button,
   Command,
@@ -22,6 +22,7 @@ import {
   PopoverTrigger,
   SectionHeading,
 } from "@krypton/ui-web";
+import { ph } from "@lingui/core/macro";
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { Query } from "@tanstack/react-query";
 import { hashKey, useIsFetching, useQueryClient } from "@tanstack/react-query";
@@ -514,6 +515,13 @@ function ConnectionStatus({
   const { data } = useSubscriptionUsage(credential);
   // The plan the provider reported; the fresh poll wins over what the list stored.
   const plan = data?.planTier ?? credential.planTier;
+  const { t } = useLingui();
+  const expiryStatus = (expiresAt: string) => {
+    const days = daysUntilSignInExpiry(expiresAt);
+    if (days <= 0) return t`Ends today`;
+    if (days === 1) return t`Ends tomorrow`;
+    return t`Ends in ${ph({ days })} days`;
+  };
   if (!connectionOn(credential))
     return (
       <ConnectionTitle
@@ -554,16 +562,24 @@ function ConnectionStatus({
       name={name}
       state={subscriptionLimitReached(data) ? "limit" : "connected"}
       detail={withPrimary(
-        credential.authKind === "oauth" ? (
-          <>
-            <Trans>Signed in</Trans>
-            {plan ? ` · ${plan}` : null}
-          </>
-        ) : credential.authKind === "api_key" ? (
-          <Trans>API key</Trans>
-        ) : (
-          <Trans>Custom server</Trans>
-        ),
+        <>
+          {credential.authKind === "oauth" ? (
+            <>
+              <Trans>Signed in</Trans>
+              {plan ? ` · ${plan}` : null}
+            </>
+          ) : credential.authKind === "api_key" ? (
+            <Trans>API key</Trans>
+          ) : (
+            <Trans>Custom server</Trans>
+          )}
+          {credential.signInExpiresAt ? (
+            <>
+              {" · "}
+              <span className="text-warning">{expiryStatus(credential.signInExpiresAt)}</span>
+            </>
+          ) : null}
+        </>,
       )}
     />
   );

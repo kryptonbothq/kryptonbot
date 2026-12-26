@@ -325,7 +325,8 @@ export class CreateOSSandboxProvider implements SandboxProvider {
       await this.applyAction(computer, action, context);
       completed += 1;
     }
-    if (request.settleMs) await delay(clampRounded(request.settleMs, 0, 5_000));
+    if (request.settleMs)
+      await delay(clampRounded(request.settleMs, 0, 5_000), undefined, { signal: context.signal });
     return {
       completed,
       ...(request.observe === false ? {} : { observation: await this.observe(computer, context) }),
@@ -579,7 +580,7 @@ print(json.dumps(out))
       return;
     }
     if (action.kind === "wait") {
-      await delay(clampRounded(action.ms, 0, 5_000));
+      await delay(clampRounded(action.ms, 0, 5_000), undefined, { signal: context.signal });
       return;
     }
     if (action.kind === "open") {

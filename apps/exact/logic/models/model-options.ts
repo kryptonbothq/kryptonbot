@@ -1,5 +1,6 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import type { ModelSettings, ThinkingLevel } from "@krypton/contracts";
+import { connectedModelLabel } from "@krypton/contracts/model-backups";
 import {
   MAX_MODEL_CONTEXT_WINDOW,
   MAX_MODEL_MAX_TOKENS,
@@ -79,7 +80,7 @@ export const modelOptionsSources: Pick<Sources, "modelOptions" | "saveModelOptio
     return {
       loaded: true,
       gone: false,
-      title: entry?.label ?? modelId,
+      title: connectedModelLabel(credential, modelId, entry),
       contextWindow: saved.contextWindow,
       maxTokens: saved.maxTokens,
       contextDefault: defaults.contextWindow?.toString() ?? "",

@@ -1,17 +1,18 @@
 // @vitest-environment jsdom
-import { i18n } from "@lingui/core";
+
 import { MCP_OAUTH_CLIENT_REQUIRED } from "@krypton/contracts";
 import type { Deferred } from "@krypton/core/test-async";
 import { deferred, flush } from "@krypton/core/test-async";
+import { i18n } from "@lingui/core";
 import type { ReactNode } from "react";
 import { act, createElement, useEffect, useSyncExternalStore } from "react";
 import type { Root } from "react-dom/client";
 import { createRoot } from "react-dom/client";
 import { Linking } from "react-native";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import Integrations from "../../app/(settings)/integrations";
 import { ConnectorIcon } from "../../components/integrations/connector-icon";
 import { queryClient, rpcQuery } from "../query/query";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
   rpc: vi.fn(),
@@ -1687,6 +1688,17 @@ it("closes an open app for good when another Space is selected", async () => {
   cached([item], [account]);
   await render();
   expect(button("Back")).toBeUndefined();
+});
+
+it("restores connected apps when search text is cleared before the next render", async () => {
+  cached([item], [account]);
+  await render();
+  const search = state.search!;
+  await act(async () => {
+    search.onChangeText({ nativeEvent: { text: "example" } });
+    search.onChangeText({ nativeEvent: { text: "" } });
+  });
+  expect(container.querySelector('[data-testid="connected-apps"]')).not.toBeNull();
 });
 
 it("keeps the search over an open app and returns to the results on a new search", async () => {

@@ -4,7 +4,7 @@ import { DESKTOP_RECENT_BOTS_LIMIT } from "@krypton/contracts";
 import { chatSnoozed } from "@krypton/core";
 import { bestEffort } from "@krypton/logging/best-effort";
 import type { RefObject } from "react";
-import { useEffect, useEffectEvent, useMemo, useRef } from "react";
+import { useEffect, useEffectEvent, useMemo, useReducer, useRef } from "react";
 import { desktopBridge } from "../../../lib/platform/desktop";
 
 export function useDesktopRecentBots(
@@ -12,6 +12,7 @@ export function useDesktopRecentBots(
   userId: string | undefined,
   now: number,
   openSpaceChat: RefObject<(spaceId: string, path: string) => void>,
+  retryTray: RefObject<(() => void) | null>,
 ) {
   const tray = desktopBridge()?.tray;
   const recent = useMemo(
@@ -30,17 +31,19 @@ export function useDesktopRecentBots(
     if (bot) openSpaceChat.current(bot.spaceId, `/app/${bot.id}`);
   });
   const icons = useRef(new Map<string, Promise<string | undefined>>());
-  const lastSent = useRef("");
+  const [retry, requestRetry] = useReducer((n: number) => n + 1, 0);
+  const lastSent = useRef<{ snapshot: string } | null>(null);
 
   useEffect(() => tray?.onOpenBot((id) => openBot(id)), [tray]);
   useEffect(() => {
     if (!tray || !userId) return;
     return () => {
       icons.current.clear();
-      lastSent.current = "";
+      retryTray.current = null;
+      lastSent.current = null;
       void bestEffort("clear desktop recent bots", tray.setRecentBots([]));
     };
-  }, [tray, userId]);
+  }, [tray, userId, retryTray]);
   useEffect(() => {
     if (!tray || !userId) return;
     let cancelled = false;
@@ -60,13 +63,25 @@ export function useDesktopRecentBots(
       Promise.all(rows).then((bots) => {
         if (cancelled) return;
         const snapshot = JSON.stringify(bots);
-        if (lastSent.current === snapshot) return;
-        lastSent.current = snapshot;
-        void bestEffort("update desktop recent bots", tray.setRecentBots(bots));
+        if (lastSent.current?.snapshot === snapshot) return;
+        retryTray.current = null;
+        const attempt = { snapshot };
+        lastSent.current = attempt;
+        void bestEffort(
+          "update desktop recent bots",
+          tray.setRecentBots(bots).catch((error) => {
+            if (lastSent.current === attempt) {
+              lastSent.current = null;
+              // An unchanged roster refresh can skip rendering the entire sidebar.
+              retryTray.current = requestRetry;
+            }
+            throw error;
+          }),
+        );
       }),
     );
     return () => {
       cancelled = true;
     };
-  }, [tray, userId, recent]);
+  }, [tray, userId, recent, retryTray, retry]);
 }

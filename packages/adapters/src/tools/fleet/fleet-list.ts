@@ -1,6 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { canonicalPiProviderId, GROUP_MEMBER_MIN } from "@krypton/contracts";
 import type { PrismaClient } from "@krypton/db";
+import { botChatMutedFor } from "@krypton/db";
 import { createdByWhere } from "../../bots/child-bots.js";
 import { listPiCatalog, scriptedCatalogEntry } from "../../runtime/pi/models/pi-models.js";
 import type { FleetPrepareDeps, FleetRun } from "../fleet-tools.js";
@@ -91,7 +92,11 @@ export async function listFleet(
       description: row.description,
       model,
       thinkingLevel: row.thinkingLevel ?? "default",
-      notifyOnFinish: row.notifyOnFinish,
+      notifyOnFinish: !(await botChatMutedFor(
+        prisma,
+        { botId: child.id, userId: run.userId },
+        row,
+      )),
       dailyCheckIns: row.dailyCheckIns,
       readAloud: row.autoSpeak,
       replyMode: row.replyMode,

@@ -8,7 +8,6 @@ import type {
   Me,
   RpcInput,
 } from "@krypton/contracts";
-import { hasLab } from "@krypton/contracts/labs";
 import { canonicalTimeZone, sameTimeZone } from "@krypton/core/device-timezone";
 import { APP_LOCALE_LABELS } from "@krypton/core/ui-locale";
 import type { Result, Sources, Store } from "../../app.contract.d.ts";
@@ -28,6 +27,8 @@ const NO_PREFERENCES: Preferences = {
   zones: [],
   chatSaved: false,
   modelPicker: false,
+  shortRepliesOffered: false,
+  shortReplies: false,
   streamReplies: false,
   soundsOffered: false,
   sounds: false,
@@ -37,14 +38,14 @@ const NO_PREFERENCES: Preferences = {
 /** The labs this app has something to show for; it lists no other. */
 const LAB_COPY: Partial<Record<LabFeature, { title: string; detail: string }>> = {
   board: { title: "Board", detail: "A kanban board of tickets your bots can work on" },
-  brief_updates: {
-    title: "Short texts",
-    detail:
-      "A bot setting to reply in a few short messages, like texting, with its working kept out of the chat",
-  },
 };
 
-const CHAT_KEYS = ["composerModelPicker", "streamReplies", "notificationSounds"] as const;
+const CHAT_KEYS = [
+  "composerModelPicker",
+  "streamReplies",
+  "shortReplies",
+  "notificationSounds",
+] as const;
 
 const AI_USES: ReadonlyArray<{ use: AiDataUse; title: string; footer: string }> = [
   {
@@ -130,6 +131,8 @@ function preferencesOf(me: Me, deviceZone: string): Preferences {
     zones: zoneChoices(timezone, deviceZone),
     chatSaved: chat !== undefined,
     modelPicker: chat?.composerModelPicker === true,
+    shortRepliesOffered: chat?.shortReplies !== undefined,
+    shortReplies: chat?.shortReplies === true,
     streamReplies: chat?.streamReplies === true,
     soundsOffered: chat?.notificationSounds !== undefined,
     sounds: chat?.notificationSounds === true,
@@ -147,7 +150,6 @@ function recipientSummary(recipient: AiRecipient): string {
 export const generalSources: Pick<
   Sources,
   | "preferences"
-  | "briefUpdatesLab"
   | "setBotStyle"
   | "setLocale"
   | "setTimezone"
@@ -164,11 +166,6 @@ export const generalSources: Pick<
       rethrowBake(error);
       return NO_PREFERENCES;
     }
-  },
-
-  briefUpdatesLab: async (_args, store) => {
-    const me = await rpc(store, "me", {}, { space: null });
-    return { enabled: hasLab(me.labs, "brief_updates") };
   },
 
   setBotStyle: ([style], store) =>
@@ -212,7 +209,10 @@ export const generalSources: Pick<
         const url = webAddress(recipient.privacyUrl);
         if (url) links.set(`${recipient.name}\n${url}`, { name: recipient.name, url });
       }
-      links.set("Krypton", { name: "Krypton", url: webAddress(status.privacyUrl) ?? KRYPTON_PRIVACY });
+      links.set("Krypton", {
+        name: "Krypton",
+        url: webAddress(status.privacyUrl) ?? KRYPTON_PRIVACY,
+      });
       return {
         loaded: true,
         scope: status.scope,

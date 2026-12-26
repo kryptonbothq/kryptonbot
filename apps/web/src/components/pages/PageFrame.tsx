@@ -1,7 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { useExternalLinkOpener } from "@krypton/chat-ui/web";
 import type { PageSectionAnchor, PageState } from "@krypton/contracts";
-import type { PageSelection } from "@krypton/core";
+import type { PageLists, PageSelection } from "@krypton/core";
 import {
   pageAskAnswer,
   pageAskRequest,
@@ -39,6 +39,7 @@ export function PageFrame({
   onAsk,
   onRunRoutine,
   onSource,
+  lists,
   onComment,
   onSections,
   onSaveState,
@@ -63,6 +64,8 @@ export function PageFrame({
     id: string,
     push: (result: { value?: unknown; asOf?: unknown; error?: unknown }) => void,
   ) => Promise<{ value?: unknown; asOf?: unknown; error?: unknown }>;
+  /** Reads the page's lists as the person viewing, and changes them from an interactive frame. */
+  lists?: PageLists;
   onComment?: (selection: PageSelection) => void;
   onSections?: (sections: PageSectionAnchor[]) => void;
   onSaveState?: (values: PageState) => void;
@@ -123,6 +126,7 @@ export function PageFrame({
       const { gesture } = message;
       const fresh =
         interactive && focused && typeof gesture === "string" && gesture !== usedGesture.current;
+      if (lists?.receive(data, fresh, answer)) return;
       const ask = interactive ? pageAskRequest(data) : null;
       if (ask && onAsk) {
         // A page waits on every question, so one it may not send is answered at once.
@@ -158,6 +162,7 @@ export function PageFrame({
     },
     [
       interactive,
+      lists,
       onAsk,
       onHeight,
       onReply,

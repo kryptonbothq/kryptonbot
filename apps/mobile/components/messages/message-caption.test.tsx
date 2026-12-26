@@ -1,6 +1,7 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 // @vitest-environment jsdom
 
+import { UserMarkdownContext, useUserMarkdown } from "@krypton/chat-ui/user-markdown";
 import { lightTokens } from "@krypton/ui-tokens";
 import type { ReactNode } from "react";
 import { act, createElement } from "react";
@@ -70,7 +71,7 @@ vi.mock("react-native", () => {
 describe("attachment captions", () => {
   let root: Root;
   let container: HTMLDivElement;
-  const caption = "**important** https://example.test/docs";
+  const caption = "**important** ~~https://example.test/docs~~";
 
   beforeEach(() => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -86,36 +87,46 @@ describe("attachment captions", () => {
     vi.unstubAllGlobals();
   });
 
-  function render(role: "bot" | "user", streaming = false) {
-    act(() => {
-      root.render(
+  function Caption({ role, streaming }: { role: "bot" | "user"; streaming: boolean }) {
+    const markdown = useUserMarkdown(
+      role === "user" ? [{ kind: "text", text: caption }] : undefined,
+    );
+    return (
+      <UserMarkdownContext.Provider value={markdown}>
         <MessageCaption
           role={role}
           text={caption}
           tokens={lightTokens}
           colorScheme="light"
           streaming={streaming}
-        />,
-      );
+        />
+      </UserMarkdownContext.Provider>
+    );
+  }
+
+  function render(role: "bot" | "user", streaming = false) {
+    act(() => {
+      root.render(<Caption role={role} streaming={streaming} />);
     });
   }
 
   it("hands bot Markdown to the native Markdown view", () => {
     render("bot");
 
-    expect(container.querySelector("rn-enriched-markdown")?.textContent).toBe(
-      "**important** https://example.test/docs",
-    );
+    expect(container.querySelector("rn-enriched-markdown")?.textContent).toBe(caption);
   });
 
-  it("keeps user Markdown literal through LinkifiedText and links explicit URLs", async () => {
+  it("formats user Markdown and links explicit URLs", async () => {
     render("user");
 
-    expect(container.textContent).toBe("**important** \u2060\u2068example.test/docs\u2069");
-    expect(container.querySelector('[style*="font-weight: 600"]')).toBeNull();
+    expect(container.textContent).toBe("important \u2060\u2068example.test/docs\u2069");
+    expect(container.querySelector('[style*="font-weight: 600"]')?.textContent).toBe("important");
     const link = container.querySelector<HTMLElement>('[role="link"]');
     expect(link?.textContent).toBe("\u2060\u2068example.test/docs\u2069");
 
+    expect(link?.querySelector('[style*="underline line-through"]')?.textContent).toBe(
+      "example.test/docs",
+    );
     await act(async () => link?.click());
 
     expect(linking.openURL).toHaveBeenCalledWith("https://example.test/docs");

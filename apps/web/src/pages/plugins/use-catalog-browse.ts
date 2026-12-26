@@ -12,7 +12,11 @@ import {
   PLUGIN_CATEGORIES,
   pluginBrands,
 } from "@krypton/core";
-import { freeLocalPlugins, premiumCatalogApps, premiumSections } from "@krypton/core/krypton-catalog-source"; // Krypton fork hook
+import {
+  freeLocalPlugins,
+  premiumCatalogApps,
+  premiumSections,
+} from "@krypton/core/krypton-catalog-source"; // Krypton fork hook
 import { pluginCategoryLabel } from "@krypton/i18n/plugin-catalog";
 import { useMemo, useState } from "react";
 import { withoutGitHubPlugin } from "../../components/github-search"; // Krypton fork hook
@@ -36,7 +40,7 @@ export function useCatalogBrowse({
   catalog: ConnectionCatalogItem[];
   catalogLoaded: boolean;
   loadError: string | null;
-  pluginCatalog: PluginConnections["pluginCatalog"];
+  pluginCatalog: Pick<PluginConnections["pluginCatalog"], "data" | "isSuccess">;
 }) {
   const [query, setQuery] = useState("");
   const [visibleCount, setVisibleCount] = useState(CONNECTION_CATALOG_PAGE_SIZE);
@@ -46,7 +50,10 @@ export function useCatalogBrowse({
   const featuredTiles = useMemo(() => buildFeaturedConnectorTiles(catalog), [catalog]);
   const showFeatured = !query.trim();
 
-  const visible = useMemo(() => filterConnectionCatalogItems(catalog, query), [catalog, query]);
+  const visible = useMemo(
+    () => (category ? [] : filterConnectionCatalogItems(catalog, query)),
+    [catalog, query, category],
+  );
   // Apps whose name starts with the query come before plugins; mid-word matches trail them.
   const strongMatches = showFeatured
     ? []

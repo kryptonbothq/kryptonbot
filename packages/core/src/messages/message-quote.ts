@@ -8,10 +8,8 @@ import {
 } from "@krypton/contracts";
 import { toText } from "hast-util-to-text";
 import { toHast } from "mdast-util-to-hast";
-import remarkGfm from "remark-gfm";
-import remarkParse from "remark-parse";
-import { unified } from "unified";
 import { isQuestionAskBlock } from "../asks/ask-kind.js";
+import { chatParser, plainTextLinkParts, userMarkdown } from "../user-markdown/user-markdown.js";
 import { blocksToAgentHistoryText } from "./attachments.js";
 import {
   compactReplyExcerpt,
@@ -20,8 +18,6 @@ import {
   replyAttachment,
 } from "./message-replies.js";
 import { isDeliveryMessage } from "./message-visibility.js";
-
-const markdownParser = unified().use(remarkParse).use(remarkGfm);
 
 export { MAX_QUOTABLE_SOURCE_LENGTH } from "./message-replies.js";
 
@@ -65,10 +61,17 @@ type NormalizedText = {
  * `shortLinks` shows bare URLs as the labels the apps draw; the default keeps the address.
  */
 export function visibleTextFromMarkdown(markdown: string, shortLinks = false): string {
-  const mdast = markdownParser.parse(markdown);
+  const mdast = chatParser.parse(markdown);
   salvageSkippedTableHtml(mdast as MdastNode);
   if (shortLinks) shortenBareLinks(mdast as MdastNode);
   return toText(toHast(mdast));
+}
+
+// A human message can be selected from the formatted bubble or from Show original.
+export function visibleUserText(source: string): string {
+  return (userMarkdown(source) ?? plainTextLinkParts(source))
+    .map((part) => (part.type === "link" ? linkLabel(part.value, part.href) : part.value))
+    .join("");
 }
 
 function normalizeWithOffsets(value: string): NormalizedText {
@@ -126,7 +129,7 @@ export function deriveMessageQuote(
     const forms =
       format === "markdown"
         ? [visibleTextFromMarkdown(block.text, true), visibleTextFromMarkdown(block.text)]
-        : [block.text];
+        : [block.text, visibleUserText(block.text)];
     for (const form of new Set(forms)) {
       const visible = form.normalize("NFC");
       const canonical = normalizeWithOffsets(visible);

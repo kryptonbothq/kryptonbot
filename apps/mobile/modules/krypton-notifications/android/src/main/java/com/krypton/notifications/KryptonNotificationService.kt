@@ -20,7 +20,6 @@ import android.graphics.PorterDuffXfermode
 import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
-import android.os.Bundle
 import android.os.IBinder
 import android.os.SystemClock
 import android.util.Log
@@ -276,12 +275,7 @@ class KryptonNotificationService : Service() {
       .setContentText(copy.body)
       .setStyle(Notification.BigTextStyle().bigText(copy.body))
       .setContentIntent(openApp(run))
-      .addExtras(Bundle().apply {
-        if (run.status == "completed") putString(EXTRA_RUN_ID, run.runId)
-        putString("krypton.spaceId", run.spaceId)
-        putString("krypton.botId", run.botId)
-        putString("krypton.threadId", run.threadId)
-      })
+      .addExtras(notificationExtras(run))
       .setAutoCancel(true)
       .setCategory(Notification.CATEGORY_MESSAGE)
       .build()

@@ -1,10 +1,6 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { Trans, useLingui } from "@lingui/react/macro";
-import type {
-  BotTemplateShare,
-  BotTemplateShareStatus,
-  ReviewBotTemplateShare,
-} from "@krypton/contracts";
+
+import type { BotTemplateShareStatus, ReviewBotTemplateShare } from "@krypton/contracts";
 import { followStream } from "@krypton/core";
 import {
   Button,
@@ -22,6 +18,7 @@ import {
   Textarea,
   toast,
 } from "@krypton/ui-web";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import type { FormEvent } from "react";
 import { useEffect, useState } from "react";
@@ -36,7 +33,7 @@ export function SharedBotsPanel() {
   const { t } = useLingui();
   const queries = useSpaceQueries();
   const [status, setStatus] = useState<BotTemplateShareStatus>("pending");
-  const [rejecting, setRejecting] = useState<BotTemplateShare | null>(null);
+  const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const shares = useQuery(queries.bots.templateShares.queryOptions({ input: { status } }));
   // This page opens outside the shell, whose stream reads these again for the rest of the app.
@@ -55,7 +52,7 @@ export function SharedBotsPanel() {
     save: (input: ReviewBotTemplateShare, rpc) => rpc.bots.reviewTemplateShare(input),
     stale: [queries.bots.templateShares.key(), queries.bots.templates.key()],
     onSaved: (_reviewed, input) => {
-      if (input.decision === "reject") setRejecting(null);
+      if (input.decision === "reject") setRejectingId(null);
     },
     onFailed: (error, input) =>
       toast.error(
@@ -68,13 +65,17 @@ export function SharedBotsPanel() {
       ),
   });
 
+  const list = shares.data ?? [];
+  const rejecting = list.find((share) => share.id === rejectingId && share.status === status);
+  useEffect(() => {
+    if (!rejecting && !review.pending) setRejectingId(null);
+  }, [rejecting, review.pending]);
+
   function reject(event: FormEvent) {
     event.preventDefault();
     if (!rejecting || !reason.trim()) return;
     review.run({ id: rejecting.id, decision: "reject", reason: reason.trim() });
   }
-
-  const list = shares.data ?? [];
 
   return (
     <div data-testid="bot-template-shares" className="space-y-6">
@@ -132,7 +133,7 @@ export function SharedBotsPanel() {
                       disabled={review.pending}
                       onClick={() => {
                         setReason("");
-                        setRejecting(share);
+                        setRejectingId(share.id);
                       }}
                     >
                       <Trans>Reject</Trans>
@@ -143,7 +144,9 @@ export function SharedBotsPanel() {
                         disabled={review.pending}
                         onClick={() => review.run({ id: share.id, decision: "approve" })}
                       >
-                        {review.pending && review.input?.id === share.id ? (
+                        {review.pending &&
+                        review.input?.decision === "approve" &&
+                        review.input.id === share.id ? (
                           <Trans>Approving…</Trans>
                         ) : (
                           <Trans>Approve</Trans>
@@ -176,9 +179,9 @@ export function SharedBotsPanel() {
       )}
 
       <Dialog
-        open={rejecting !== null}
+        open={Boolean(rejecting)}
         onOpenChange={(open) => {
-          if (!open && !review.pending) setRejecting(null);
+          if (!open && !review.pending) setRejectingId(null);
         }}
       >
         <DialogContent>
@@ -192,6 +195,7 @@ export function SharedBotsPanel() {
               aria-label={t`Reason`}
               placeholder={t`Reason`}
               value={reason}
+              readOnly={review.pending}
               maxLength={1000}
               required
               autoFocus
@@ -202,7 +206,7 @@ export function SharedBotsPanel() {
                 type="button"
                 variant="ghost"
                 disabled={review.pending}
-                onClick={() => setRejecting(null)}
+                onClick={() => setRejectingId(null)}
               >
                 <Trans>Cancel</Trans>
               </Button>

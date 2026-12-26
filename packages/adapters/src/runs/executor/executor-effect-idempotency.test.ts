@@ -11,6 +11,7 @@ import {
   ModelOutputError,
   TransientModelError,
 } from "@krypton/adapter-kit";
+import { MODEL_SIGN_IN_EXPIRED_ERROR } from "@krypton/core";
 import {
   legacyScopedToolEffectIdempotencyKey,
   toolEffectIdempotencyKey,
@@ -355,6 +356,13 @@ describe("retrying a failed typed reply", () => {
     const finalize = await fixture().failFromModel(
       new ModelOutputError("Provider returned an empty response"),
     );
+    expect(finalize).toHaveBeenCalledWith(
+      expect.objectContaining({ outcome: "failed", retryable: true }),
+    );
+  });
+
+  it("offers a fresh reply when the model sign-in expired, for once it is renewed", async () => {
+    const finalize = await fixture().failFromModel(new Error(MODEL_SIGN_IN_EXPIRED_ERROR));
     expect(finalize).toHaveBeenCalledWith(
       expect.objectContaining({ outcome: "failed", retryable: true }),
     );

@@ -2,7 +2,7 @@
 // @vitest-environment jsdom
 
 import type { AccountSecurity } from "@krypton/contracts";
-import { localTimezone } from "@krypton/core";
+import { APP_LOCALE_LABELS, localTimezone } from "@krypton/core";
 import type { Deferred } from "@krypton/core/test-async";
 import { deferred } from "@krypton/core/test-async";
 import type * as UiWeb from "@krypton/ui-web";
@@ -140,8 +140,9 @@ vi.mock("../../components/account/ConfirmIdentityDialog", () => ({
     identityDialog: null,
   }),
 }));
+const activeLanguage = vi.hoisted(() => ({ current: "en" }));
 vi.mock("../../lib/locale/i18n", () => ({
-  getActiveUiLocale: () => "en",
+  getActiveUiLocale: () => activeLanguage.current,
   setUiLocale: (locale: string) => Promise.resolve(locale),
 }));
 
@@ -157,6 +158,26 @@ import { GeneralSettingsPanels, UsageSettingsPanel } from "./AccountSettingsOver
 
 afterEach(() => {
   localStorage.clear();
+});
+
+it("tracks a language change that finishes after settings reopen", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const render = () => root.render(<GeneralSettingsPanels name="Test" />);
+  const picker = () => container.querySelector('[data-testid="ui-locale-select"]');
+  try {
+    await act(async () => render());
+    expect(picker()?.textContent).toBe(APP_LOCALE_LABELS.en);
+    activeLanguage.current = "de";
+    // Lingui renders the reopened panel when the earlier request activates.
+    await act(async () => render());
+    expect(picker()?.textContent).toBe(APP_LOCALE_LABELS.de);
+  } finally {
+    activeLanguage.current = "en";
+    await act(async () => root.unmount());
+    vi.unstubAllGlobals();
+  }
 });
 
 it.each([undefined, null, "device", "different"])(

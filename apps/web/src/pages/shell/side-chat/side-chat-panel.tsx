@@ -1,5 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { Trans, useLingui } from "@lingui/react/macro";
+
 import type { Bot } from "@krypton/contracts";
 import {
   isThreadSnapshotEvent,
@@ -9,6 +9,7 @@ import {
   runThreadSubscription,
 } from "@krypton/core";
 import { Spinner, toast } from "@krypton/ui-web";
+import { Trans, useLingui } from "@lingui/react/macro";
 import type { ComponentProps } from "react";
 import { useEffect, useRef, useState } from "react";
 import { prependThreadMessagePage } from "../../../lib/query/thread-events";
@@ -153,6 +154,9 @@ export function SideChatPanel({
           />
           <ChatComposerArea
             {...composerProps}
+            mentionTargets={composerProps.mentionTargets?.filter(
+              (target) => target.kind !== "person",
+            )}
             startSideChat={undefined}
             composer={{
               ...composer,

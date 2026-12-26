@@ -8,6 +8,7 @@ import {
   isActive,
   isRunWorking,
   shownBotThreadId,
+  userMentionTargets,
   workingRoutineName,
 } from "@krypton/core";
 import type { GroupAvatarMember } from "@krypton/ui-web";
@@ -61,6 +62,10 @@ export function useTranscriptView({
     [active?.id, groupId, inGroup],
   );
   const transcriptMembers = activeSnapshot?.members ?? activeGroup?.members;
+  const mentionTargets = useCallback(
+    (text: string) => userMentionTargets(transcriptMembers ?? [], text, bots),
+    [transcriptMembers, bots],
+  );
   const resolveBot = useCallback(
     (botId: string) => {
       const bot = bots.find((candidate) => candidate.id === botId);
@@ -119,6 +124,7 @@ export function useTranscriptView({
       workingRoutine: workingRoutineName(workingRuns),
       memberName: resolveMemberName,
       peerBot: resolveBot,
+      mentionTargets,
     },
   };
 }

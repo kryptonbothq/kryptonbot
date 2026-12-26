@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { contentKeyProviderFromEnv, unwrapEnvFromKeyManager } from "@krypton/adapters";
 import { normalizeRunError } from "@krypton/core";
 import type { Pool, PrismaClient } from "@krypton/db";
-import { createDb, runAsSystem } from "@krypton/db";
+import { createDb, runAsSystem, runTimingSelect } from "@krypton/db";
 import { bestEffort } from "@krypton/logging";
 import type { AppEnv } from "../env.js";
 import { loadEnv } from "../env.js";
@@ -95,7 +95,12 @@ async function collect(env: AppEnv, prisma: PrismaClient, pool: Pool): Promise<D
       }),
       prisma.mcpServer.findMany({ where: { assignments: { none: {} } }, select: serverFields }),
       prisma.run.findMany({
-        select: { id: true, botId: true, status: true, trigger: true, createdAt: true },
+        select: {
+          id: true,
+          botId: true,
+          status: true,
+          ...runTimingSelect,
+        },
         orderBy: { createdAt: "desc" },
         take: RECENT_RUNS,
       }),

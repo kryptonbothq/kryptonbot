@@ -31,16 +31,18 @@ import {
   toast,
 } from "@krypton/ui-web";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { lazy, Suspense, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { AccountAccess, LinkSsoRow } from "../../components/account/AccountAccess";
+import { useIdentityConfirmation } from "../../components/account/ConfirmIdentityDialog";
 import { PasskeySettings } from "../../components/account/PasskeySettings";
 import { ComputerProviderSettings } from "../../components/computers/ComputerProviderSettings";
 import {
   ComputersUnavailableHint,
   computersAreUnavailable,
 } from "../../components/computers/ComputersUnavailableHint";
+import { KryptonDeleteAccountSection } from "../../components/KryptonDeleteAccount"; // Krypton fork hook
 import { KryptonLinkedSignIns } from "../../components/krypton-sign-in-methods"; // Krypton fork hook
 import { AccountDataSettings } from "../../components/settings/AccountDataSettings";
 import {
@@ -49,17 +51,19 @@ import {
   SettingsSwitchRow,
 } from "../../components/settings/SettingsRows";
 import { TrustedLinkSitesSettings } from "../../components/settings/TrustedLinkSitesSettings";
+import { TextSizePicker } from "../../components/TextSizePicker"; // Krypton fork hook
+import { addPassword } from "../../lib/auth/account-security";
 import { authClient } from "../../lib/auth/auth";
 import { fetchAuthCapabilities } from "../../lib/auth/auth-capabilities";
 import { usePasskeysSupported } from "../../lib/auth/passkeys";
 import { toolActivityPreference } from "../../lib/chat/tool-activity-preference";
 import { composerEnterToSendPreference } from "../../lib/composer/composer-enter-to-send-pref";
-import { desktopBridge } from "../../lib/platform/desktop";
 import { getActiveUiLocale, setUiLocale } from "../../lib/locale/i18n";
 import { keepTimezone } from "../../lib/locale/kept-timezone";
 import { timezoneOptions } from "../../lib/locale/local-timezone";
 import type { UiLocale } from "../../lib/locale/ui-locale";
 import { UI_LOCALES } from "../../lib/locale/ui-locale";
+import { desktopBridge } from "../../lib/platform/desktop";
 import type { BotsSidebarDensity } from "../../lib/preferences/bots-sidebar-density-pref";
 import { botsSidebarDensityPreference } from "../../lib/preferences/bots-sidebar-density-pref";
 import {
@@ -71,12 +75,8 @@ import { remoteImagesPreference } from "../../lib/preferences/remote-images-pref
 import { useQueryUserId, useSave, useSpaceQueries } from "../../lib/query/query";
 import type { RpcClient } from "../../lib/query/rpc";
 import { authErrorText } from "../../lib/query/user-error";
-import { useIdentityConfirmation } from "../../components/account/ConfirmIdentityDialog";
-import { KryptonDeleteAccountSection } from "../../components/KryptonDeleteAccount"; // Krypton fork hook
-import { TextSizePicker } from "../../components/TextSizePicker"; // Krypton fork hook
-import { addPassword } from "../../lib/auth/account-security";
-import { getUiTextSize, setUiTextSize, subscribeUiTextSize } from "../../lib/ui-text-size";
 import { useOrganizations } from "../../lib/spaces/organizations";
+import { getUiTextSize, setUiTextSize, subscribeUiTextSize } from "../../lib/ui-text-size";
 import { AvatarPackPicker } from "../shell/bots/avatar-pack-picker";
 import { CustomAvatarsOption } from "../shell/bots/custom-avatars-option";
 import { AppearancePicker } from "./AppearancePicker";
@@ -153,7 +153,8 @@ export function GeneralSettingsPanels({
   const [accountSecurity, setAccountSecurity] = useState<AccountSecurity | null>(null);
   // Remounting AccountAccess reloads sign-in options after a first password is set.
   const [securityVersion, setSecurityVersion] = useState(0);
-  const [locale, setLocale] = useState<UiLocale>(() => getActiveUiLocale());
+  const [pendingLocale, setPendingLocale] = useState<UiLocale | null>(null);
+  const locale = pendingLocale ?? getActiveUiLocale();
   const localeRequestRef = useRef(0);
   const sidebarDensity = botsSidebarDensityPreference.use();
   const sidebarDensityLabelId = useId();
@@ -237,10 +238,10 @@ export function GeneralSettingsPanels({
   function chooseLocale(next: UiLocale) {
     if (next === locale) return;
     const requestId = ++localeRequestRef.current;
-    setLocale(next);
-    void setUiLocale(next).then((activated) => {
+    setPendingLocale(next);
+    void setUiLocale(next).then(() => {
       if (requestId !== localeRequestRef.current) return;
-      setLocale(activated);
+      setPendingLocale(null);
     });
   }
 
@@ -463,6 +464,20 @@ export function GeneralSettingsPanels({
           disabled={chatSaveDisabled}
           onCheckedChange={(checked) => changeChatPreference("composerModelPicker", checked)}
         />
+        {me?.chatPreferences?.shortReplies !== undefined && (
+          <SettingsSwitchRow
+            label={<Trans>Short replies in new chats</Trans>}
+            description={
+              <Trans>
+                New bots reply in short texts. You can change this in each bot’s settings.
+              </Trans>
+            }
+            data-testid="short-replies-toggle"
+            checked={me.chatPreferences.shortReplies}
+            disabled={chatSaveDisabled}
+            onCheckedChange={(shortReplies) => chatSave.run({ shortReplies })}
+          />
+        )}
         <SettingsSwitchRow
           label={<Trans>Stream replies</Trans>}
           data-testid="response-streaming-toggle"
@@ -497,7 +512,7 @@ export function GeneralSettingsPanels({
       {desktopBridge() && me?.chatPreferences?.notificationSounds !== undefined ? (
         <SettingsGroup title={<Trans>Notifications</Trans>}>
           <SettingsSwitchRow
-            label={<Trans>Sound for alerts that need attention</Trans>}
+            label={<Trans>Notification sounds</Trans>}
             checked={me.chatPreferences.notificationSounds}
             disabled={chatSaveDisabled}
             onCheckedChange={(notificationSounds) => chatSave.run({ notificationSounds })}

@@ -182,7 +182,7 @@ it("opens integrations and keeps the existing account actions and links", async 
     "Mail",
     "Calendar",
     "Tasks",
-    "CRM",
+    "Lists",
     "Skills",
     "Usage",
     "Get the cloud version",
@@ -212,7 +212,7 @@ it("orders Settings, Artifacts, the workspace apps, Skills in the account menu",
     "Mail",
     "Calendar",
     "Tasks",
-    "CRM",
+    "Lists",
     "Skills",
   ]);
 });

@@ -6,9 +6,9 @@ vi.mock("../../api/session", () => ({
   currentSessionAccountGeneration: () => 0,
 }));
 
-import { i18n } from "@lingui/core";
 import type { Deferred } from "@krypton/core/test-async";
 import { deferred } from "@krypton/core/test-async";
+import { i18n } from "@lingui/core";
 import type { ReactNode } from "react";
 import { act, createElement, useEffect } from "react";
 import type { Root } from "react-dom/client";
@@ -32,7 +32,7 @@ const { rpc, groupRpc, alert, push, closeSettingsSheet, navigation, focus, selec
     push: vi.fn(),
     navigation: { setOptions: vi.fn() },
     focus: { current: undefined as (() => (() => void) | undefined) | undefined },
-    spaces: { ids: ["space-a"] },
+    spaces: { ids: ["space-a"], organizationId: undefined as string | undefined, failed: false },
   }));
 const bot = { id: "bot-fixture", name: "Fixture", spaceId: "space-a" } as MobileBot;
 const group: MobileGroup = {
@@ -56,7 +56,9 @@ vi.mock("../../api/api", () => ({
     procedure === "organizations/list"
       ? Promise.resolve({ organizations: [] })
       : procedure === "spaces/list"
-        ? Promise.resolve({ spaces: spaces.ids.map((id) => ({ id })) })
+        ? spaces.failed
+          ? Promise.reject(new Error("offline"))
+          : Promise.resolve({ spaces: spaces.ids.map((id) => ({ id, inboxOrganizationId: id })) })
         : procedure.startsWith("groups/")
           ? groupRpc(procedure, ...args)
           : rpc(procedure, ...args),
@@ -66,7 +68,7 @@ vi.mock("../../api/api-server", () => ({
 }));
 vi.mock("expo-router", () => ({
   useRouter: () => ({ push }),
-  useLocalSearchParams: () => ({}),
+  useLocalSearchParams: () => ({ organizationId: spaces.organizationId }),
   useNavigation: () => navigation,
   useFocusEffect: (effect: () => (() => void) | undefined) => {
     focus.current = effect;
@@ -174,6 +176,8 @@ describe("archived chat read failures", () => {
     i18n.activate("en");
     vi.clearAllMocks();
     spaces.ids = ["space-a"];
+    spaces.organizationId = undefined;
+    spaces.failed = false;
     unregister = registerSettingsSheet(closeSettingsSheet);
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     rpc.mockResolvedValue([bot]);
@@ -186,6 +190,21 @@ describe("archived chat read failures", () => {
     unregister();
     act(() => root.unmount());
     vi.unstubAllGlobals();
+  });
+
+  it("drops the previous organization’s rows even when the next space lookup fails", async () => {
+    spaces.organizationId = "space-a";
+    groupRpc.mockResolvedValue([group]);
+    await act(async () => root.render(<ArchivedBots />));
+    expect(container.textContent).toContain(bot.name);
+    expect(container.textContent).toContain(group.name);
+
+    spaces.organizationId = "space-b";
+    spaces.failed = true;
+    await act(async () => root.render(<ArchivedBots />));
+    expect(container.textContent).toContain("Try again");
+    expect(container.textContent).not.toContain(bot.name);
+    expect(container.textContent).not.toContain(group.name);
   });
 
   it("adds the archived bot to the inbox roster before opening its chat, so its title is complete", async () => {

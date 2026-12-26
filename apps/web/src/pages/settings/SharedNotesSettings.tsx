@@ -1,11 +1,12 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { Plural, Trans, useLingui } from "@lingui/react/macro";
-import { ORPCError } from "@orpc/client";
+
 import type { MemoryDocument } from "@krypton/contracts";
 import { isDeletableMemoryDocument } from "@krypton/contracts/bot-memory";
 import { fetchFresh, writeSaved } from "@krypton/core/query";
 import { Button, FormActions, SectionHeading, Skeleton, Textarea } from "@krypton/ui-web";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@krypton/ui-web/components/ui/tooltip";
+import { Plural, Trans, useLingui } from "@lingui/react/macro";
+import { ORPCError } from "@orpc/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -390,9 +391,8 @@ function SpaceSharedNotesPageContent({
           activeDoc ? (
             <Tooltip>
               <TooltipTrigger
-                render={<Button variant="ghost" size="icon" />}
+                render={<Button variant="ghost" size="icon" disabled={busy} />}
                 aria-label={t`Download`}
-                disabled={busy}
                 onClick={() => change.run({ kind: "download", doc: activeDoc })}
               >
                 <Download className="size-4" />

@@ -1,5 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import type { AuditEventFilter, AuditOutcome } from "@krypton/contracts";
+import type { AuditEvent, AuditEventFilter, AuditOutcome } from "@krypton/contracts";
 
 export type AuditFilterDraft = {
   actorLabel?: string;
@@ -26,6 +26,12 @@ export function auditFilter({
     ...(from && { from: new Date(`${from}T00:00:00`).toISOString() }),
     ...(end && { to: end.toISOString() }),
   };
+}
+
+/** What a member's role changed from and to; events recorded before both were kept have neither. */
+export function auditRoleChange({ metadata }: Pick<AuditEvent, "metadata">) {
+  const { previousRole, newRole } = metadata;
+  return previousRole && newRole ? `${previousRole} → ${newRole}` : undefined;
 }
 
 export function auditExportPath(filter: AuditEventFilter) {

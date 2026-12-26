@@ -1,6 +1,6 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import type { PageSectionAnchor } from "@krypton/contracts";
-import { selectionPlacement } from "@krypton/core/page-review";
+import { selectionComment, selectionPlacement } from "@krypton/core/page-review";
 
 export function installSelectionComment(
   host: HTMLElement,
@@ -60,7 +60,6 @@ export function installSelectionComment(
     if (!range) return;
     const selected = window.getSelection()!.toString().trim();
     if (!selected) return;
-    const text = selected.length > 1000 ? `${selected.slice(0, 999).trimEnd()}…` : selected;
     let anchor: PageSectionAnchor | undefined;
     for (const [heading, target] of targets) {
       const section = heading.closest("section");
@@ -72,7 +71,7 @@ export function installSelectionComment(
         anchor = target;
     }
     window.parent.postMessage(
-      { type: "krypton-page:comment", text, ...(anchor ?? { section: text.slice(0, 200) }) },
+      { type: "krypton-page:comment", ...selectionComment(selected, anchor) },
       "*",
     );
     window.getSelection()?.removeAllRanges();

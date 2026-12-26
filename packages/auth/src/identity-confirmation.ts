@@ -50,6 +50,35 @@ export async function reservePasswordAttempt(
   return false;
 }
 
+const SIGN_IN_CODE_GUESSES = 10;
+const SIGN_IN_CODE_WINDOW_MS = 60 * 60_000;
+
+/**
+ * Krypton fork: claims one of an address's sign-in code guesses for the hour. Each code allows
+ * three tries and a new code starts over, and the request limits count per network, so without
+ * this many networks together could guess one account's code. Kept apart from the step-up
+ * attempts, and counted for unknown addresses too, so replies do not reveal which accounts exist.
+ */
+export async function reserveSignInCodeGuess(
+  adapter: Parameters<typeof reservePasswordAttempt>[0],
+  email: string,
+): Promise<boolean> {
+  const address = hashCode(email.trim().toLowerCase());
+  for (let slot = 0; slot < SIGN_IN_CODE_GUESSES; slot += 1) {
+    const identifier = `sign-in-code-guess-${address}-${slot}`;
+    const held = await adapter.findVerificationValue(identifier);
+    if (held && held.expiresAt.getTime() <= Date.now())
+      await adapter.consumeVerificationValue(identifier);
+    const reserved = await adapter.reserveVerificationValue({
+      identifier,
+      value: "guess",
+      expiresAt: new Date(Date.now() + SIGN_IN_CODE_WINDOW_MS),
+    });
+    if (reserved) return true;
+  }
+  return false;
+}
+
 /**
  * Whether this session confirmed its identity within the window: by password or emailed code
  * through `/confirm-identity`, or by a fresh SSO sign-in. Bound to the session and its user.

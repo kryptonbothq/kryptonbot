@@ -15,6 +15,7 @@ export const appleContainerComputer: ComputerProviderDefinition = {
     serverHomeMount: "never",
     serverOwnsStoredTeamHome: true,
     storedHomeIsBackup: false,
+    refNamesLatestDisk: true,
     offersHostComputer: true,
   },
   env: {

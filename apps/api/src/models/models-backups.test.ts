@@ -434,7 +434,11 @@ describe("role-based model settings API", () => {
         }
         expect(prisma.userModelCredential.findMany).toHaveBeenCalledWith({
           // Krypton fork: routing reads only connections the member has switched on.
-          where: expect.objectContaining({ userId: owner.userId, provider: "openrouter", enabled: true }),
+          where: expect.objectContaining({
+            userId: owner.userId,
+            provider: "openrouter",
+            enabled: true,
+          }),
         });
       },
     );
@@ -684,6 +688,7 @@ describe("role-based model settings API", () => {
           "model.record_id": "secret-one",
           "model.read_purpose": "selection",
           "model.read_success": false,
+          "model.read_ms": expect.any(Number),
         });
         expect(warn).toHaveBeenCalledWith("best effort failed: read approval model default", {
           error: expect.any(SecretStoreUnavailableError),

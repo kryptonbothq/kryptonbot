@@ -10,6 +10,7 @@ import type {
 import { BILLING_REQUEST_TIMEOUT_MS } from "@krypton/adapter-kit";
 import type { ByokInterval } from "@krypton/contracts";
 import {
+  APP_STORE_TOKEN_PREFIX,
   byokTierPriceCents,
   GOOGLE_PLAY_OWN_KEY,
   googlePlaySubscriptionsUrl,
@@ -106,6 +107,10 @@ export class GooglePlayBillingProvider implements StoreBillingProvider {
 
   manageUrl() {
     return googlePlaySubscriptionsUrl(this.config.packageName);
+  }
+
+  ownsToken(purchaseToken: string) {
+    return !purchaseToken.startsWith(APP_STORE_TOKEN_PREFIX);
   }
 
   async readPurchase(purchaseToken: string): Promise<StorePurchase | null> {

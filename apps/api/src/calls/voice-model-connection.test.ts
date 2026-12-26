@@ -382,6 +382,7 @@ describe("accountVoiceCatalog", () => {
       expect(openai?.realtimeModels?.map((model) => model.id)).toEqual([
         "gpt-realtime",
         "gpt-live",
+        "gpt-live-1.1",
       ]);
     }
   });

@@ -18,6 +18,8 @@ final class WatchRelay: NSObject, WCSessionDelegate {
   private static let surfaceHeader = "x-krypton-client-surface"
   private static let unfiledCallsKey = "krypton.watch_unfiled_calls"
   private static let logger = Logger(subsystem: "com.krypton.app", category: "WatchRelay")
+  /// Keychain updates wait on another process for as long as it takes, so never on the main thread.
+  private static let keychain = DispatchQueue(label: "com.krypton.watch-keychain", qos: .utility)
   private var scope: UUID?
   private var identityRevision = UUID()
   private var rosterRevision = UUID()
@@ -124,16 +126,18 @@ final class WatchRelay: NSObject, WCSessionDelegate {
   /// fresh items, so this runs again on every session change.
   private func keepSessionReadableWhileLocked() {
     let keys = ["krypton.session_token", "krypton.api_base", "krypton.space_id", "krypton.server_headers"]
-    for key in keys {
-      for service in ["app:no-auth", "app"] {
-        let query: [String: Any] = [
-          kSecClass as String: kSecClassGenericPassword,
-          kSecAttrService as String: service,
-          kSecAttrAccount as String: Data(key.utf8),
-        ]
-        SecItemUpdate(
-          query as CFDictionary,
-          [kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock] as CFDictionary)
+    Self.keychain.async {
+      for key in keys {
+        for service in ["app:no-auth", "app"] {
+          let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: Data(key.utf8),
+          ]
+          SecItemUpdate(
+            query as CFDictionary,
+            [kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock] as CFDictionary)
+        }
       }
     }
   }

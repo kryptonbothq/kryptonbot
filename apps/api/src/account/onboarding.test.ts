@@ -2,7 +2,13 @@
 import type * as db from "@krypton/db";
 import { appendEventInTransaction } from "@krypton/db";
 import { describe, expect, it, vi } from "vitest";
-import { chooseFocus, dismissFocus, markAppConnected, promptFocus } from "./onboarding.js";
+import {
+  chooseFocus,
+  dismissFocus,
+  managedAppCatalog,
+  markAppConnected,
+  promptFocus,
+} from "./onboarding.js";
 
 const posted = vi.hoisted(() => [] as Array<{ blocks: unknown[]; markUnread?: boolean }>);
 vi.mock("@krypton/db", async (original) => ({
@@ -534,4 +540,18 @@ it("leaves another member's connection card pending", async () => {
   await complete();
   expect(tx.message.update).not.toHaveBeenCalled();
   expect(tx.run.create).not.toHaveBeenCalled();
+});
+
+it("clears the timeout timer once managedAppCatalog settles", async () => {
+  vi.useFakeTimers();
+  try {
+    const { deps, actor } = fixture([
+      { connectorId: "pipedream", slug: "slack", name: "Slack", connected: false, logo: null },
+    ]);
+    const items = await managedAppCatalog(deps.connectors, actor, "op-1", "bot", 15_000);
+    expect(items).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -1,6 +1,8 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { useLingui } from "@lingui/react/macro";
+
+import { refreshQueriesAfterSignal } from "@krypton/core";
 import { meetingAttendeesLabel, transcriptTime } from "@krypton/i18n/meeting";
+import { useLingui } from "@lingui/react/macro";
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { ActivityIndicator, Alert, FlatList, StyleSheet, Text, View } from "react-native";
 import { SettingsGroup, SettingsRow } from "../components/settings/settings-group";
@@ -26,7 +28,7 @@ export default function MeetingTranscriptScreen() {
   const focused = useIsFocused();
   useSpaceChanges(
     "meetings",
-    () => transcript.refetch({ cancelRefetch: false }),
+    () => refreshQueriesAfterSignal(queryClient, { queryKey: read.queryKey }),
     focused && Boolean(id),
   );
 
@@ -103,7 +105,7 @@ export default function MeetingTranscriptScreen() {
         </View>
       }
       ListFooterComponent={
-        transcript.data?.artifactAvailable === false ? (
+        turns && transcript.data?.artifactAvailable === false ? (
           <View>
             <SettingsGroup>
               <SettingsRow

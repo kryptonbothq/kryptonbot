@@ -10,6 +10,7 @@ import type {
 import { SPENDING_CURRENCIES } from "@krypton/contracts";
 import { formatMinorAmount, parseLimitInput } from "@krypton/core";
 import { writeSaved } from "@krypton/core/query";
+import { spendingLimitSummary, spendingPeriods, spendingSpentSummary } from "@krypton/i18n/billing";
 import {
   Button,
   FormActions,
@@ -55,28 +56,7 @@ export function SpendingLimitSettings() {
   const { limit, spent } = status;
   const money = (amount: number, currency: string) =>
     formatMinorAmount(amount, currency, i18n.locale);
-  const periods: Array<{ value: SpendingPeriod; label: string }> = [
-    { value: "day", label: t`Daily` },
-    { value: "week", label: t`Weekly` },
-    { value: "month", label: t`Monthly` },
-    { value: "none", label: t`No reset` },
-  ];
-
-  function summary({ amount, currency, period }: SpendingLimit) {
-    const shown = money(amount, currency);
-    if (period === "day") return t`${shown} a day`;
-    if (period === "week") return t`${shown} a week`;
-    if (period === "month") return t`${shown} a month`;
-    return t`${shown} in total`;
-  }
-
-  function spentText({ currency, period }: SpendingLimit) {
-    const shown = money(spent, currency);
-    if (period === "day") return t`${shown} spent today`;
-    if (period === "week") return t`${shown} spent this week`;
-    if (period === "month") return t`${shown} spent this month`;
-    return t`${shown} spent`;
-  }
+  const periods = spendingPeriods();
 
   function edit() {
     const start = limit ?? { amount: 0, currency: "usd" as const, period: "month" as const };
@@ -94,7 +74,7 @@ export function SpendingLimitSettings() {
           editing ? null : (
             <>
               <span className="text-body-sm text-muted-foreground">
-                {limit ? summary(limit) : <Trans>None</Trans>}
+                {limit ? spendingLimitSummary(i18n.locale, limit) : <Trans>None</Trans>}
               </span>
               <Button variant="secondary" size="sm" onClick={edit}>
                 {limit ? <Trans>Edit</Trans> : <Trans>Set</Trans>}
@@ -104,7 +84,9 @@ export function SpendingLimitSettings() {
         }
       >
         {limit && !editing ? (
-          <p className="mt-1 text-body-sm text-muted-foreground">{spentText(limit)}</p>
+          <p className="mt-1 text-body-sm text-muted-foreground">
+            {spendingSpentSummary(i18n.locale, spent, limit)}
+          </p>
         ) : null}
         {editing ? (
           <form

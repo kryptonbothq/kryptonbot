@@ -1,5 +1,3 @@
-import { ph } from "@lingui/core/macro";
-import { useLingui } from "@lingui/react/macro";
 import type { VoiceStatus } from "@krypton/contracts";
 import {
   memberName,
@@ -9,6 +7,8 @@ import {
 } from "@krypton/core";
 import { cloudDefaultLabel } from "@krypton/i18n/voice";
 import { bestEffort } from "@krypton/logging/best-effort";
+import { ph } from "@lingui/core/macro";
+import { useLingui } from "@lingui/react/macro";
 import { useFocusEffect, useNavigation, useRouter } from "expo-router";
 import type { RefObject } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
@@ -295,7 +295,7 @@ export function useThreadVoiceCall({
         return { plan, greet, callerName: live || !greet ? undefined : await profile };
       });
       if (!stillHere()) return;
-      if (plan.kind === "settings") {
+      if (plan.kind === "settings" || plan.kind === "dictation") {
         // The call read the selected Space's own voice when it has one, so open that copy.
         const overrides = spaceId
           ? await bestEffort(
@@ -309,30 +309,24 @@ export function useThreadVoiceCall({
         const voiceRoute = overrides?.includes("voice")
           ? ({ pathname: "/voice", params: { spaceId } } as const)
           : "/voice";
+        const openVoice = (route: typeof voiceRoute) => () => {
+          if (stillHere()) router.push(route);
+        };
+        const separateLanguageSetting =
+          plan.kind === "dictation" && autoLanguage && voiceRoute !== "/voice";
         Alert.alert(
-          t`Connect a voice provider`,
-          t`Voice calls work best with a connected voice provider in Voice settings.`,
+          plan.kind === "settings" ? t`Connect a voice provider` : t`Calls need transcription`,
+          plan.kind === "settings"
+            ? t`Voice calls work best with a connected voice provider in Voice settings.`
+            : autoLanguage
+              ? autoLanguageNeedsTranscription()
+              : t`Allow speech recognition in Settings, or connect a voice provider that transcribes.`,
           [
             { text: t`Not now`, style: "cancel" },
-            {
-              text: t`Open Voice`,
-              onPress: () => {
-                if (stillHere()) router.push(voiceRoute);
-              },
-            },
-          ],
-        );
-        return;
-      }
-      if (plan.kind === "dictation") {
-        Alert.alert(
-          t`Calls need transcription`,
-          autoLanguage
-            ? autoLanguageNeedsTranscription()
-            : t`Allow speech recognition in Settings, or connect a voice provider that transcribes.`,
-          [
-            { text: t`Not now`, style: "cancel" },
-            { text: t`Open Voice`, onPress: () => router.push("/voice") },
+            ...(separateLanguageSetting
+              ? [{ text: t`This device`, onPress: openVoice("/voice") }]
+              : []),
+            { text: t`Open Voice`, onPress: openVoice(voiceRoute) },
           ],
         );
         return;

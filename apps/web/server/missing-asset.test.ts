@@ -31,6 +31,16 @@ describe("missing asset middleware", () => {
     expect(request("/app/settings").next).toHaveBeenCalled();
   });
 
+  it("never serves a source map, present or archived", () => {
+    present.add(path.join(assetsDir, "index-new.js.map"));
+    present.add(path.join(archiveDir, "index-old.js.map"));
+    for (const url of ["index-new.js.map", "index-new.js.ma%70", "index-old.js.map?v=1"]) {
+      const { res, next } = request(`/assets/${url}`, archiveDir);
+      expect(next).not.toHaveBeenCalled();
+      expect(res.statusCode).toBe(404);
+    }
+  });
+
   it("serves a chunk an earlier build left in the archive", () => {
     present.add(path.join(archiveDir, "index-old.js"));
     const { res, next } = request("/assets/index-old.js", archiveDir);

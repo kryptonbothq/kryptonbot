@@ -31,6 +31,7 @@ const WATCH_FILES = [
   "WatchCallScreen.swift",
   "WatchCallSocket.swift",
   "WatchCallVault.swift",
+  "WatchCallVolume.swift",
   PLAYER,
   SHELF,
 ];

@@ -55,7 +55,7 @@ Desktop stacks start lazily when a bot uses graphical tools. There is no configu
 - execution: commands inside the machine;
 - files: list/read/write plus complete workspace import/export.
 
-On supported graphical computers the model gets `browser_navigate`, `browser_snapshot`, and `browser_act` for page text and element refs. The default `computer` browser provider drives the visible Chromium tab through the sandbox's optional `pageBrowser` contract. Docker implements that contract through the same managed-screen and lease checks as desktop controls; update the computer image to install the helper. Boat implements it on the bot's own screen: its saved base snapshot carries agent-browser, and each boot writes the helper from the API's own copy, so a computer always runs the helper its API was released with. instabox computers install agent-browser and the helper the same way each time they start. Other providers keep their existing desktop tools until they implement the contract. No hosted browser service or API key is required.
+On supported graphical computers the model gets `browser_navigate`, `browser_snapshot`, and `browser_act` for page text and element refs. The default `computer` browser provider drives the visible Chromium tab through the sandbox's optional `pageBrowser` contract. Docker implements that contract through the same managed-screen and lease checks as desktop controls; update the computer image to install the helper. Boat implements it on the bot's own screen: its saved base snapshot carries agent-browser, and each boot writes the helper from the API's own copy, so a computer always runs the helper its API was released with. E2B and instabox computers install agent-browser and the helper the same way each time they start. Other providers keep their existing desktop tools until they implement the contract. No hosted browser service or API key is required.
 
 The computer container is the security boundary. Team bots share the OS user, workspace, browser profiles, and shell/X11 access; screen leases coordinate tool calls, not mutually untrusted processes inside that computer. CDP binds only to the container's loopback interface and is not published as a host port. Use separate computers when workloads require isolation.
 
@@ -187,17 +187,17 @@ Compose files pass it through and default it to `true`.
 **Audit line.** Each attempt logs one structured `computer home self-heal` event on the supervisor's
 service log, `info` when healed and `warn` otherwise, with these fields:
 
-| Field | Meaning |
-| --- | --- |
-| `home.bot_id` | Bot whose home was repaired (the home is `DATA_DIR/homes/<bot>`) |
-| `home.uid` | Computer user the repair ran as |
-| `home.outcome` | `healed`, `still-failing`, `repair-failed` or `skipped-cooldown` |
-| `home.fixed` | Entries chmodded |
-| `home.sample` | Up to 5 fixed paths relative to the home, each at most 120 characters (`.` is the root) |
-| `home.exit_code` | Repair exit code (non-zero when find met unreadable foreign entries); `null` on timeout |
-| `home.timed_out` | Whether the deadline killed it |
-| `home.duration_ms` | Repair plus re-check time |
-| `home.error` | Docker error, for `repair-failed` only |
+| Field              | Meaning                                                                                 |
+| ------------------ | --------------------------------------------------------------------------------------- |
+| `home.bot_id`      | Bot whose home was repaired (the home is `DATA_DIR/homes/<bot>`)                        |
+| `home.uid`         | Computer user the repair ran as                                                         |
+| `home.outcome`     | `healed`, `still-failing`, `repair-failed` or `skipped-cooldown`                        |
+| `home.fixed`       | Entries chmodded                                                                        |
+| `home.sample`      | Up to 5 fixed paths relative to the home, each at most 120 characters (`.` is the root) |
+| `home.exit_code`   | Repair exit code (non-zero when find met unreadable foreign entries); `null` on timeout |
+| `home.timed_out`   | Whether the deadline killed it                                                          |
+| `home.duration_ms` | Repair plus re-check time                                                               |
+| `home.error`       | Docker error, for `repair-failed` only                                                  |
 
 `infra/sandboxes/supervisor/scripts/home-repair-guest-test.sh` is a manual Linux check (root and
 Docker, not CI): it builds a throwaway home with `0555` and `000` entries owned by uid 1000, a

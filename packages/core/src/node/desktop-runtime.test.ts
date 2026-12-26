@@ -212,7 +212,8 @@ describe("shared Linux desktop lifecycle", () => {
       stopBrowserCommand("a", env),
       "printf 'browser stopped\\n'",
     );
-    const release = () => f.run(`krypton-browser-egress() { printf '%s\\n' "$*"; }\n${warmRelease}`);
+    const release = () =>
+      f.run(`krypton-browser-egress() { printf '%s\\n' "$*"; }\n${warmRelease}`);
     const noRoute = release();
     expect(noRoute.status).toBe(0);
     expect(noRoute.stdout).not.toContain("browser stopped");
@@ -2120,6 +2121,28 @@ describe("shared Linux desktop lifecycle", () => {
         expect(alive(recordedPid(restartedBus))).toBe(true);
         expect(alive(recordedPid(restartedPortal))).toBe(true);
         expect(alive(recordedPid(restartedGtk))).toBe(true);
+      } finally {
+        cleanup();
+      }
+    },
+    60_000,
+  );
+
+  it.skipIf(process.platform !== "linux")(
+    "leaves the screen's locks free once its session bus is running",
+    async () => {
+      const { runtime, screenEnv, run, relocate, alive, extraDisplay, cleanup } =
+        await portalScreenFixture();
+      try {
+        const locks = ["lifecycle-lock", "registry-lock"].map((name) => path.join(runtime, name));
+        const locked = `exec 8>"${locks[0]}" 9>"${locks[1]}"; flock -n 8; flock -n 9`;
+        const extra = relocate(ensureScreenCommand(1, "extra", "viewtok", screenEnv));
+        const started = run(`${locked}\n${extra}`, true);
+        expect(started.status, started.stderr).toBe(0);
+        const bus = readFileSync(path.join(runtime, `dbus-pid-${extraDisplay}`), "utf8");
+        expect(alive(recordedPid(bus))).toBe(true);
+        for (const lock of locks)
+          expect(spawnSync("flock", ["-n", lock, "true"]).status, lock).toBe(0);
       } finally {
         cleanup();
       }

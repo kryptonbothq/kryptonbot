@@ -1,8 +1,9 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { useLingui } from "@lingui/react/macro";
+
 import { MAX_REPLY_QUOTES } from "@krypton/contracts";
 import type { PageCitation } from "@krypton/core";
 import { citationKey, pageCitationText } from "@krypton/core";
+import { useLingui } from "@lingui/react/macro";
 import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 import {
   readDraftCitations,
@@ -31,12 +32,13 @@ export function usePageCitations(
     writeDraftCitations(draftKey, next);
   }
   const add = useEffectEvent((citation: PageCitation) => {
-    if (quotes.some((q) => citationKey(q) === citationKey(citation))) return;
-    if (quotes.length >= MAX_REPLY_QUOTES) {
+    const current = readDraftCitations(draftKey) ?? [];
+    if (current.some((q) => citationKey(q) === citationKey(citation))) return;
+    if (current.length >= MAX_REPLY_QUOTES) {
       setFull(true);
       return;
     }
-    change([...quotes, citation]);
+    change([...current, citation]);
   });
   useEffect(() => session?.subscribeCitations((citation) => add(citation)), [session]);
   return {

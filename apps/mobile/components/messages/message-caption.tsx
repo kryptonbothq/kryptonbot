@@ -1,5 +1,6 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 import { ChatMarkdown, LinkifiedText } from "@krypton/chat-ui/native";
+import { UserMarkdownContext } from "@krypton/chat-ui/user-markdown";
 import { splitMentionText } from "@krypton/core";
 import type { ColorTokens, ResolvedAppearance } from "@krypton/ui-tokens";
 import { useContext } from "react";
@@ -31,10 +32,11 @@ export function MessageCaption({
   const userMentions = useContext(UserMentionsContext);
   const openPage = useContext(OpenPageContext);
   const textColor = received ? tokens.foreground : tokens.chatUserForeground;
-  // User messages keep literal Markdown; only explicit URLs, email addresses and page links link.
+  const markdown = useContext(UserMarkdownContext);
   // Links stay the bubble's text colour (underlined): link blue is too faint on chatUser.
   return role === "user" ? (
     <LinkifiedText
+      parts={markdown?.parts(text)}
       color={textColor}
       linkColor={textColor}
       palette={tokens}
@@ -48,6 +50,7 @@ export function MessageCaption({
                     target={part.target}
                     label={part.text.slice(1)}
                     color={textColor}
+                    backgroundColor={tokens.glassStroke}
                     onOpenBot={userMentions.onOpenBot}
                   />
                 ) : (

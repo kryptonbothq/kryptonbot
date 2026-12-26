@@ -13,6 +13,7 @@ vi.mock("../lib/pages/pages", () => ({
   askPageBot: async () => null,
   pageAskChat: () => null,
   useReviewedPageContent: () => undefined,
+  usePageLists: () => undefined,
   usePageSourceReader: () => undefined,
   usePageDocument: () => ({ document: "<p>page</p>", failed: false, retry: () => undefined }),
 }));

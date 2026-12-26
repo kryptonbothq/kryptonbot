@@ -20,6 +20,7 @@ vi.mock("../../../lib/bootstrap", () => ({
   primeSpaceBootstrap: () => {},
   discardPrimedBootstrap: () => {},
   peekBootstrapSeed: () => undefined,
+  peekLoadedBootstrap: () => undefined,
 }));
 vi.mock("../../../lib/calls/call-session", () => ({
   getSnapshot: () => null,

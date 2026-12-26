@@ -1,7 +1,9 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { useLingui } from "@lingui/react/macro";
+
 import type { LabFeature } from "@krypton/contracts";
 import { parseLabs, withLab } from "@krypton/contracts";
+import { labCopy } from "@krypton/i18n/workspace-apps";
+import { useLingui } from "@lingui/react/macro";
 import { Alert } from "react-native";
 import { SettingsGroup, SettingsSwitch } from "../../components/settings/settings-group";
 import { SettingsScreen } from "../../components/settings/settings-screen";
@@ -12,41 +14,17 @@ import { ACCOUNT_SETTINGS } from "../../lib/query/settings-target";
 
 export default function Labs() {
   const { t } = useLingui();
-  const copy: Record<LabFeature, { title: string; detail: string }> = {
-    mail: {
-      title: t`Mail`,
-      detail: t`Read, reply to, and approve your bots' email conversations`,
-    },
-    calendar: {
-      title: t`Calendar`,
-      detail: t`A unified calendar of dated records, routines, and meetings`,
-    },
-    board: {
-      title: t`Tasks`,
-      detail: t`A shared task list and kanban board your bots can work on`,
-    },
-    collections: {
-      title: t`CRM`,
-      detail: t`Track contacts, deals, projects, and custom lists your bots keep up to date`,
-    },
-    brief_updates: {
-      title: t`Short texts`,
-      detail: t`A bot setting to reply in a few short messages, like texting, with its working kept out of the chat`,
-    },
-  };
+  const copy = labCopy();
   const meRead = accountRpcQuery("me");
   const me = useScreenQuery(meRead).data;
   const change = useSave({
     target: ACCOUNT_SETTINGS,
-    save: async (
-      input: { feature: LabFeature; enabled: boolean; optimistic: LabFeature[] },
-      send,
-    ) => {
+    save: async (input: { feature: LabFeature; enabled: boolean }, send) => {
       // The answer is the account as saved, so the switch keeps it if the read after it fails.
       queryClient.setQueryData(
         meRead.queryKey,
         await send("preferences/update", {
-          labToggle: { feature: input.feature, enabled: input.enabled },
+          labToggle: input,
         }),
       );
     },
@@ -54,11 +32,14 @@ export default function Labs() {
     onFailed: (cause) => Alert.alert(t`Labs`, errorText(cause, t`Could not save`)),
   });
   // The switch shows the change being saved until the read after it is back.
-  const labs = change.pending && change.input ? change.input.optimistic : me?.labs;
+  const labs =
+    change.pending && change.input
+      ? withLab(me?.labs, change.input.feature, change.input.enabled)
+      : me?.labs;
   const available = parseLabs(me?.labsAvailable);
 
   function toggle(feature: LabFeature, enabled: boolean) {
-    if (labs) change.run({ feature, enabled, optimistic: withLab(labs, feature, enabled) });
+    if (labs) change.run({ feature, enabled });
   }
 
   return (
@@ -69,7 +50,7 @@ export default function Labs() {
             <SettingsSwitch
               key={feature}
               label={copy[feature].title}
-              detail={copy[feature].detail}
+              detail={copy[feature].description}
               value={labs.includes(feature)}
               disabled={change.pending}
               onChange={(enabled) => toggle(feature, enabled)}

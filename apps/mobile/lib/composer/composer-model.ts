@@ -1,10 +1,11 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { t } from "@lingui/core/macro";
+
 import { memberLimits } from "@krypton/contracts";
 import type { ModelMark } from "@krypton/core";
 import { botModelKey, botModelState } from "@krypton/core";
 import { localizeModelEntry } from "@krypton/i18n/model-provider";
 import { thinkingLevelLabel } from "@krypton/i18n/thinking-level";
+import { t } from "@lingui/core/macro";
 import { useRouter } from "expo-router";
 import { useSyncExternalStore } from "react";
 import type { MobileMe, MobileModel, MobileModelCredential } from "../api/mobile-types";
@@ -50,8 +51,18 @@ export function useComposerModel(
   const catalog = useScreenQuery(rpcQuery("models/list"), catalogRead).data;
   const credentials = useScreenQuery(rpcQuery("models/credentials"), catalogRead).data;
   // A model the Space locks is not the chat's to change.
-  const locked = memberLimits(useScreenQuery(rpcQuery("spacePolicy/get"), catalogRead).data).model;
-  if (locked || !enabled || !botId || !bot || !me || !catalog || !credentials) return undefined;
+  const policy = useScreenQuery(rpcQuery("spacePolicy/get"), catalogRead).data;
+  if (
+    !policy ||
+    memberLimits(policy).model ||
+    !enabled ||
+    !botId ||
+    !bot ||
+    !me ||
+    !catalog ||
+    !credentials
+  )
+    return undefined;
   const chip = composerModelChip(bot, me, catalog, credentials);
   if (!chip) return undefined;
   return {

@@ -4,8 +4,6 @@
 // Krypton hub rows (usage by connection, computer sleep, cloud link) stay here, while account and
 // appearance hooks moved with their rows.
 
-import { ph } from "@lingui/core/macro";
-import { useLingui } from "@lingui/react/macro";
 import type {
   BillingStatus,
   PlanLimits,
@@ -33,6 +31,8 @@ import {
   usageModelLabels,
 } from "@krypton/core/usage-model-labels";
 import { customUsageNote, formatResetWait } from "@krypton/i18n/billing";
+import { ph } from "@lingui/core/macro";
+import { useLingui } from "@lingui/react/macro";
 import type { Href } from "expo-router";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import type { ComponentProps } from "react";
@@ -43,6 +43,9 @@ import { BOT_TEMPLATES_SYMBOL } from "../../components/bots/bot-template-icon";
 import { useAccountSwitching } from "../../components/inbox/account-switching";
 import { OrganizationRowMenu } from "../../components/inbox/organization-menu";
 import { ServerRowMenu } from "../../components/inbox/server-menu";
+import { KryptonCloudLink } from "../../components/krypton-cloud-link"; // Krypton fork hook
+import { KryptonComputerProtectionSetting } from "../../components/krypton-computer-protection"; // Krypton fork hook
+import { KryptonComputerSleepSetting } from "../../components/krypton-computer-sleep"; // Krypton fork hook
 import { NativeActionButton } from "../../components/native/native-action-button";
 import { NativeSymbol } from "../../components/native/native-symbol";
 import {
@@ -52,6 +55,7 @@ import {
 import {
   SettingsGroup,
   SettingsRow,
+  SettingsSwitch,
   useStackedSettings,
 } from "../../components/settings/settings-group";
 import { SpendingLimitRow, useSpendingStatus } from "../../components/settings/spending-limit-row";
@@ -88,6 +92,7 @@ import { formatUpdateLabel, getAppVersionInfo } from "../../lib/platform/app-ver
 import { openExternalUrl, openMailto } from "../../lib/platform/open-url";
 import { openWriteReview, writeReviewUrl } from "../../lib/platform/store-review";
 import { openStoreListing, useStoreUpdateAvailable } from "../../lib/platform/store-update";
+import { allAccounts, useAllAccounts } from "../../lib/preferences/all-accounts";
 import { rpcQuery, useSave } from "../../lib/query/query";
 import { useScreenQuery } from "../../lib/query/screen-query";
 import { ACCOUNT_SETTINGS } from "../../lib/query/settings-target";
@@ -101,9 +106,6 @@ import { createSettingsPageStyles } from "../../lib/settings/settings-page-style
 import { isSettingsLink, openFromSettingsSheet } from "../../lib/settings/settings-sheet";
 import { activeOrganization, useOrganizations } from "../../lib/spaces/organizations";
 import { confirmUnsentSendLoss } from "../../lib/thread/send/unsent-send-warning";
-import { KryptonCloudLink } from "../../components/krypton-cloud-link"; // Krypton fork hook
-import { KryptonComputerProtectionSetting } from "../../components/krypton-computer-protection"; // Krypton fork hook
-import { KryptonComputerSleepSetting } from "../../components/krypton-computer-sleep"; // Krypton fork hook
 
 const ACCOUNT_SETTINGS_ACTION = "account-settings";
 
@@ -127,6 +129,7 @@ export default function Account() {
     currentSessionAccount(current),
   );
   const others = otherAccounts(current, signedIn, parked);
+  const showAll = useAllAccounts();
   const severalAccounts = others.length > 0;
   // A switch lands in the other account's inbox; this page showed the previous one.
   const accountSwitching = useAccountSwitching(current, signedIn, () => router.dismissTo("/"));
@@ -236,9 +239,7 @@ export default function Account() {
       ? "—"
       : `${formatCompactCount(totalTokens, dateLocaleForUi(locale))}${partial?.includes("totalTokens") ? "+" : ""}`;
   const cost = ({ costUsd, partial }: UsageRow) =>
-    costUsd == null
-      ? undefined
-      : formatUsageCost(usd, costUsd, partial?.includes("costUsd"));
+    costUsd == null ? undefined : formatUsageCost(usd, costUsd, partial?.includes("costUsd"));
   const usageFooter = usage?.partial?.some((key) => key === "totalTokens" || key === "costUsd")
     ? t`+ means some calls did not report this figure.`
     : undefined;
@@ -516,6 +517,13 @@ export default function Account() {
               title={other.email}
             />
           ))}
+          {severalAccounts ? (
+            <SettingsSwitch
+              label={t`Show all accounts in inbox`}
+              value={showAll}
+              onChange={(value) => void allAccounts.set(value)}
+            />
+          ) : null}
         </SettingsGroup>
 
         <SettingsGroup>
@@ -676,8 +684,7 @@ export default function Account() {
           </>
         ) : null}
 
-        {me?.billingEnabled ||
-        parseLabs(me?.labsAvailable).length ? (
+        {me?.billingEnabled || parseLabs(me?.labsAvailable).length ? (
           <SettingsGroup>
             {me?.billingEnabled
               ? settingsLink({

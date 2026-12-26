@@ -1,10 +1,10 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 
 import { ChatMarkdown, LinkFaviconsContext, RemoteImagesContext } from "@krypton/chat-ui/native";
-import { useLingui } from "@lingui/react/macro";
 import type { Bot, BotTemplateListing } from "@krypton/contracts";
 import { isBotTemplateChanged } from "@krypton/contracts";
 import { botTemplateCopy } from "@krypton/i18n/bot-template-copy";
+import { useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { Alert, StyleSheet, Text, View } from "react-native";
@@ -98,8 +98,11 @@ function TemplateDetail({
     },
     onFailed: (cause, { existingId }) => {
       if (!navigation.isFocused()) return;
-      if (existingId) Alert.alert(t`Could not load bot`, errorText(cause, t`Try again.`));
-      else if (isBotTemplateChanged(cause)) {
+      if (existingId) {
+        Alert.alert(t`Could not load bot`, errorText(cause, t`Try again.`));
+        // The listed bot may have been deleted since the template opened.
+        onChanged();
+      } else if (isBotTemplateChanged(cause)) {
         Alert.alert(t`This template was just updated. Check it again.`);
         onChanged();
       } else Alert.alert(t`Could not create the bot`, errorText(cause, t`Try again.`));

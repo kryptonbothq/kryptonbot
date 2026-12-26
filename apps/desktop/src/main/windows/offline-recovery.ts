@@ -5,7 +5,7 @@ import { retryDelayMs } from "@krypton/core";
 import { bestEffort } from "@krypton/logging";
 import type { BrowserWindow, IpcMainInvokeEvent, WebContents } from "electron";
 import { desktopDirection, desktopLocale, desktopMessages, errorDetail } from "../i18n.js";
-import { probeFailureMessage, KRYPTON_CLOUD_URL } from "../setup/setup-config.js";
+import { KRYPTON_CLOUD_URL, probeFailureMessage } from "../setup/setup-config.js";
 
 /** Initial backoff and cap for automatic reconnects; stops after 5 attempts until focus/online/Retry. */
 export const OFFLINE_RETRY_BASE_MS = 2_000;
@@ -182,7 +182,10 @@ export function enterOfflineRecovery(
     if (disposed) return;
     disposed = true;
     clearTimer();
-    if (!win.isDestroyed()) win.removeListener("focus", onFocus);
+    if (!win.isDestroyed()) {
+      win.removeListener("focus", onFocus);
+      win.removeListener("closed", dispose);
+    }
     if (!contents.isDestroyed()) contents.removeListener("render-process-gone", onGone);
     controllers.delete(contents);
   };

@@ -1,11 +1,12 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { t } from "@lingui/core/macro";
+
 import type { VoiceTiming } from "@krypton/contracts";
-import type { LiveVoiceResume } from "@krypton/contracts/voice-live";
+import type { LiveVoicePlayer, LiveVoiceResume } from "@krypton/contracts/voice-live";
 import { buildLiveVoiceWsUrl, VOICE_LIVE_SAMPLE_RATE } from "@krypton/contracts/voice-live";
 import type { LiveVoiceLinkMessage, LiveVoiceSocket } from "@krypton/core";
 import { AiConsentBlocked, LiveVoiceLink, voiceTiming } from "@krypton/core";
 import { bestEffort } from "@krypton/logging/best-effort";
+import { t } from "@lingui/core/macro";
 import type { ApiRequestContext } from "../api/api";
 import { reportMobileError } from "../platform/monitoring";
 import { liveTurnTiming } from "./live-turn-timing";
@@ -23,8 +24,12 @@ interface LiveAudioSubscription {
 
 export interface NativeLiveAudioModule {
   supportsTurnTiming?: boolean;
+  /** Whether `play` takes `pauseMs`; a module that does not know it refuses the call. */
+  supportsPauses?: boolean;
+  /** Whether `onPlaybackGap` comes for each gap in the speech it plays. */
+  reportsGaps?: boolean;
   start(sampleRate: number): Promise<void>;
-  play(base64: string): void;
+  play(base64: string, pauseMs?: number): void;
   flush(): void;
   setMuted(muted: boolean): void;
   stop(): Promise<void>;
@@ -32,6 +37,10 @@ export interface NativeLiveAudioModule {
   addListener(
     event: "onAudio",
     listener: (payload: { base64: string; voiced?: boolean; duckedMs?: number }) => void,
+  ): LiveAudioSubscription;
+  addListener(
+    event: "onPlaybackGap",
+    listener: (payload: { ms: number; lateMs: number }) => void,
   ): LiveAudioSubscription;
   /** `onFailed`: the system took the sound away and it did not come back. */
   addListener(
@@ -95,6 +104,7 @@ export function liveVoiceWsUrl(params: {
   spaceId?: string | null;
   language?: string;
   resume?: LiveVoiceResume;
+  player?: LiveVoicePlayer;
 }): string {
   return buildLiveVoiceWsUrl({
     baseUrl: params.apiBase,
@@ -103,6 +113,7 @@ export function liveVoiceWsUrl(params: {
     spaceId: params.spaceId,
     language: params.language,
     resume: params.resume,
+    player: params.player,
   });
 }
 
@@ -314,6 +325,14 @@ export function startMobileLiveVoiceSession(
           teardown({ error: t`The call ended because its sound was interrupted.` });
         }),
       ];
+      if (audio.reportsGaps) {
+        audioSubs.push(
+          audio.addListener("onPlaybackGap", ({ ms, lateMs }) => {
+            // A reconnect cue ends a silence too.
+            if (playing) link?.send({ type: "gap", ms, lateMs });
+          }),
+        );
+      }
       if (audio.supportsTurnTiming) {
         audioSubs.push(
           audio.addListener("onPlaybackStarted", () => {
@@ -404,7 +423,9 @@ export function startMobileLiveVoiceSession(
             clearCaptureTimer();
           }
           playing = true;
-          audio.play(msg.payload);
+          if (audio.supportsPauses && msg.pauseMs !== undefined) {
+            audio.play(msg.payload, msg.pauseMs);
+          } else audio.play(msg.payload);
           if (host.isActive()) host.onUpdate({ phase: "speaking" });
           return;
         case "speech_started":
@@ -456,6 +477,8 @@ export function startMobileLiveVoiceSession(
               spaceId,
               language: host.language,
               resume,
+              // Only the iOS module reports gaps.
+              player: audio?.reportsGaps ? "ios" : undefined,
             }),
             headers,
           ),

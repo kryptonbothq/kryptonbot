@@ -2,8 +2,6 @@
 // Modified for the Krypton fork, October 2026: Bot Marketplace sheet route.
 // Modified for the Krypton fork, October 2026: New bot screen route.
 
-import { I18nProvider } from "@lingui/react";
-import { useLingui } from "@lingui/react/macro";
 import type { LinkFavicons } from "@krypton/chat-ui/native";
 import {
   CodeCopyButtonContext,
@@ -14,6 +12,8 @@ import {
 } from "@krypton/chat-ui/native";
 import { analyticsScreen } from "@krypton/core";
 import { bestEffort } from "@krypton/logging/best-effort";
+import { I18nProvider } from "@lingui/react";
+import { useLingui } from "@lingui/react/macro";
 import { QueryClientProvider } from "@tanstack/react-query";
 import {
   DarkTheme,
@@ -110,6 +110,7 @@ import { OpenPageContext } from "../lib/messages/message-mentions";
 import { loadHapticsPreference } from "../lib/native/haptics";
 import { native, useMobileTokens, useResolvedAppearance } from "../lib/native/native";
 import { useNavigatorMounted } from "../lib/navigation/navigator-mounted";
+import { forgetOpenChat, loadOpenChat, useOpenChatRestore } from "../lib/navigation/open-chat";
 import { clearAppBadge } from "../lib/notifications/app-badge";
 import {
   configureForegroundNotifications,
@@ -140,13 +141,13 @@ import {
   retryUnreachableQueries,
 } from "../lib/query/query";
 import { clearSavedReads, keepSavedReads } from "../lib/query/saved-reads";
-import { loadTextSize } from "../lib/text-size"; // Krypton fork hook
 import {
   loadTrustedLinkSites,
   trustLinkSite,
   useOpenLinksWithoutPrompt,
   useTrustedLinkSites,
 } from "../lib/settings/trusted-link-sites";
+import { loadTextSize } from "../lib/text-size"; // Krypton fork hook
 import { startUnsentSends } from "../lib/thread/send/unsent-sends";
 import { InboxPane } from "./index";
 
@@ -162,7 +163,7 @@ retryUnreachableQueries();
 registerSessionDiskCache(clearSavedReads);
 subscribeAiConsentGranted(() => void resetRpcQueries("aiConsent/status"));
 registerSessionDiskCache((sameAccount) => {
-  if (!sameAccount) return clearLastBot();
+  if (!sameAccount) return Promise.all([clearLastBot(), forgetOpenChat()]).then(() => undefined);
 });
 installClientUpdates(analyticsAppVersion());
 registerSessionDiskCache(() => void clearAppBadge());
@@ -389,6 +390,7 @@ function LayoutContent() {
   const chatAnimation = split ? "none" : undefined;
   const [ready, setReady] = useState(false);
   useNavigatorMounted(ready);
+  useOpenChatRestore(ready);
   useNotificationResponses(ready);
   useDeviceRuntime();
   useEffect(() => {
@@ -537,6 +539,7 @@ function LayoutContent() {
               Promise.all([loadAppearancePreference(), loadTextSize()]),
             ).finally(() => setAppearanceReady(true)),
             trackMobileStartup("inbox", loadInboxWidth()),
+            trackMobileStartup("openChat", loadOpenChat()),
           ]).catch(() => undefined),
           trackMobileStartup("language", bootstrapI18n()).catch(() => undefined),
         ]),
@@ -820,7 +823,10 @@ function LayoutContent() {
                         options={glassHeaderOptions(t`Calendar`)}
                       />
                       <Stack.Screen name="board" options={glassHeaderOptions(t`Tasks`)} />
-                      <Stack.Screen name="collections/index" options={glassHeaderOptions(t`CRM`)} />
+                      <Stack.Screen
+                        name="collections/index"
+                        options={glassHeaderOptions(t`Lists`)}
+                      />
                       <Stack.Screen name="computer" options={{ title: t`Computer` }} />
                       <Stack.Screen
                         name="image"

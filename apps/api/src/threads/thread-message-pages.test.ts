@@ -3,8 +3,8 @@ import type { PrismaClient } from "@krypton/db";
 import { describe, expect, it, vi } from "vitest";
 import {
   createThreadRunClassifier,
-  loadBuriedPendingAsks,
   exportMessagePages,
+  loadBuriedPendingAsks,
   loadMessagePage,
   shouldForwardBackgroundThreadEvent,
   shouldForwardPeerThreadEvent,
@@ -332,6 +332,19 @@ describe("thread message pages", () => {
       kind,
     ]);
     expect(findUnique).toHaveBeenCalledTimes(1);
+  });
+
+  it("evicts a rejected run lookup so a subsequent classification retries", async () => {
+    const findUnique = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("transient db error"))
+      .mockResolvedValueOnce({ trigger: "bot_message" });
+    const prisma = { run: { findUnique } } as unknown as PrismaClient;
+    const classifyRun = createThreadRunClassifier(prisma);
+
+    await expect(classifyRun("run-1")).rejects.toThrow("transient db error");
+    await expect(classifyRun("run-1")).resolves.toBe("peer");
+    expect(findUnique).toHaveBeenCalledTimes(2);
   });
 
   it("forwards only explicit user contact from a background run", () => {

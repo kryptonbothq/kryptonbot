@@ -1,6 +1,13 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
+
+import {
+  incomingCallThreadWhere,
+  loadUserIncomingCalls,
+  settleCallRequest,
+} from "@krypton/adapters";
+import { callRequestClientNonce } from "@krypton/core";
+import { runAsSystem } from "@krypton/db";
 import { ORPCError } from "@orpc/server";
-import { loadUserIncomingCalls } from "@krypton/adapters";
 import type { RouterContext } from "../routes/context.js";
 import { HEARTBEAT, withHeartbeats } from "../routes/shared.js";
 
@@ -20,5 +27,36 @@ export function incomingCallStream({ authed, deps }: RouterContext) {
             },
           };
     }
+  });
+}
+
+/** Declines a ringing call for its owner, from any Space or a locked device. */
+export function declineIncomingCall({ authed, deps }: RouterContext) {
+  return authed.notifications.declineIncomingCall.handler(async ({ context, input }) => {
+    if (!deps.env?.phoneCallsEnabled) throw new ORPCError("NOT_FOUND");
+    // A locked device has only the call id, and may be viewing a different Space.
+    const settled = await runAsSystem(
+      "decline the signed-in call owner's incoming call",
+      async () => {
+        const message = await deps.prisma.message.findFirst({
+          where: {
+            clientNonce: callRequestClientNonce(input.callId),
+            role: "bot",
+            thread: incomingCallThreadWhere(context.actor.userId),
+          },
+          select: { threadId: true },
+        });
+        if (!message) throw new ORPCError("NOT_FOUND");
+        return settleCallRequest(deps, {
+          threadId: message.threadId,
+          userId: context.actor.userId,
+          callId: input.callId,
+          from: ["ringing"],
+          status: "declined",
+        });
+      },
+    );
+    if (settled?.status !== "declined") throw new ORPCError("CONFLICT");
+    return { ok: true as const };
   });
 }

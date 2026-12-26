@@ -1,8 +1,10 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { i18n } from "@lingui/core";
-import type { ModelCatalogEntry } from "@krypton/contracts";
+
+import type { MediaModelsView, ModelCatalogEntry, ModelRoleView } from "@krypton/contracts";
 import { organizationModelProviders, providerDisplayName } from "@krypton/contracts";
-import { popularModelProvidersFirst } from "@krypton/core";
+import { moreModelsSectionState, popularModelProvidersFirst } from "@krypton/core";
+import { i18n } from "@lingui/core";
+import { t } from "@lingui/core/macro";
 
 export function localizeModelEntry<
   T extends Pick<ModelCatalogEntry, "provider" | "subscriptionName" | "subscriptionNameId">,
@@ -49,4 +51,21 @@ export function cliSelfHostSetupAdvice(): string {
     message:
       "Self-hosting setup: install the CLI on the computer running Krypton, run this command to sign in, then select Verify.",
   });
+}
+
+export function moreModelsSection(
+  mainRole: ModelRoleView | null | undefined,
+  media: MediaModelsView | null | undefined,
+) {
+  const { mainSeesImages, roles, hasMoreModels } = moreModelsSectionState({
+    mainRole,
+    hasImageModels: Boolean(media?.image.options.length),
+    hasVideoModels: Boolean(media?.video.options.length),
+  });
+  const labels = { computer: t`Computer-use`, image: t`Image`, video: t`Video` };
+  return {
+    mainSeesImages,
+    hasMoreModels,
+    moreModelSummary: roles.map((role) => labels[role]).join(", "),
+  };
 }

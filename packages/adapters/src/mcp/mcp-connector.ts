@@ -1,9 +1,4 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace; stdio argument redaction.
-import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
-import { SseError } from "@modelcontextprotocol/sdk/client/sse.js";
-import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
-import { McpError } from "@modelcontextprotocol/sdk/types.js";
 import type {
   AdapterContext,
   ConnectorCall,
@@ -22,6 +17,11 @@ import {
 } from "@krypton/db";
 import { bestEffort, getLogger } from "@krypton/logging";
 import { sanitizedError } from "@krypton/logging/monitoring";
+import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
+import { SseError } from "@modelcontextprotocol/sdk/client/sse.js";
+import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
+import { McpError } from "@modelcontextprotocol/sdk/types.js";
 import { catalogToolPrefix } from "../approvals/approval-effect.js";
 import {
   combineSignals,
@@ -37,6 +37,7 @@ import {
   CATALOG_SEARCH,
   catalogEntries,
   DIRECT_TOOL_LIMIT,
+  deferredCatalogTools,
   executeLazyCatalogControl,
   isLazyCatalogControlRoute,
   lazyCatalogTools,
@@ -52,6 +53,7 @@ import {
   UNAVAILABLE_TOOL,
   unavailableTool,
 } from "./mcp-connector.tool-definition.js";
+import { discoveryTiming } from "./mcp-discovery-timing.js";
 import { DEFAULT_MCP_INSTALL_TIMEOUT_MS, defaultMcpPackagesRoot } from "./mcp-package-installer.js";
 import { needsMcpReauthorization, reportExpiredMcpSignIn } from "./mcp-reconnect-card.js";
 import type { McpServerHealthUpdate } from "./mcp-server-health.js";
@@ -73,8 +75,8 @@ import {
   isAuthChallenge,
   isRejectedTokenError,
   keepsMcpSession,
-  McpDiscoveryTimeoutError,
   MCP_ACCOUNT_PENDING_MESSAGE,
+  McpDiscoveryTimeoutError,
   McpSecretChangedError,
 } from "./sessions/mcp-connection-errors.js";
 import type { McpConnectorOptions, SessionEntry } from "./sessions/mcp-sessions.js";
@@ -86,15 +88,14 @@ import {
   McpSessions,
 } from "./sessions/mcp-sessions.js";
 
-export { MCP_ACCOUNT_PENDING_MESSAGE }; // Krypton fork hook
-export { kryptonArgSecrets } from "./sessions/mcp-sessions.js"; // Krypton fork hook
-
 export {
   DEFAULT_MCP_DISCOVERY_TIMEOUT_MS,
   DEFAULT_MCP_STDIO_IDLE_MS,
   DEFAULT_MCP_STDIO_STARTUP_TIMEOUT_MS,
+  kryptonArgSecrets,
   type McpConnectorOptions,
-} from "./sessions/mcp-sessions.js";
+} from "./sessions/mcp-sessions.js"; // Krypton fork hook
+export { MCP_ACCOUNT_PENDING_MESSAGE }; // Krypton fork hook
 
 /** "[Account: Acme Ltd]" ahead of a tool's text when its server is one of several accounts. */
 function accountNote(description: string | null | undefined): string | undefined {
@@ -205,8 +206,7 @@ export class McpConnector implements ConnectorProvider {
       lastReportedRunId?: string;
     }
   >();
-  // Discovery runs more than once per run: once up front, then again on every lazy
-  // catalog access. Each attempt needs its own executionId.
+  // Each discovery attempt, including repeated catalog accesses, needs its own executionId.
   private discoverySeq = 0;
   constructor(
     private readonly prisma: PrismaClient,
@@ -230,6 +230,16 @@ export class McpConnector implements ConnectorProvider {
     const startedAt = Date.now();
     let tools: ConnectorTool[];
     try {
+      if (context.mcpDiscovery && !context.pinnedWatch) {
+        const assignments = await this.assignments(context);
+        if (!assignments.length) return [];
+        return deferredCatalogTools(
+          catalogToolPrefix("mcp"),
+          "mcp",
+          "MCP",
+          context.mcpDiscovery === "resume" ? await this.authorizedTools(context) : undefined,
+        );
+      }
       tools = await this.authorizedTools(context);
     } catch (error) {
       // The registry logs and drops a connector that throws, so the run would lose every
@@ -255,10 +265,51 @@ export class McpConnector implements ConnectorProvider {
     return resolveCatalogCall(call, await this.catalogFor(context, call.args));
   }
 
-  private async assignmentsFor(context: AdapterContext) {
+  /** Krypton fork: the assignment that lets this bot use `serverId` right now, its own, a shared
+   * server, or the run owner's implicit Mailbux rows. */
+  private async currentAssignment(serverId: string, context: AdapterContext) {
+    return (
+      (await currentMcpAssignment(this.prisma, serverId, context)) ??
+      (await this.mailbuxAssignments(context)).find((row) => row.serverId === serverId) ??
+      null
+    );
+  }
+
+  /** Servers re-listed for a missing tool, per run (keyed by the run's signal). */
+  private readonly relistedInRun = new WeakMap<AbortSignal, Set<string>>();
+
+  /** The bot's catalog. Tool lists are cached per session, so a tool the cached lists lack
+   * (added or renamed on the server since) lists its server again once per run before failing. */
+  private async catalogFor(
+    context: AdapterContext,
+    lookup: Record<string, unknown>,
+  ): Promise<CatalogEntry[]> {
+    const id = String(lookup.id ?? "");
+    const entries = catalogEntries(await this.authorizedTools(context, { id }));
+    try {
+      loadCatalogEntry(entries, lookup);
+      return entries;
+    } catch (error) {
+      if (!(error instanceof UnknownCatalogToolError)) return entries;
+      // Only the server the id names re-lists, once per run, so typos and repeated guesses
+      // never spend a server's rate limit on more listings.
+      const relisted = this.relistedInRun.get(context.signal) ?? new Set<string>();
+      this.relistedInRun.set(context.signal, relisted);
+      return catalogEntries(
+        await this.authorizedTools(context, { id }, (serverId, slug) => {
+          if (relisted.has(serverId)) return false;
+          if (!id.startsWith(`${serverId}:`) && !id.startsWith(`mcp__${slug}__`)) return false;
+          relisted.add(serverId);
+          return true;
+        }),
+      );
+    }
+  }
+
+  private async assignments(context: AdapterContext) {
     if (!context.botId) return [];
     const usable = await usableMcpServerIn(this.prisma, context);
-    const [assigned, shared] = await Promise.all([
+    const [assignedRows, shared] = await Promise.all([
       this.prisma.botMcpServer.findMany({
         where: {
           botId: context.botId,
@@ -267,7 +318,6 @@ export class McpConnector implements ConnectorProvider {
           // A server no longer available in this space stays assigned but unused until it is again.
           server: usable,
         },
-        include: { server: true },
       }),
       this.prisma.mcpServer.findMany({
         where: {
@@ -279,19 +329,42 @@ export class McpConnector implements ConnectorProvider {
         },
       }),
     ]);
-    const all = [...assigned, ...shared.map(sharedMcpAssignment)];
+    type AssignedWithServer = (typeof assignedRows)[number] & {
+      server: McpServer;
+    };
+    const missingServerIds = [
+      ...new Set(
+        assignedRows.filter((row) => !("server" in row && row.server)).map((row) => row.serverId),
+      ),
+    ];
+    const serversById =
+      missingServerIds.length > 0
+        ? new Map(
+            (
+              await this.prisma.mcpServer.findMany({
+                where: { id: { in: missingServerIds } },
+              })
+            ).map((server) => [server.id, server]),
+          )
+        : undefined;
+    const assigned: AssignedWithServer[] = [];
+    for (const row of assignedRows) {
+      const server =
+        ("server" in row && (row as { server?: McpServer }).server) ||
+        serversById?.get(row.serverId);
+      if (server) assigned.push({ ...row, server });
+    }
+    const assignments = [...assigned, ...shared.map(sharedMcpAssignment)];
     // Krypton fork hook: the run owner's own Mailbux and Mailbux Management rows reach their bots.
     for (const own of await this.mailbuxAssignments(context))
-      if (!all.some((row) => row.serverId === own.serverId)) all.push(own);
+      if (!assignments.some((row) => row.serverId === own.serverId)) assignments.push(own);
     // Only a pinned watch can disambiguate same-slug servers by route.
     const ownSlugs = new Set(
-      all.filter((item) => !item.server.organizationId).map((item) => item.server.slug),
+      assignments.filter((row) => !row.server.organizationId).map((row) => row.server.slug),
     );
-    const assignments = all.filter(
-      (item) =>
-        context.pinnedWatch || !item.server.organizationId || !ownSlugs.has(item.server.slug),
+    return assignments.filter(
+      (row) => context.pinnedWatch || !row.server.organizationId || !ownSlugs.has(row.server.slug),
     );
-    return assignments.filter((row) => !row.server.organizationId || !ownSlugs.has(row.server.slug));
   }
 
   /** Krypton fork hook: the run owner's own Mailbux rows, implicitly assigned to their bots. */
@@ -303,58 +376,36 @@ export class McpConnector implements ConnectorProvider {
     return rows.filter((row) => row !== null);
   }
 
-  /** Servers re-listed for a missing tool, per run (keyed by the run's signal). */
-  private readonly relistedInRun = new WeakMap<AbortSignal, Set<string>>();
-
-  /** The bot's catalog. Tool lists are cached per session, so a tool the cached lists lack
-   * (added or renamed on the server since) lists its server again once per run before failing. */
-  private async catalogFor(
-    context: AdapterContext,
-    lookup?: Record<string, unknown>,
-  ): Promise<CatalogEntry[]> {
-    const entries = catalogEntries(await this.authorizedTools(context));
-    if (!lookup) return entries;
-    try {
-      loadCatalogEntry(entries, lookup);
-      return entries;
-    } catch (error) {
-      if (!(error instanceof UnknownCatalogToolError)) return entries;
-      // Only the server the id names re-lists, once per run, so typos and repeated guesses
-      // never spend a server's rate limit on more listings.
-      const id = String(lookup.id ?? "");
-      const relisted = this.relistedInRun.get(context.signal) ?? new Set<string>();
-      this.relistedInRun.set(context.signal, relisted);
-      return catalogEntries(
-        await this.authorizedTools(context, (serverId, slug) => {
-          if (relisted.has(serverId)) return false;
-          if (!id.startsWith(`${serverId}:`) && !id.startsWith(`mcp__${slug}__`)) return false;
-          relisted.add(serverId);
-          return true;
-        }),
-      );
-    }
-  }
-
   private async authorizedTools(
     context: AdapterContext,
+    { id, group }: { id?: string; group?: string } = {},
     refresh: (serverId: string, slug: string) => boolean = () => false,
   ): Promise<ConnectorTool[]> {
-    if (!context.botId) return [];
-    const assignments = await this.assignmentsFor(context);
+    const assignments = await this.assignments(context);
     const catalogGroups = mcpCatalogGroups(assignments.map(({ server }) => server));
+    // A canonical id addresses one server. Unqualified names still need collision checks.
+    const target = id && assignments.find(({ server }) => id.startsWith(`${server.id}:`));
     const groups = await Promise.all(
-      assignments.map(async (assignment): Promise<ConnectorTool[]> => {
+      (target ? [target] : assignments).map(async (assignment): Promise<ConnectorTool[]> => {
         const startedAt = Date.now();
         const server = assignment.server;
         const catalogGroup = catalogGroups.get(server.id);
+        if (group && catalogGroup?.toLowerCase() !== group.toLowerCase()) return [];
         const key = this.sessions.sessionKey(server, context);
-        const live = this.sessions.get(key)?.revision === server.revision;
+        const previous = this.sessions.get(key);
+        const live = previous?.revision === server.revision;
+        const timing = discoveryTiming(
+          server,
+          context.runId,
+          live ? "present" : previous ? "revision_changed" : "absent",
+        );
         // Relist idle sessions to pick up tools added without a list_changed notification.
         const idleMs = this.options.idleMs ?? DEFAULT_MCP_STDIO_IDLE_MS;
-        const lastUsedAt = this.sessions.get(key)?.lastUsedAt;
+        const lastUsedAt = previous?.lastUsedAt;
         const idle = idleMs > 0 && lastUsedAt !== undefined && Date.now() - lastUsedAt >= idleMs;
         // A package still installing finishes in the background; this run goes on without it.
-        if (!live && this.sessions.isInstalling(key))
+        if (!live && this.sessions.isInstalling(key)) {
+          timing.finish("installing");
           return [
             unavailableTool(
               server,
@@ -362,6 +413,7 @@ export class McpConnector implements ConnectorProvider {
               catalogGroup,
             ),
           ];
+        }
         // A server that just failed is not retried on every turn; a live session, a new
         // revision (the user changed it), or a later successful check recorded by any
         // process (e.g. Test connection in the API) ends the wait early.
@@ -372,6 +424,7 @@ export class McpConnector implements ConnectorProvider {
           Date.now() < backoff.until &&
           !recoveredSince(server, backoff.since)
         ) {
+          timing.finish("backoff");
           // Discovery can first fail outside a run or in another bot's chat. Keep the
           // network backoff, but let each run offer its own assigned server's card.
           if (
@@ -399,13 +452,22 @@ export class McpConnector implements ConnectorProvider {
             this.sessions.withSession(server, context, (session) => {
               entry = this.sessions.get(key);
               peer = session.client.getServerVersion()?.name;
-              return session.listTools({
-                signal: AbortSignal.any([context.signal, listing.signal]),
-                refresh: idle || refresh(assignment.serverId, server.slug),
-              });
+              const reason = idle
+                ? "idle"
+                : refresh(assignment.serverId, server.slug)
+                  ? "lookup_miss"
+                  : undefined;
+              return timing.list(reason, (onCache) =>
+                session.listTools({
+                  signal: AbortSignal.any([context.signal, listing.signal]),
+                  refresh: !!reason,
+                  onCache,
+                }),
+              );
             }),
             this.options.discoveryTimeoutMs ?? DEFAULT_MCP_DISCOVERY_TIMEOUT_MS,
           );
+          timing.finish("ok", listed.tools.length);
           this.discoveryBackoff.delete(key);
           this.unavailable.delete(key);
           // Only a listing the server answered says it is healthy; a cached one says nothing.
@@ -471,6 +533,13 @@ export class McpConnector implements ConnectorProvider {
           });
         } catch (error) {
           const observedAt = new Date();
+          timing.finish(
+            error instanceof McpDiscoveryTimeoutError
+              ? "timeout"
+              : context.signal.aborted
+                ? "cancelled"
+                : "error",
+          );
           if (error instanceof McpDiscoveryTimeoutError) listing.abort(error);
           // Local shutdown says nothing about the server. Skip failure reporting and backoff.
           if (this.sessions.isClosed) return [];
@@ -606,10 +675,13 @@ export class McpConnector implements ConnectorProvider {
       try {
         yield* executeLazyCatalogControl(
           call,
-          await this.catalogFor(
-            context,
-            call.route.toolName === CATALOG_SEARCH ? undefined : call.args,
-          ),
+          call.route.toolName === CATALOG_SEARCH
+            ? catalogEntries(
+                await this.authorizedTools(context, {
+                  group: String(call.args.group ?? "").trim(),
+                }),
+              )
+            : await this.catalogFor(context, call.args),
           (resolved) => this.execute(resolved, context),
         );
       } catch (error) {
@@ -625,12 +697,7 @@ export class McpConnector implements ConnectorProvider {
       yield { type: "error", message: "MCP tools require a bot context" };
       return;
     }
-    const assignment =
-      (await currentMcpAssignment(this.prisma, call.route.resourceId, context)) ??
-      // Krypton fork hook: the run owner's own Mailbux rows.
-      (await this.mailbuxAssignments(context).then(
-        (rows) => rows.find((row) => row.serverId === call.route?.resourceId) ?? null,
-      ));
+    const assignment = await this.currentAssignment(call.route.resourceId, context);
     if (assignment && call.route.toolName === UNAVAILABLE_TOOL) {
       const reason =
         this.unavailable.get(this.sessions.sessionKey(assignment.server, context)) ??
@@ -661,7 +728,7 @@ export class McpConnector implements ConnectorProvider {
         session.callTool(toolName, call.args, {
           signal: context.signal,
           authorize: async () => {
-            const current = await currentMcpAssignment(this.prisma, server.id, context);
+            const current = await this.currentAssignment(server.id, context);
             if (
               !current ||
               current.server.revision !== server.revision ||

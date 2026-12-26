@@ -1,10 +1,10 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { MenuView } from "@expo/ui/community/menu";
-import { ph } from "@lingui/core/macro";
-import { useLingui } from "@lingui/react/macro";
 import type { SpaceMember } from "@krypton/contracts";
 import { accountDisplay, spaceInvitee } from "@krypton/core";
 import { spaceSharingConfirmation } from "@krypton/i18n/space-sharing";
+import { ph } from "@lingui/core/macro";
+import { useLingui } from "@lingui/react/macro";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, Alert, Platform, ScrollView, Share, StyleSheet } from "react-native";
@@ -18,7 +18,7 @@ import {
 } from "../components/settings/settings-group";
 import { LoadFailure } from "../components/ui/load-failure";
 import { selectedSpaceId } from "../lib/api/api";
-import { selectSpace } from "../lib/api/api-server";
+import { adoptDeletedSpaceFallback, selectSpace } from "../lib/api/api-server";
 import { errorText } from "../lib/api/user-error";
 import { useSideInsets } from "../lib/layout/side-insets";
 import {
@@ -116,13 +116,21 @@ export default function SpaceMembersScreen() {
   const leaving = useSave({
     target,
     save: async (_, send) => {
+      const initial = selectedSpaceId();
       const result = await send("spaces/members/leave", { spaceId });
-      if (selectedSpaceId() === spaceId) await selectSpace(result.activeSpaceId);
+      if (selectedSpaceId() !== spaceId) return initial;
+      if (!(await selectSpace(result.activeSpaceId)) && selectedSpaceId() === spaceId) {
+        // Membership is already gone. Keep the fallback in memory even if storage fails.
+        await adoptDeletedSpaceFallback(result.activeSpaceId);
+      }
+      return result.activeSpaceId;
+    },
+    onSaved: (destination) => {
+      if (selectedSpaceId() !== destination) return;
       router.dismissAll();
       router.replace("/");
     },
     onFailed: (err) => Alert.alert(t`Could not leave space`, errorText(err, t`Try again.`)),
-    closesScreen: true,
   });
   const pending = change.pending || leaving.pending || sharing.pending;
 

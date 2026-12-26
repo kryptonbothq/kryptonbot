@@ -1,5 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { Trans, useLingui } from "@lingui/react/macro";
+
 import { useListSearch } from "@krypton/chat-ui/hooks";
 import type { ChatModelChoice, ConnectableCliProvider, ModelMark } from "@krypton/core";
 import {
@@ -24,6 +24,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@krypton/ui-web";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { ChevronDownIcon, ChevronRightIcon, PlusIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { useId, useMemo, useState } from "react";
@@ -98,9 +99,19 @@ export function ChatModelPicker({
     ],
     [choices, connectChoices],
   );
-  const { query, setQuery, showSearch, visible } = useListSearch(rows, {
+  const {
+    query,
+    setQuery,
+    showSearch: listSearchable,
+    visible,
+  } = useListSearch(rows, {
     text: (row) => modelChoiceSearchText(row.choice),
   });
+  // Keep the focused field mounted when a refresh shortens the list.
+  const [hadSearch, setHadSearch] = useState(false);
+  const showSearch = listSearchable || hadSearch;
+  if (hadSearch !== (open && showSearch)) setHadSearch(open && showSearch);
+
   // Older versions of each model wait behind Show more, one provider at a time.
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const sections = useMemo(
@@ -162,38 +173,36 @@ export function ChatModelPicker({
         ) : (
           compactTrigger
         )
+      ) : searchable ? (
+        // Krypton fork: the composer popover keeps its boxed trigger, under its own label.
+        <PopoverTrigger
+          id={id}
+          disabled={disabled}
+          aria-describedby={textOnly ? imagesHintId : undefined}
+          className="mt-2 flex h-8 w-full items-center justify-between gap-2 rounded-lg border border-input bg-transparent pr-2.5 pl-2.5 text-start text-body text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30 dark:hover:bg-input/50"
+        >
+          <span className="min-w-0 truncate">{selected?.label}</span>
+          <span className="flex shrink-0 items-center gap-2 text-muted-foreground">
+            {textOnly ? <TextOnlyMark /> : null}
+            <ChevronDownIcon className="size-4" aria-hidden="true" />
+          </span>
+        </PopoverTrigger>
       ) : (
-        searchable ? (
-          // Krypton fork: the composer popover keeps its boxed trigger, under its own label.
-          <PopoverTrigger
-            id={id}
-            disabled={disabled}
-            aria-describedby={textOnly ? imagesHintId : undefined}
-            className="mt-2 flex h-8 w-full items-center justify-between gap-2 rounded-lg border border-input bg-transparent pr-2.5 pl-2.5 text-start text-body text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30 dark:hover:bg-input/50"
-          >
-            <span className="min-w-0 truncate">{selected?.label}</span>
-            <span className="flex shrink-0 items-center gap-2 text-muted-foreground">
-              {textOnly ? <TextOnlyMark /> : null}
-              <ChevronDownIcon className="size-4" aria-hidden="true" />
-            </span>
-          </PopoverTrigger>
-        ) : (
-          <PopoverTrigger
-            id={id}
-            disabled={disabled}
-            aria-describedby={textOnly ? imagesHintId : undefined}
-            className="flex min-h-12 w-full items-center justify-between gap-3 text-start text-body text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <span className="shrink-0 whitespace-nowrap">
-              <Trans>Model</Trans>
-            </span>
-            <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
-              <span className="min-w-0 wrap-anywhere">{model}</span>
-              {textOnly ? <TextOnlyMark /> : null}
-              <ChevronRightIcon className="size-4 shrink-0 rtl:rotate-180" aria-hidden="true" />
-            </span>
-          </PopoverTrigger>
-        )
+        <PopoverTrigger
+          id={id}
+          disabled={disabled}
+          aria-describedby={textOnly ? imagesHintId : undefined}
+          className="flex min-h-12 w-full items-center justify-between gap-3 text-start text-body text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span className="shrink-0 whitespace-nowrap">
+            <Trans>Model</Trans>
+          </span>
+          <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
+            <span className="min-w-0 wrap-anywhere">{model}</span>
+            {textOnly ? <TextOnlyMark /> : null}
+            <ChevronRightIcon className="size-4 shrink-0 rtl:rotate-180" aria-hidden="true" />
+          </span>
+        </PopoverTrigger>
       )}
       {open ? (
         <PopoverContent
@@ -209,6 +218,7 @@ export function ChatModelPicker({
           } max-h-(--available-height) gap-0 overflow-hidden bg-popover p-0 opacity-100 animate-none! backdrop-filter-none`}
         >
           <Command
+            tabIndex={showSearch ? -1 : 0}
             shouldFilter={false}
             className={`h-auto min-h-0 max-h-(--available-height) rounded-none bg-popover *:data-[slot=command-input-wrapper]:shrink-0 ${sidePanel ? "sm:flex-1" : ""}`}
           >
@@ -245,7 +255,7 @@ export function ChatModelPicker({
                     <CommandItem
                       key={choice.key}
                       aria-label={choice.label}
-                      value={choice.key}
+                      value={choice.key || "space-default"}
                       data-checked={choice.key === value}
                       aria-describedby={choice.images === false ? imagesHintId : undefined}
                       onSelect={() => {

@@ -1,6 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { MenuView } from "@expo/ui/community/menu";
-import { useLingui } from "@lingui/react/macro";
 import type { MessageBlock } from "@krypton/contracts";
 import { ALLOW_ANY_SITE_ANSWER } from "@krypton/contracts";
 import { approvalMenuAnswers, isApprovalAskBlock } from "@krypton/core";
@@ -8,6 +7,7 @@ import { allowEverySiteLabel } from "@krypton/i18n/approval-action";
 import { routineApprovalActionLabel } from "@krypton/i18n/routine-approval";
 import { bestEffort } from "@krypton/logging/best-effort";
 import { typeScale } from "@krypton/ui-tokens";
+import { useLingui } from "@lingui/react/macro";
 import { useRouter } from "expo-router";
 import type { TextProps } from "react-native";
 import { Alert, Text, View } from "react-native";
@@ -66,7 +66,11 @@ export function AskTitle({
           ...typeScale.cardTitle,
         }}
       >
-        {block.instructionUpdate ? t`Update instructions?` : plainAskTitle(block.text ?? "")}
+        {block.emailEnvelope
+          ? t`Send email?`
+          : block.instructionUpdate
+            ? t`Update instructions?`
+            : plainAskTitle(block.text ?? "")}
       </Text>
       {menu ? <ApprovalMenu block={block} onAnswer={onAnswer} /> : null}
     </View>
@@ -90,7 +94,9 @@ function ApprovalMenu({
       title:
         id === ALLOW_ANY_SITE_ANSWER
           ? allowEverySiteLabel()
-          : (routineApprovalActionLabel(id) ?? ""),
+          : block.emailEnvelope
+            ? t`Allow recipients for this bot`
+            : (routineApprovalActionLabel(id) ?? ""),
     })),
     { id: APPROVAL_SETTINGS, title: t`Approval settings…` },
   ];

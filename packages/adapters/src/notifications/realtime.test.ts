@@ -1,4 +1,5 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
+import { createLogger, createTestSink, getLogger, installLogger } from "@krypton/logging";
 import type { Notification } from "pg";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RealtimeListenerClient } from "./realtime.js";
@@ -116,6 +117,27 @@ describe("PostgresRealtimeFanout", () => {
     await realtime.close();
   });
 
+  it("shares change checkpoints across replicas and discards history on a listener gap", async () => {
+    vi.useFakeTimers();
+    const first = setup();
+    const second = setup({ reconnectBaseMs: 1 });
+    for (const { realtime } of [first, second]) await realtime.subscribe("unrelated", () => {});
+    await vi.advanceTimersByTimeAsync(0);
+    const topic = "space-changes:one";
+    await first.realtime.publish(topic, "pins");
+    for (const { clients } of [first, second])
+      clients[0]?.notify("krypton_events", String(first.published[0]?.values[1]));
+    const cursor = first.realtime.changeCursor();
+    if (!cursor) throw new Error("Missing checkpoint");
+    second.clients[0]?.notify("krypton_events", JSON.stringify({ topic, payload: "runs" }));
+    expect(second.realtime.changesSince(cursor)).toEqual([{ topic, payload: "runs" }]);
+    second.clients[0]?.disconnect();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(second.realtime.changesSince(cursor)).toBeUndefined();
+    await first.realtime.close();
+    await second.realtime.close();
+  });
+
   it("reconnects one listener after a disconnect", async () => {
     vi.useFakeTimers();
     const { realtime, clients } = setup({ reconnectBaseMs: 1 });
@@ -190,6 +212,53 @@ describe("PostgresRealtimeFanout", () => {
     await unsubscribe();
     await unsubscribe();
     await realtime.close();
+  });
+
+  it("reports listener history stats and logs connect and disconnect transitions", async () => {
+    const previous = getLogger();
+    const sink = createTestSink();
+    installLogger(createLogger({ service: "test", sinks: [sink] }));
+    try {
+      const { realtime, clients } = setup();
+      expect(realtime.changeHistoryStats()).toEqual({
+        connected: false,
+        historySize: 0,
+        evicted: false,
+        listenerUptimeMs: null,
+      });
+
+      const unsubscribe = await realtime.subscribe("space-changes:s1", vi.fn());
+      await vi.waitFor(() => expect(realtime.changeHistoryStats().connected).toBe(true));
+      expect(realtime.changeHistoryStats().historySize).toBe(0);
+
+      clients[0]?.notify(
+        "krypton_events",
+        JSON.stringify({ topic: "space-changes:s1", payload: "pins", id: "c1" }),
+      );
+      expect(realtime.changeHistoryStats()).toMatchObject({
+        connected: true,
+        historySize: 1,
+        evicted: false,
+      });
+
+      clients[0]?.disconnect();
+      expect(realtime.changeHistoryStats()).toEqual({
+        connected: false,
+        historySize: 0,
+        evicted: false,
+        listenerUptimeMs: null,
+      });
+      expect(sink.events.map((e) => e.message)).toEqual([
+        "realtime.listener.connected",
+        "realtime.listener.disconnected",
+      ]);
+      expect(sink.events[1]?.["realtime.history_size"]).toBe(1);
+
+      await unsubscribe();
+      await realtime.close();
+    } finally {
+      installLogger(previous);
+    }
   });
 });
 

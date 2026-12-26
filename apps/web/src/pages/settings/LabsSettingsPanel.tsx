@@ -1,6 +1,8 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { useLingui } from "@lingui/react/macro";
+
 import type { LabFeature } from "@krypton/contracts";
+import { labCopy } from "@krypton/i18n/workspace-apps";
+import { useLingui } from "@lingui/react/macro";
 import { SettingsGroup, SettingsSwitchRow } from "../../components/settings/SettingsRows";
 import { useSave } from "../../lib/query/query";
 import type { RpcClient } from "../../lib/query/rpc";
@@ -21,7 +23,7 @@ export function LabsSettingsPanel({
       onLabToggle(next.feature, next.enabled, client),
     failed: t`Couldn't update Labs`,
   });
-  const copy = useLabCopy();
+  const copy = labCopy();
   return (
     <SettingsGroup data-testid="settings-labs">
       {available.map((feature) => (
@@ -37,32 +39,4 @@ export function LabsSettingsPanel({
       ))}
     </SettingsGroup>
   );
-}
-
-export function useLabCopy() {
-  const { t } = useLingui();
-  const copy: Record<LabFeature, { title: string; description: string }> = {
-    mail: {
-      title: t`Mail`,
-      description: t`Read, reply to, and approve your bots' email conversations`,
-    },
-    calendar: {
-      title: t`Calendar`,
-      description: t`A unified calendar of dated records, routines, and meetings`,
-    },
-    board: {
-      title: t`Tasks`,
-      description: t`A shared task list and kanban board your bots can work on`,
-    },
-    collections: {
-      title: t`CRM`,
-      description: t`Track contacts, deals, projects, and custom lists your bots keep up to date`,
-    },
-    brief_updates: {
-      title: t`Short texts`,
-      description: t`A bot setting to reply in a few short messages, like texting, with its working kept out of the chat`,
-    },
-  };
-
-  return copy;
 }

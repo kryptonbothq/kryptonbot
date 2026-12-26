@@ -14,7 +14,7 @@ import {
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { currentBotMessageHop, loadJoinedPeerUpdates } from "../../messaging/bot-messages.js";
 import type { ExecutorDeps } from "../executor/executor-deps.js";
-import { CHAT_WAIT_MS, holdRunForChat, startRunsWaitingOnChat } from "./chat-wait.js";
+import { CHAT_WAIT_MS, holdRunForChat, startNextRunWaitingOnChat } from "./chat-wait.js";
 import { joinWaitingPeerUpdates, PEER_UPDATE_BATCH_MAX } from "./peer-update-batch.js";
 import { claimRun } from "./run-lifecycle.js";
 
@@ -331,13 +331,36 @@ describePostgres("a busy bot's waiting updates (PostgreSQL)", () => {
       data: { wakeAt: new Date(Date.now() + CHAT_WAIT_MS) },
     });
     await system.run.update({ where: { id: working.id }, data: { status: "completed" } });
-    await startRunsWaitingOnChat(waking, working);
+    await startNextRunWaitingOnChat(waking, working);
     expect(woken).toEqual([second.id, second.id]);
 
     await system.run.update({ where: { id: second.id }, data: { wakeAt: null } });
     expect(await claimRun(deps, third, "worker-2")).toBeUndefined();
     expect(await claimRun(deps, second, "worker-2")).toBeDefined();
     expect(await claimRun(deps, third, "worker-2")).toBeUndefined();
+  });
+
+  it("wakes the chat's oldest message even while an older ticket still waits", async () => {
+    await queue(null, { trigger: "tickets", running: true });
+    const ticket = await queue(null, { trigger: "tickets", ageMs: 3_000 });
+    const request = await queue("ada", { intent: "request", ageMs: 1_000 });
+    const ended = await queue(null, { running: true });
+    await system.run.updateMany({
+      where: { id: { in: [ticket.id, request.id] } },
+      data: { wakeAt: new Date(Date.now() + CHAT_WAIT_MS) },
+    });
+    await system.run.update({ where: { id: ended.id }, data: { status: "completed" } });
+    const woken: (string | undefined)[] = [];
+    const waking = {
+      ...deps,
+      jobs: {
+        enqueue: async (job: { payload: { runId?: string } }) => void woken.push(job.payload.runId),
+      },
+    } as unknown as ExecutorDeps;
+
+    await startNextRunWaitingOnChat(waking, ended);
+
+    expect(woken).toContain(request.id);
   });
 
   it.each([

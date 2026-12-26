@@ -1,14 +1,8 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { Trans, useLingui } from "@lingui/react/macro";
-import type {
-  Bot,
-  MailFolderView,
-  MailLabelDto,
-  MailMailboxDto,
-  MailThreadSummaryDto,
-} from "@krypton/contracts";
+
+import type { Bot, MailFolderView, MailLabelDto, MailThreadSummaryDto } from "@krypton/contracts";
 import { MAIL_FOLDERS } from "@krypton/contracts";
-import { followStream } from "@krypton/core";
+import { botsForMailboxClaim, followStream, selectedMailbox } from "@krypton/core";
 import { writeSaved } from "@krypton/core/query";
 import { bestEffort } from "@krypton/logging/best-effort";
 import {
@@ -36,6 +30,7 @@ import {
   ToggleGroupItem,
   toast,
 } from "@krypton/ui-web";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
@@ -53,7 +48,7 @@ import {
   Tag,
   Trash2,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { BotEmailAddressField } from "../../components/BotEmailAddressField";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
@@ -104,6 +99,7 @@ export function MailPage() {
   const [selectedMailboxId, setSelectedMailboxId] = useState<string | null>(null);
   const [folder, setFolder] = useState<MailFolderView>("inbox");
   const [selectedLabelId, setSelectedLabelId] = useState<string | null>(null);
+  const mailboxSelectId = useId();
   const [search, setSearch] = useState("");
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
   const [selectedThreadMailboxId, setSelectedThreadMailboxId] = useState<string | null>(null);
@@ -152,24 +148,26 @@ export function MailPage() {
     ...queries.bots.emailAddresses.queryOptions(),
     enabled: noMailboxes,
   });
-  const activeBots = useMemo(
-    () => (botsQuery.data ?? []).filter((bot) => !bot.archivedAt),
-    [botsQuery.data],
-  );
   const claimableBots = useMemo(
-    () => activeBots.filter((bot) => !bot.ownerId || (Boolean(userId) && bot.ownerId === userId)),
-    [activeBots, userId],
+    () => botsForMailboxClaim(botsQuery.data ?? [], userId),
+    [botsQuery.data, userId],
   );
   const emailDomain = emailAddressesQuery.data?.domain ?? null;
+  const activeMailbox = selectedMailbox(mailboxes, selectedMailboxId);
+  const activeMailboxId = activeMailbox?.id ?? null;
 
-  const activeMailboxId = useMemo(() => {
-    if (selectedMailboxId && mailboxes.some((m) => m.id === selectedMailboxId)) {
-      return selectedMailboxId;
-    }
-    return mailboxes[0]?.id ?? null;
-  }, [mailboxes, selectedMailboxId]);
+  function selectMailbox(id: string | null) {
+    setSelectedMailboxId(id);
+    setSelectedLabelId(null);
+    setSelectedThreadId(null);
+    setSelectedThreadMailboxId(null);
+    setFocusedIndex(0);
+  }
 
-  const activeMailbox: MailMailboxDto | undefined = mailboxes.find((m) => m.id === activeMailboxId);
+  // Keep the default selection through reorders, and reset the reader if it disappears.
+  if (mailboxesQuery.isSuccess && selectedMailboxId !== activeMailboxId) {
+    selectMailbox(activeMailboxId);
+  }
 
   const labelsQuery = useQuery({
     ...queries.mail.labels.list.queryOptions({
@@ -485,18 +483,14 @@ export function MailPage() {
           {mailboxes.length > 1 ? (
             <div className="px-3 pb-3">
               <Field>
-                <FieldLabel>
+                <FieldLabel htmlFor={mailboxSelectId}>
                   <Trans>Mailbox</Trans>
                 </FieldLabel>
                 <OptionSelect
+                  id={mailboxSelectId}
                   size="sm"
                   value={activeMailboxId ?? ""}
-                  onValueChange={(value) => {
-                    setSelectedMailboxId(value);
-                    setSelectedLabelId(null);
-                    setSelectedThreadId(null);
-                    setFocusedIndex(0);
-                  }}
+                  onValueChange={selectMailbox}
                   options={mailboxes.map((m) => ({
                     value: m.id,
                     label: `${m.displayName} (${m.address})`,

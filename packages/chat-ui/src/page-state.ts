@@ -1,7 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import type { PageState } from "@krypton/contracts";
 import { errorCode } from "@krypton/core";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 
 export type PageStateSave = { pageId: string; values: PageState };
 
@@ -27,11 +27,13 @@ export function withSavedValues<T extends { readerState?: PageState }>(
  */
 export function usePageStateQueue(pageId: string, run: (save: PageStateSave) => void) {
   const send = useRef(run);
-  send.current = run;
   const queued = useRef(new Map<string, PageState>());
   const sending = useRef(false);
   const shown = useRef(pageId);
-  shown.current = pageId;
+  useLayoutEffect(() => {
+    shown.current = pageId;
+    send.current = run;
+  }, [pageId, run]);
   const next = useCallback(() => {
     const id = shown.current;
     const values = queued.current.get(id);

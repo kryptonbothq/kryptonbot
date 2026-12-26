@@ -4,6 +4,7 @@ import type { BotAvatarSet, Space } from "@krypton/contracts";
 import { BOT_COLORS } from "@krypton/contracts";
 import type { ExistingBotLook } from "@krypton/core";
 import { ORGANIC_AVATAR_LOOKS } from "@krypton/core";
+import { deferred } from "@krypton/core/test-async";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { act } from "react";
@@ -144,6 +145,34 @@ describe("CreateBotDialog", () => {
     expect(onCreate.mock.lastCall?.[0]).toMatchObject({ color: "#00C972" });
     await click(button("Create"));
     expect(onCreate.mock.lastCall?.[0]).toMatchObject({ color: "#00C972" });
+  });
+
+  it("holds the submitted look until creation fails and allows a new look on retry", async () => {
+    const request = deferred<undefined>();
+    const onCreate = vi
+      .fn(async (_input: CreateBotDialogInput) => undefined)
+      .mockImplementationOnce(() => request.promise);
+    await render(onCreate, "organic", twoSpaces);
+    await typeName("Scout");
+    await click(button("Shape 2"));
+    await click(button("Color #00C972"));
+    await click(button("Create"));
+
+    await click(button("wedge"));
+    await click(button("Color #FF781C"));
+    expect(button("Shape 2").getAttribute("aria-pressed")).toBe("true");
+    expect(button("Color #00C972").getAttribute("aria-pressed")).toBe("true");
+    expect(document.querySelector('input[placeholder="Name your Bot"]')?.matches(":disabled")).toBe(
+      true,
+    );
+    await click(document.querySelector<HTMLElement>('[data-testid="create-bot-space"]')!);
+    expect(document.querySelector('[role="option"]')).toBeNull();
+
+    await act(async () => request.reject(new Error("Try again")));
+    await click(button("wedge"));
+    await click(button("Color #FF781C"));
+    await click(button("Create"));
+    expect(onCreate.mock.lastCall?.[0]).toEqual({ name: "Scout", color: "#FF781C::shape_1" });
   });
 
   it("sends the organic family the preview draws", async () => {

@@ -1,5 +1,4 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import type { ObjectStorage } from "@krypton/adapter-kit";
 import {
   AzureBlobObjectStorage,
   azureBlobConfigFromEnv,
@@ -15,9 +14,7 @@ import {
  * `OBJECT_STORAGE_BUCKET` is unset. `OBJECT_STORAGE_PROTOCOL` picks the backend and defaults to
  * `s3`, which covers every S3-compatible service.
  */
-export function createObjectStorage(
-  env: NodeJS.ProcessEnv = process.env,
-): ObjectStorage | undefined {
+export function createObjectStorage(env: NodeJS.ProcessEnv = process.env) {
   const protocol = env.OBJECT_STORAGE_PROTOCOL?.trim().toLowerCase() || "s3";
   if (protocol === "azure-blob") {
     const config = azureBlobConfigFromEnv(env);

@@ -23,9 +23,9 @@ import {
   integrationCatalogsReady,
   isCatalogItemConnected,
   matchesWordPrefixes,
+  PLUGIN_CATEGORIES,
   pluginBrands,
   pluginCategories,
-  PLUGIN_CATEGORIES,
   pluginSite,
   presetsOutsideCatalog,
 } from "@krypton/core";
@@ -34,9 +34,9 @@ import {
   premiumCatalogApps,
   premiumSections,
 } from "@krypton/core/krypton-catalog-source";
+import { pluginCategoryLabel } from "@krypton/i18n/plugin-catalog";
 import { ph } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { pluginCategoryLabel } from "@krypton/i18n/plugin-catalog";
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
@@ -50,10 +50,7 @@ import {
 import { ConnectorIcon } from "../../components/integrations/connector-icon";
 import { IntegrationCatalogSearch } from "../../components/integrations/integration-catalog-search";
 import { IntegrationDetail } from "../../components/integrations/integration-detail";
-import {
-  PLUGIN_PAGE_SIZE,
-  PluginSection,
-} from "../../components/integrations/integration-plugins";
+import { PLUGIN_PAGE_SIZE, PluginSection } from "../../components/integrations/integration-plugins";
 import {
   createIntegrationsStyles,
   LOGO_SIZE,
@@ -62,12 +59,12 @@ import { PluginIcon } from "../../components/integrations/plugin-icon";
 import { useConnectionActions } from "../../components/integrations/use-connection-actions";
 import { useCustomSourceForm } from "../../components/integrations/use-custom-source-form";
 import { NativeActionButton } from "../../components/native/native-action-button";
-import { PremiumAppsSection } from "../../components/premium-apps-section"; // Krypton fork hook
 import { NativeMenuPicker } from "../../components/native/native-menu-picker";
-import { Chevron } from "../../components/ui/row-accessories";
+import { PremiumAppsSection } from "../../components/premium-apps-section"; // Krypton fork hook
 import { SpaceAvailabilityPicker } from "../../components/settings/space-availability";
 import { EmptyState } from "../../components/ui/empty-state";
 import { LoadFailure } from "../../components/ui/load-failure";
+import { Chevron } from "../../components/ui/row-accessories";
 import { selectedSpaceId } from "../../lib/api/api";
 import { useLiveStream } from "../../lib/api/roster-signals";
 import { errorText } from "../../lib/api/user-error";
@@ -538,9 +535,9 @@ export default function Integrations() {
     placeholder: t`Search apps`,
     shown: !adding,
     onChange: (value) => {
+      setQuery(value);
       if (value === query) return;
       closeDetail();
-      setQuery(value);
       setVisibleCount(CONNECTION_CATALOG_PAGE_SIZE);
       setPluginCount(PLUGIN_PAGE_SIZE);
     },
@@ -771,7 +768,9 @@ export default function Integrations() {
                   </View>
                 ) : null}
 
-                {noMatch && category ? <EmptyState message={t`No apps match your search.`} /> : null}
+                {noMatch && category ? (
+                  <EmptyState message={t`No apps match your search.`} />
+                ) : null}
                 {catalogsReady && directReady ? (
                   <IntegrationCatalogSearch
                     query={query}

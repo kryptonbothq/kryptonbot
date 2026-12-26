@@ -40,15 +40,15 @@ import {
   spendKryptonReadBudget,
   textHash,
 } from "@krypton/core";
-import { useLingui } from "@lingui/react/macro";
-import { useEffect, useRef, useState } from "react";
-import { readAgentDocument } from "../../../lib/bots/agent-document";
 import {
   agentImportErrorText,
   grokBotErrorText,
   kryptonExportErrorText,
   kryptonImportErrorText,
-} from "../../../lib/bots/agent-import-errors";
+} from "@krypton/i18n/agent-import-errors";
+import { useLingui } from "@lingui/react/macro";
+import { useEffect, useRef, useState } from "react";
+import { readAgentDocument } from "../../../lib/bots/agent-document";
 import { useSpaceRpc } from "../../../lib/query/space-rpc";
 import { errorText } from "../../../lib/query/user-error";
 

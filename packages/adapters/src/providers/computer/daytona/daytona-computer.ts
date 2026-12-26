@@ -15,6 +15,7 @@ export const daytonaComputer: ComputerProviderDefinition = {
     serverHomeMount: "never",
     serverOwnsStoredTeamHome: true,
     storedHomeIsBackup: false,
+    refNamesLatestDisk: true,
     remoteDiskMount: "in-guest",
   },
   env: {

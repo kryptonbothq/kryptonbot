@@ -33,7 +33,13 @@ function visibleIds(messages: MobileMessage[], runStatus: string) {
   const snap = { messages, activeRuns: [{ id: "run-ask", status: runStatus }] };
   let ids: string[] = [];
   function Probe() {
-    const transcript = useThreadTranscript(messages, false, answerableAskMessageIds(snap));
+    const transcript = useThreadTranscript(
+      messages,
+      false,
+      null,
+      "me",
+      answerableAskMessageIds(snap),
+    );
     ids = transcript.reactionView.visibleMessages.map((item) => item.id);
     return null;
   }

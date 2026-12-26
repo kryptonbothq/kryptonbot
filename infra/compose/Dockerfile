@@ -49,7 +49,8 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store pnpm install --frozen-lo
 COPY --chmod=755 . .
 RUN pnpm --filter @krypton/db generate
 RUN pnpm --filter @krypton/api --filter @krypton/worker build
-RUN KRYPTON_ALLOW_DEV_SECRETS=1 pnpm --filter @krypton/web build
+RUN KRYPTON_ALLOW_DEV_SECRETS=1 pnpm --filter @krypton/web build \
+  && find apps/web/dist -type f -name "*.map" -delete
 # The server rasterizes plot labels with Fontconfig and needs an installed font; stdio MCP servers on
 # another machine launch over ssh.
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates openssh-client fontconfig fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
@@ -66,4 +67,5 @@ EXPOSE 3100 5173 7091
 # deploy-main.sh sends it only to an API whose image names one.
 LABEL org.krypton.run-drain-signal=SIGUSR2
 USER node
+RUN bash infra/compose/check-native-addons.sh
 CMD ["pnpm", "--filter", "@krypton/api", "start"]

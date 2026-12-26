@@ -1,10 +1,10 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import type { Locator, Page } from "@playwright/test";
-import { expect, test } from "@playwright/test";
 import type { Bot, ExportManifest, MemoryDocument, Routine } from "@krypton/contracts";
 import { BOT_INSTRUCTIONS_MAX_LENGTH } from "@krypton/contracts";
 import { AGENT_IMPORT_ARCHIVE_LIMITS, openExportArchive } from "@krypton/core";
+import type { Locator, Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import {
   activeBotId,
   captureScreenshot,
@@ -526,8 +526,13 @@ test("imports a Grok Bot export as a new bot", async ({ page }, testInfo) => {
     panel.getByRole("button", { name: "Create", exact: true }),
     "bots/importCreate",
   );
+  // The list stays open while Wren can still be imported.
+  await expect(grok.getByRole("img", { name: "Imported" })).toBeVisible();
+  await expect(grok.getByRole("button", { name: "Import 1 Bot" })).toBeVisible();
+  const bramble = (await rpc<Bot[]>(page, "bots/list", {})).find((bot) => bot.name === "Bramble")!;
+  await page.goto(`/app/${bramble.id}`);
   await expect(page.getByPlaceholder("Message Bramble")).toBeVisible();
-  const botId = activeBotId(page);
+  const botId = bramble.id;
   expect((await rpc<Bot>(page, "bots/get", { botId })).instructions).toBe("Keep replies short.");
   const memory = await rpc<MemoryDocument[]>(page, "memory/list", { botId });
   expect(memory.map((doc) => doc.path).sort()).toEqual(["MEMORY.md", "USER.md"]);

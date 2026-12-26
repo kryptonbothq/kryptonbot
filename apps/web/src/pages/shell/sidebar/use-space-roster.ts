@@ -11,11 +11,11 @@ import type {
   ThreadSnapshot,
 } from "@krypton/contracts";
 import { WORKSPACE_APPS } from "@krypton/contracts";
-import { useLingui } from "@lingui/react/macro";
 import { reorderBotTo } from "@krypton/core";
 import type { RosterDropTarget } from "@krypton/core/bot-sections";
 import { resolveRosterDrop } from "@krypton/core/bot-sections";
 import { bestEffort } from "@krypton/logging/best-effort";
+import { useLingui } from "@lingui/react/macro";
 import { replaceEqualDeep } from "@tanstack/react-query";
 import type { RefObject } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -24,6 +24,7 @@ import { linkedPlanSearch } from "../../../lib/billing/plan-selection";
 import {
   applyAccountCapabilities,
   peekBootstrapSeed,
+  peekLoadedBootstrap,
   takeInitialBootstrap,
 } from "../../../lib/bootstrap";
 import {
@@ -144,7 +145,7 @@ export function useSpaceRoster({
   const [firstBotDue, setFirstBotDue] = useState(true);
   const [archivedBots, setArchivedBots] = useState<Bot[]>(seed?.archivedBots ?? []);
   const [archivedGroups, setArchivedGroups] = useState<Group[]>(seed?.archivedGroups ?? []);
-  const [initialBotsLoaded, setInitialBotsLoaded] = useState(Boolean(seed));
+  const [rosterRefreshed, setRosterRefreshed] = useState(false);
   // A failed first load falls back to the shell, whose re-reads and footer can still recover.
   const [initialLoadFailed, setInitialLoadFailed] = useState(false);
   const [bootstrapMe, setBootstrapMe] = useState<Me | null | undefined>(seed?.me);
@@ -186,6 +187,7 @@ export function useSpaceRoster({
   }, [bootstrapMe?.phoneCallsEnabled]);
   const botsRefreshEpoch = useRef(0);
   const botsRefreshApplied = useRef(0);
+  const retryTray = useRef<(() => void) | null>(null);
   const archivedBotsRefreshEpoch = useRef(0);
   const renderedPath = useRef("");
   renderedPath.current = useLocation().pathname;
@@ -253,6 +255,20 @@ export function useSpaceRoster({
         (replaceBotOrder || (!preserveBotOrder && !savingBotOrderRef.current))
       ) {
         setBots((previous) => replaceEqualDeep(previous, list));
+      } else {
+        // An optimistic reorder keeps the local order, but a member's own mute still arrives
+        // here and must not wait for the reorder to settle.
+        setBots((previous) =>
+          replaceEqualDeep(
+            previous,
+            previous.map((bot) => {
+              const fresh = list.find((candidate) => candidate.id === bot.id);
+              return fresh
+                ? { ...bot, muted: fresh.muted, notifyOnFinish: fresh.notifyOnFinish }
+                : bot;
+            }),
+          ),
+        );
       }
       setBotSections((previous) => replaceEqualDeep(previous, sections));
       setGroups((previous) => replaceEqualDeep(previous, groupList));
@@ -265,8 +281,9 @@ export function useSpaceRoster({
         ),
       );
       setFirstBotDue(navigation.firstBotDue !== false);
-      setInitialBotsLoaded(true);
+      setRosterRefreshed(true);
       botsRefreshApplied.current = request;
+      retryTray.current?.();
       pendingRouteDecisionRef.current = null;
       const decideRoute = (route: ChatRoute) => {
         if (
@@ -478,8 +495,10 @@ export function useSpaceRoster({
     archivedGroups,
     setArchivedGroups,
     setBotSections,
-    initialBotsLoaded,
-    setInitialBotsLoaded,
+    initialBotsLoaded: Boolean(seed) || rosterRefreshed,
+    rosterRefreshed,
+    retryTray,
+    setRosterRefreshed,
     initialLoadFailed,
     setInitialLoadFailed,
     bootstrapMe,
@@ -551,7 +570,7 @@ export function useSpaceBootstrap({
     spaces,
     setSpaces,
     setFirstBotDue,
-    setInitialBotsLoaded,
+    setRosterRefreshed,
     setInitialLoadFailed,
     bootstrapMe,
     setBootstrapMe,
@@ -565,8 +584,10 @@ export function useSpaceBootstrap({
   const { snapshotRef, commitSnapshot, setRoutines, setRoutinesBotId, bootstrappedThread } = thread;
   // Until the route names the chat reopened from cache, that chat stands in for it.
   const routeChat = botId || groupId ? undefined : startChat;
-  const refreshRosterRef = useRef<() => void>(() => {});
-  const [rosterSignals] = useState(() => createRosterSignals(() => refreshRosterRef.current()));
+  const refreshRosterRef = useRef<(own?: boolean) => void>(() => {});
+  const [rosterSignals] = useState(() =>
+    createRosterSignals((own) => refreshRosterRef.current(own)),
+  );
 
   function saveSeed(bootstrap: AppBootstrap, chat?: ChatTarget) {
     // With no space chosen the server picks one, so a shell reopened that way looks there too.
@@ -592,7 +613,21 @@ export function useSpaceBootstrap({
     archivedGroups,
     spaces,
   };
+  /** Opens on the chat a load brought with it, so its live updates start without another read. */
+  function showLoadedChat({ thread: loaded, routines }: AppBootstrap) {
+    if (groupId || !loaded) return;
+    bootstrappedThread.current = loaded;
+    commitSnapshot(loaded);
+    commitComputer(loaded.computer ?? null);
+    setRoutines(routines);
+    setRoutinesBotId(loaded.botId ?? null);
+    markOnce("krypton:renderer:bots-response");
+    markOnce("krypton:renderer:thread-response");
+  }
+  const [loadedBefore] = useState(() => peekLoadedBootstrap(botId));
   useLayoutEffect(() => {
+    // Before the chat's own effects run, which would otherwise read it again.
+    if (loadedBefore) showLoadedChat(loadedBefore);
     if (routeChat) {
       redirectKeepingOverlay(
         routeChat.groupId ? `/app/g/${routeChat.groupId}` : `/app/${routeChat.botId}`,
@@ -652,18 +687,10 @@ export function useSpaceBootstrap({
             roster.mergeOtherSpaceOrder(previous, bootstrap.spaces, otherSpaceEpochsAtStart),
           );
           setFirstBotDue(bootstrap.firstBotDue !== false);
-          setInitialBotsLoaded(true);
+          setRosterRefreshed(true);
         }
         // A seeded shell already loads its chat live; this older copy must not replace it.
-        if (!seed && !groupId && bootstrap.thread) {
-          bootstrappedThread.current = bootstrap.thread;
-          commitSnapshot(bootstrap.thread);
-          commitComputer(bootstrap.thread.computer ?? null);
-          setRoutines(bootstrap.routines);
-          setRoutinesBotId(bootstrap.thread.botId ?? null);
-          markOnce("krypton:renderer:bots-response");
-          markOnce("krypton:renderer:thread-response");
-        }
+        if (!seed) showLoadedChat(bootstrap);
         // The user may have opened another chat while this loaded, so the route is read now.
         const route = liveRoute();
         // A switch begun meanwhile is taking the user elsewhere, and moving the route cancels it.
@@ -694,12 +721,7 @@ export function useSpaceBootstrap({
           navigate(`/onboarding${linkedPlanSearch(window.location.search)}`, { replace: true });
           return;
         }
-        if (route.groupId) {
-          redirectKeepingOverlay(firstThreadRoute(bootstrap.bots, groupList));
-          return;
-        }
-        const selectedBotId = bootstrap.thread?.botId ?? bootstrap.bots[0]?.id;
-        if (selectedBotId) redirectKeepingOverlay(`/app/${selectedBotId}`);
+        redirectKeepingOverlay(firstThreadRoute(bootstrap.bots, groupList));
       })
       .catch(() => {
         if (cancelled) return;
@@ -714,8 +736,10 @@ export function useSpaceBootstrap({
         if (!cancelled) rosterSignals.firstLoadSettled();
       });
     let refreshTimer: number | undefined;
-    refreshRosterRef.current = () => {
-      if (document.visibilityState !== "visible" && !callsEnabledRef.current) return;
+    refreshRosterRef.current = (own = false) => {
+      // A hidden tab still shows notifications, and only the member's own changes (a mute or a
+      // snooze) decide whether it may; shared roster changes wait for the tab to return.
+      if (document.visibilityState !== "visible" && !callsEnabledRef.current && !own) return;
       window.clearTimeout(refreshTimer);
       refreshTimer = window.setTimeout(() => void refreshBots().catch(() => undefined), 50);
     };

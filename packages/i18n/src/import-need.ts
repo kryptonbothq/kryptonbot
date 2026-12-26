@@ -74,7 +74,7 @@ export function importSkipMessage(
 ): ImportNeedMessage {
   switch (entry.reason) {
     case "runtime":
-      return /* i18n */ { id: "90AAFu", message: "Not used by Krypton" };
+      return /* i18n */ { id: "EIoMWw", message: "Not used by Krypton" };
     case "invalid_skill":
       return /* i18n */ { id: "QEZEZN", message: "Not a valid skill" };
     case "builtin":
@@ -82,7 +82,7 @@ export function importSkipMessage(
     case "unsupported":
       return entry.blockedByOrganization
         ? /* i18n */ { id: "JNsT-o", message: "Blocked by your organization" }
-        : /* i18n */ { id: "kR-emp", message: "Not supported in Krypton" };
+        : /* i18n */ { id: "HnDH7u", message: "Not supported in Krypton" };
     case "connected":
       return /* i18n */ { id: "R6lLw5", message: "Already connected" };
     case "invalid_file":

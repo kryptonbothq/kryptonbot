@@ -51,6 +51,14 @@ export function missingAssetMiddleware(
     }
     const relative = pathname.slice(urlPrefix.length);
     const file = inside(root, relative);
+    // Krypton fork: source maps hold the original source, so neither this build's nor an archived
+    // one is served.
+    if (file && path.extname(file) === ".map") {
+      res.statusCode = 404;
+      res.setHeader("cache-control", "no-store");
+      res.end("Not found");
+      return;
+    }
     if (file && exists(file)) {
       next();
       return;

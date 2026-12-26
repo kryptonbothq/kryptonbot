@@ -3,6 +3,7 @@ import type { ActionApprovalRule as StoredActionApprovalRule } from "@krypton/co
 import {
   ALLOW_ANY_SITE_ANSWER,
   ANY_SITE_RULE_VALUE,
+  canonicalBuiltinToolName,
   NATIVE_DEVICE_WRITES,
   parseConnectionToolRuleValue,
 } from "@krypton/contracts";
@@ -23,6 +24,7 @@ const APPROVAL_EXEMPT_TOOLS = new Set([
   "list_files",
   "user_computer_list",
   "read_file",
+  "diagnose",
   "read_history",
   "search_history",
   "write_file",
@@ -94,7 +96,6 @@ const APPROVAL_REQUIRED_BUILTIN_TOOLS = new Set<string>([
   "forget_secret",
   "forget_memory",
   "delete_shared_memory",
-  "skill_delete",
   "remove_mcp_server",
   // Permanent, and only for mail the bot received; its owner may still want it.
   "delete_email",
@@ -109,11 +110,13 @@ const APPROVAL_REQUIRED_BUILTIN_TOOLS = new Set<string>([
   "create_space",
   "set_child_bot_model",
 ]);
-// Speaks as the owner to someone else, so no mode or rule sends it without them.
+// Krypton fork: speaks as the owner to someone else, so no mode or rule sends it without them.
 const ASKS_IN_EVERY_MODE_BUILTIN_TOOLS = new Set(["send_mac_message"]);
 const EXPLICIT_APPROVAL_BUILTIN_TOOLS = new Set([
   // Permanent: the owner sees the exact address before it is theirs for good.
   "claim_email_address",
+  // Deletes a recipe that may be shared and cannot be recovered from the run: the owner decides.
+  "skill_delete",
   // Calls a stranger in the user's name: the owner sees who, why and what it may say, every time.
   "place_call",
   "respond_agent_connection",
@@ -352,7 +355,7 @@ export function toolRequiresExplicitApproval(toolName: string): boolean {
   return EXPLICIT_APPROVAL_BUILTIN_TOOLS.has(toolName) || toolAlwaysAsksPerson(toolName);
 }
 
-/** Asks even in Never ask: the call speaks as the owner (see toolRequiresExplicitApproval). */
+/** Krypton fork: asks even in Never ask, as the call speaks as the owner. */
 export function toolAsksInEveryMode(toolName: string): boolean {
   return ASKS_IN_EVERY_MODE_BUILTIN_TOOLS.has(toolName);
 }
@@ -379,6 +382,7 @@ export function isOwnerStartedRun(
 ): boolean {
   if (trigger === "follow_up") return followUpFromUser;
   if (trigger === "messaging") return !otherPersonChat;
+  // compat-shim(after v0.41.0): "call_end".
   return trigger === "user" || trigger === "call_end" || trigger === "routine";
 }
 
@@ -433,6 +437,7 @@ const OWN_STATE_RESULT_TOOLS = new Set([
   // Only confirms the bot's own address.
   "claim_email_address",
   "delete_email",
+  "diagnose",
   "end_call",
   "feedback",
   "generate_secret",
@@ -461,10 +466,9 @@ const OWN_STATE_RESULT_TOOLS = new Set([
   "scratchpad_remove",
   "scratchpad_update",
   "search_history",
-  "skill_create",
   "skill_delete",
+  "skill_manage",
   "skill_read",
-  "skill_update",
   "task_catalog",
   "update_preferences",
   "write_file",
@@ -488,7 +492,7 @@ export function connectorReadRequiresApproval(input: {
 }
 
 const MEMORY_WRITE_TOOLS = new Set(["remember", "save_memory", "suggest_team_learning"]);
-const SKILL_WRITE_TOOLS = new Set(["skill_create", "skill_update"]);
+const SKILL_WRITE_TOOLS = new Set(["skill_manage"]);
 
 /**
  * A memory or skill save is checked by the approval model in Auto once outside text entered the
@@ -728,7 +732,9 @@ function ruleMatches(
     case "site":
       return site !== undefined && siteRuleCovers(rule, site, toolName.toLowerCase());
     case "tool":
-      return toolName.toLowerCase() === value;
+      return rule.effect === "always_allow"
+        ? toolName.toLowerCase() === value
+        : canonicalBuiltinToolName(toolName.toLowerCase()) === canonicalBuiltinToolName(value);
     case "connector":
       return connectorKind.toLowerCase() === value;
     case "category":
@@ -1065,16 +1071,17 @@ export const CARD_TITLE_ESCAPED_CHARACTERS = "[\\\\`*_[\\]<>~|]";
 
 /**
  * The answers an approval card offers in the menu beside its title rather than as buttons: a
- * routine's Always allow, and every site on a fetch.
+ * routine or email's standing approval, and every site on a fetch.
  */
 export function approvalMenuAnswers(block: {
   routineUpdate?: unknown;
+  emailEnvelope?: unknown;
   anySite?: boolean;
   actions?: Array<{ id: string }>;
 }): string[] {
   if (!block.actions?.some((action) => action.id === "always")) return [];
   return [
-    ...(block.routineUpdate ? ["always"] : []),
+    ...(block.routineUpdate || block.emailEnvelope ? ["always"] : []),
     ...(block.anySite ? [ALLOW_ANY_SITE_ANSWER] : []),
   ];
 }

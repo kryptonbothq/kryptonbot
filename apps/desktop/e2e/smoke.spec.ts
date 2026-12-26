@@ -4,9 +4,9 @@ import type { Server } from "node:http";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import type { KryptonDesktop } from "@krypton/contracts";
 import type { ElectronApplication } from "@playwright/test";
 import { _electron as electron, expect, test } from "@playwright/test";
-import type { KryptonDesktop } from "@krypton/contracts";
 import { shownWindow } from "./shown-window.js";
 
 const fixture = `<!doctype html>
@@ -110,6 +110,7 @@ test("launches with a narrow preload bridge and an isolated renderer", async () 
     "monitoring",
     "notifications",
     "oauth",
+    "openCheckout",
     "passkeys",
     "phoneAccess",
     "platform",

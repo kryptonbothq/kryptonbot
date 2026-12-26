@@ -1,17 +1,17 @@
-import { useLingui } from "@lingui/react/macro";
 import type {
   SignupSurvey as SignupSurveyAnswers,
   SignupSurveyTeamSize,
   SignupWalkthroughStep,
 } from "@krypton/contracts";
 import {
-  resolveSignupWalkthroughStep,
   SIGNUP_SURVEY_TEAM_SIZE_CHOICES,
   signupSurveyAnswers,
   signupSurveyAsksTeamSize,
-  signupWalkthroughSteps,
+  signupWalkthrough,
 } from "@krypton/contracts";
+import { signupUseChoices } from "@krypton/i18n/signup-survey";
 import { typeScale } from "@krypton/ui-tokens";
+import { useLingui } from "@lingui/react/macro";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useContext, useState } from "react";
 import {
@@ -80,11 +80,7 @@ function ClassicSignupSurvey() {
     },
     closesScreen: true,
   });
-  const uses: { key: Use; label: string }[] = [
-    { key: "personal", label: t`Personal` },
-    { key: "work", label: t`Work` },
-    { key: "both", label: t`Both` },
-  ];
+  const uses = signupUseChoices();
 
   return (
     <KeyboardAvoidingView
@@ -216,15 +212,9 @@ function WalkthroughSignupSurvey() {
     closesScreen: true,
   });
 
-  const steps = signupWalkthroughSteps(use);
-  const currentStep = resolveSignupWalkthroughStep(stepParam, use);
-  const currentIndex = Math.max(0, steps.indexOf(currentStep));
+  const { currentStep, isIntro, nextStep, prevStep } = signupWalkthrough(stepParam, use);
 
-  const uses: { key: Use; label: string }[] = [
-    { key: "personal", label: t`Personal` },
-    { key: "work", label: t`Work` },
-    { key: "both", label: t`Both` },
-  ];
+  const uses = signupUseChoices();
 
   function goTo(step: SignupWalkthroughStep) {
     router.setParams({ step });
@@ -243,12 +233,8 @@ function WalkthroughSignupSurvey() {
 
   function next() {
     hapticSelection();
-    if (currentIndex >= steps.length - 1) {
-      finish();
-      return;
-    }
-    const nextStep = steps[currentIndex + 1];
     if (nextStep) goTo(nextStep);
+    else finish();
   }
 
   function skip() {
@@ -269,7 +255,6 @@ function WalkthroughSignupSurvey() {
 
   function back() {
     hapticSelection();
-    const prevStep = steps[currentIndex - 1];
     if (prevStep) goTo(prevStep);
   }
 
@@ -290,8 +275,6 @@ function WalkthroughSignupSurvey() {
     goTo("source");
   }
 
-  const isIntro = currentStep === "team" || currentStep === "routines" || currentStep === "models";
-
   return (
     <KeyboardAvoidingView
       enabled={!call}
@@ -299,7 +282,7 @@ function WalkthroughSignupSurvey() {
       style={styles.screen}
     >
       <View style={[sideInsets, styles.topNav, { paddingTop: Math.max(insets.top + 8, 16) }]}>
-        {currentIndex > 0 ? (
+        {prevStep ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t`Back`}

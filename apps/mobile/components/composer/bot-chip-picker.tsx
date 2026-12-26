@@ -1,7 +1,8 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
+
+import { GROUP_MEMBER_MAX, GROUP_MEMBER_MIN } from "@krypton/contracts";
 import { ph } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { GROUP_MEMBER_MAX, GROUP_MEMBER_MIN } from "@krypton/contracts";
 import { useState } from "react";
 import { AccessibilityInfo, Pressable, Text, TextInput, View } from "react-native";
 import type { MobileBot } from "../../lib/api/mobile-types";
@@ -29,10 +30,7 @@ export function BotChipPicker({
   const needle = searchKey(query.trim());
   const remove = (id: string) => onChange(selected.filter((value) => value !== id));
   const available = bots.filter(
-    (bot) =>
-      !bot.archivedAt &&
-      !selected.includes(bot.id) &&
-      (!needle || searchKey(bot.name).includes(needle)),
+    (bot) => !selected.includes(bot.id) && (!needle || searchKey(bot.name).includes(needle)),
   );
   return (
     <View>

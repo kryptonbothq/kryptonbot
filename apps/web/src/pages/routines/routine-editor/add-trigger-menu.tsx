@@ -1,5 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { Trans, useLingui } from "@lingui/react/macro";
+
 import type { CronFreq, CronPreset } from "@krypton/core";
 import { CRON_FREQS, cronFromPreset, defaultCronPreset } from "@krypton/core";
 import { routineMessageTriggerLabel } from "@krypton/i18n/routine-event";
@@ -13,7 +13,8 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@krypton/ui-web";
-import { Clock, Eye, GitBranch, Globe, Mail, MessageSquare, Plus } from "lucide-react";
+import { Trans, useLingui } from "@lingui/react/macro";
+import { Clock, Eye, GitBranch, Globe, Mail, MessageSquare, Plus, Radio } from "lucide-react";
 import { cronFreqLabel } from "../../../lib/routines/cron";
 import type { RoutineDraftState } from "../../../lib/routines/routine-draft";
 import { emptyWatchDraft } from "../../../lib/routines/routine-draft";
@@ -137,6 +138,19 @@ export function AddTriggerMenu({
         <DropdownMenuItem disabled={draft.webhookEnabled} onClick={() => void addWebhook()}>
           <Globe />
           <Trans>Webhook</Trans>
+        </DropdownMenuItem>
+
+        <DropdownMenuItem
+          onClick={() =>
+            onChange({
+              ...draft,
+              spaceEvents: [...draft.spaceEvents, { topic: "" }],
+              useComputer: false,
+            })
+          }
+        >
+          <Radio />
+          <Trans>Space event</Trans>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

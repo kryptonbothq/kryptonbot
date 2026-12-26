@@ -1,7 +1,8 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { useLingui } from "@lingui/react/macro";
+
 import type { Bot, BotSection, Group, Me, Space } from "@krypton/contracts";
 import { chatSnoozed, inboxView } from "@krypton/core";
+import { useLingui } from "@lingui/react/macro";
 import type { RefObject } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { useDesktopBadge } from "../../../lib/platform/use-desktop-badge";
@@ -12,6 +13,7 @@ import {
 import type { SnoozedChat } from "./snoozed-chats";
 import { countUnreadChats, sidebarGroupsForSpaces, unifiedSidebarGroups } from "./space-sidebar";
 import { useDesktopRecentBots } from "./use-desktop-recent-bots";
+import type { SpaceRoster } from "./use-space-roster";
 
 /**
  * What the sidebar shows: whether it is collapsed, every space's chats grouped for the roster, the
@@ -19,6 +21,7 @@ import { useDesktopRecentBots } from "./use-desktop-recent-bots";
  */
 export function useSidebarView({
   filter,
+  roster: { rosterRefreshed, retryTray },
   setFilter,
   userId,
   isMobile,
@@ -31,6 +34,7 @@ export function useSidebarView({
   now,
   openSpaceChat,
 }: {
+  roster: Pick<SpaceRoster, "rosterRefreshed" | "retryTray">;
   filter: string | null;
   setFilter: (value: string | null) => void;
   userId: string | undefined;
@@ -88,12 +92,14 @@ export function useSidebarView({
   );
   useEffect(() => {
     if (
+      // A revisited Space can still show an older set of organizations.
+      rosterRefreshed &&
       filter &&
       spaces.length &&
       (inbox.options.length < 2 || !inbox.options.some(({ value }) => value === filter))
     )
       setFilter(null);
-  }, [filter, spaces.length, inbox.options, setFilter]);
+  }, [rosterRefreshed, filter, spaces.length, inbox.options, setFilter]);
   const sidebarGroups = useMemo(() => {
     const sections = sidebarGroupsForSpaces(
       inbox.spaces,
@@ -113,7 +119,7 @@ export function useSidebarView({
     [sidebarSpaces, now],
   );
   useDesktopBadge(userId ? unreadChatCount : 0);
-  useDesktopRecentBots(sidebarSpaces, userId, now, openSpaceChat);
+  useDesktopRecentBots(sidebarSpaces, userId, now, openSpaceChat, retryTray);
   const snoozed: SnoozedChat[] = inbox.spaces.flatMap((space) => [
     ...space.bots
       .filter((chat) => chatSnoozed(chat, now))

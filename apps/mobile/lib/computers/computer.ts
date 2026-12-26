@@ -1,10 +1,11 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
-import { ph, t } from "@lingui/core/macro";
+
 import type { ComputerStatus as ContractComputerStatus } from "@krypton/contracts";
 import { isLocalhostOrLoopbackIp, isPrivateNetworkHost } from "@krypton/contracts";
 import type { ScreenPageState } from "@krypton/core";
-import { isRetryableError, SCREEN_PAGE_STATES } from "@krypton/core";
+import { isRetryableError, SCREEN_PAGE_STATES, screenProbeStatus } from "@krypton/core";
 import { computerLabel } from "@krypton/i18n/computer-usage";
+import { ph, t } from "@lingui/core/macro";
 
 /**
  * Computer lifecycle calls create, start or stop a container (booting, switching between the
@@ -204,26 +205,12 @@ export function screenPageState(data: string): ScreenPageState | null {
  * the server's status-only probe, which never redirects. React Native follows redirects
  * whatever `redirect` says, so an answer from anywhere but the URL asked counts as no page (0).
  */
-export async function screenPageStatus(
+export function screenPageStatus(
   url: string,
   fetchImpl: typeof fetch = fetch,
   signal?: AbortSignal,
 ): Promise<number | null> {
-  try {
-    const response = await fetchImpl(url, {
-      cache: "no-store",
-      credentials: "omit",
-      redirect: "manual",
-      signal,
-    });
-    void response.body?.cancel().catch(() => undefined);
-    const elsewhere = Boolean(response.url) && response.url !== url;
-    return elsewhere || response.redirected || response.type === "opaqueredirect"
-      ? 0
-      : response.status;
-  } catch {
-    return null;
-  }
+  return screenProbeStatus(url, { fetchImpl, signal, credentials: "omit", checkResponseUrl: true });
 }
 
 /**

@@ -22,6 +22,7 @@ import {
   openAiCompatibleVisionModelIds,
   prepareOpenAiCompatibleConnect,
 } from "../runtime/pi/models/pi-openai-compatible-provider.js";
+import { oauthPlanTier } from "../subscription-plan.js";
 import {
   cloudflareModelConfigMessage,
   cloudflareModelRouting,
@@ -45,7 +46,6 @@ import {
   modelIdSupportsImages,
   updateModelImageCapabilities,
 } from "./model-vision.js";
-import { oauthPlanTier } from "../subscription-plan.js";
 
 export type BuildModelConnectOptions = {
   /** Skip writing visionModelIds when prior plaintext was unavailable during key replacement. */
@@ -305,7 +305,14 @@ export function buildModelConnectPlaintext(
     return serializeModelSecret(
       previous.reconnectRequired
         ? { kind: "oauth", reconnectRequired: true, ...limit }
-        : { kind: "oauth", credential: previous.credential, ...limit },
+        : {
+            kind: "oauth",
+            credential: previous.credential,
+            ...(previous.signInExpiresAt !== undefined
+              ? { signInExpiresAt: previous.signInExpiresAt }
+              : {}),
+            ...limit,
+          },
     );
   }
   if (input.provider === CHATGPT_OAUTH_PROVIDER) {
@@ -439,8 +446,35 @@ export function compatibleModelThinkingLevels(
       undefined,
       undefined,
       secret.apiProtocol,
+      secret.listedModels?.[modelId]?.thinkingLevels,
     ),
   ) as ThinkingLevel[];
+}
+
+const DEFAULT_SIGN_IN_WARN_BEFORE_MS = 4 * 24 * 60 * 60 * 1000;
+
+/**
+ * ISO timestamp when an active subscription sign-in will end, returned only
+ * inside its pre-expiry warning window. Uses the provider-reported end time
+ * when saved, otherwise falls back to the provider's fixed lifetime from when
+ * the secret was created.
+ */
+export function expiringModelSignInAt(
+  provider: string,
+  source: StoredModelSecret | ModelDisplay | undefined,
+  secretCreatedAt?: Date,
+  now = Date.now(),
+): string | undefined {
+  if (source?.kind !== "oauth" || source.reconnectRequired) return undefined;
+  const signIn = modelProviderDefinition(provider)?.signIn;
+  const expiresAtMs =
+    source.signInExpiresAt ??
+    (signIn?.lifetimeMs && secretCreatedAt
+      ? secretCreatedAt.getTime() + signIn.lifetimeMs
+      : undefined);
+  if (expiresAtMs === undefined) return undefined;
+  const warnBeforeMs = signIn?.warnBeforeMs ?? DEFAULT_SIGN_IN_WARN_BEFORE_MS;
+  return expiresAtMs - now <= warnBeforeMs ? new Date(expiresAtMs).toISOString() : undefined;
 }
 
 export function modelCredentialDto(
@@ -455,8 +489,11 @@ export function modelCredentialDto(
     supportsImages?: boolean;
     planTier?: string | null;
     enabled?: boolean;
+    /** When the current secret row was created (the last sign-in time). */
+    secretCreatedAt?: Date;
   },
   source?: string | StoredModelSecret | ModelDisplay,
+  now?: number,
 ): ModelCredential {
   const parsed =
     typeof source === "string" ? (source ? parseModelSecret(source) : undefined) : source;
@@ -477,6 +514,7 @@ export function modelCredentialDto(
   };
   if (row.provider !== CONTRACT_OPENAI_COMPAT) {
     if (!parsed) return credential;
+    const signInExpiresAt = expiringModelSignInAt(row.provider, parsed, row.secretCreatedAt, now);
     return {
       ...credential,
       authKind: parsed.kind,
@@ -485,6 +523,7 @@ export function modelCredentialDto(
       ...(parsed.kind === "oauth" && !parsed.reconnectRequired
         ? oauthPlanTier(row.provider, row.planTier, parsed.credential)
         : {}),
+      ...(signInExpiresAt ? { signInExpiresAt } : {}),
       ...(parsed.maxTokens !== undefined ? { maxTokens: parsed.maxTokens } : {}),
       ...(parsed.kind !== "oauth"
         ? {
@@ -524,6 +563,12 @@ export function modelCredentialDto(
   }
   const operatorVisionModels = openAiCompatibleVisionModelIds();
   const enabled = enabledOpenAiCompatibleModelIds(parsed, row.defaultModel);
+  const modelThinkingLevels = enabled.flatMap((id) => {
+    const levels = parsed.listedModels?.[id]?.thinkingLevels;
+    return levels?.length && parsed.apiProtocol !== "anthropic-messages"
+      ? [[id, levels] as const]
+      : [];
+  });
   const labels = enabled.flatMap((id) => {
     const name = parsed.listedModels?.[id]?.displayName;
     return name ? [[id, name] as const] : [];
@@ -562,6 +607,9 @@ export function modelCredentialDto(
     ),
     ...(parsed.models ? { modelSettings: parsed.models } : {}),
     ...compatibleModelDefaultsDto(parsed, row),
+    ...(modelThinkingLevels.length
+      ? { modelThinkingLevels: Object.fromEntries(modelThinkingLevels) }
+      : {}),
     thinkingLevels: compatibleModelThinkingLevels(parsed, row.defaultModel ?? "custom", row),
     modelId: row.defaultModel ?? undefined,
   };

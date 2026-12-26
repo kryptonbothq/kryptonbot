@@ -1,6 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { useLingui } from "@lingui/react/macro";
+
 import { BOT_SECTION_NAME_MAX_LENGTH } from "@krypton/contracts";
+import { useLingui } from "@lingui/react/macro";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { AccessibilityInfo, ScrollView, Text, TextInput, View } from "react-native";
@@ -59,10 +60,11 @@ export default function NewSection() {
         contentContainerStyle={{ padding: 24 }}
         keyboardShouldPersistTaps="handled"
       >
-        {spaces.length > 1 ? (
+        {spaces.length > 1 || (targetMissing && spaces.length === 1) ? (
           <View style={{ marginBottom: 20 }}>
             <MenuPicker
               label={t`Space`}
+              placeholder={t`Select`}
               choices={spaces.map((space) => ({ key: space.id, label: space.name }))}
               value={spaceId ?? ""}
               onChange={setSpaceId}

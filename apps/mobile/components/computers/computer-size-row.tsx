@@ -1,6 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { MenuView } from "@expo/ui/community/menu";
-import { useLingui } from "@lingui/react/macro";
 import type { ComputerSize, ComputerSizeSetting } from "@krypton/contracts";
 import {
   applySavedComputerSize,
@@ -10,11 +9,12 @@ import {
 } from "@krypton/contracts";
 import { writeSaved } from "@krypton/core/query";
 import { computerSizeLabel } from "@krypton/i18n/computer-usage";
+import { useLingui } from "@lingui/react/macro";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Alert } from "react-native";
 import { selectedSpaceId } from "../../lib/api/api";
-import { allowsWebCheckout } from "../../lib/billing/store-billing";
+import { useWebCheckout } from "../../lib/billing/store-billing";
 import { queryClient, targetRpcQuery, useSave } from "../../lib/query/query";
 import type { SettingsTarget } from "../../lib/query/settings-target";
 import { SettingsRow } from "../settings/settings-group";
@@ -36,7 +36,7 @@ export function ComputerSizeRow({
   const router = useRouter();
   const read = computerSizeRead(target);
   const [changed, setChanged] = useState(false);
-  const webCheckout = allowsWebCheckout();
+  const webCheckout = useWebCheckout();
   const resize = useSave({
     target,
     stale: [read.queryKey],

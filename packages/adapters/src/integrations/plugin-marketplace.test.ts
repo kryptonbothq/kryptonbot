@@ -171,7 +171,7 @@ describe("marketplace service", () => {
     const logo = vi.fn(async (url: string) =>
       url.includes("figma") ? "data:image/png;base64,AA" : null,
     );
-    const { entries } = await createPluginMarketplace(read, logo).catalog("figma");
+    const { entries } = await createPluginMarketplace(read, undefined, logo).catalog("figma");
     expect(entries).toMatchObject([
       { name: "figma", displayName: "Figma", logo: "data:image/png;base64,AA" },
     ]);
@@ -398,5 +398,14 @@ describe("marketplace service", () => {
     expect(entries).toHaveLength(1);
     expect(entries[0]).toMatchObject({ registry: "Cursor", hasConnector: false, skillCount: 1 });
     expect(entries[0]?.local).toBeUndefined();
+  });
+  it("reads nothing and reports nothing unavailable when the registries are off", async () => {
+    const read = vi.fn();
+    const service = createPluginMarketplace(read, []);
+    await service.warm();
+    const catalog = await service.catalog("");
+    expect(catalog.entries).toEqual([]);
+    expect(catalog).toMatchObject({ unavailableRegistries: [], skippedEntries: 0 });
+    expect(read).not.toHaveBeenCalled();
   });
 });

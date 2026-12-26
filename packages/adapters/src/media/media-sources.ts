@@ -3,8 +3,8 @@ import type { MediaGenerationProvider, SecretStore } from "@krypton/adapter-kit"
 import type { MediaModelRole, ModelRoleSettings } from "@krypton/contracts";
 import type { PrismaClient } from "@krypton/db";
 import {
-  appliedModelRole,
   JsonColumnMismatchError,
+  mediaModelPrimaries,
   newestModelCredentialOrder,
   personalModelIn,
   readJsonColumn,
@@ -298,26 +298,22 @@ export async function resolveRunMediaSources(
   const hosted = deps.mediaGeneration;
   if (!connections.length && !hosted) return { image: undefined, video: undefined };
   const canReadRoles = Boolean(deps.prisma.spaceSettingOverride && deps.prisma.userModelRoleChoice);
-  const [image, video, orgMain] = await Promise.all([
-    canReadRoles ? appliedModelRole(deps.prisma, scope, "image") : Promise.resolve(null),
-    canReadRoles ? appliedModelRole(deps.prisma, scope, "video") : Promise.resolve(null),
+  const [roles, orgMain] = await Promise.all([
+    canReadRoles ? mediaModelPrimaries(deps.prisma, scope) : null,
     connections.length ? hasOrganizationMainModel(deps.prisma, scope) : Promise.resolve(false),
   ]);
-  const main =
-    connections.length && !orgMain && canReadRoles
-      ? await appliedModelRole(deps.prisma, scope, "main")
-      : null;
+  const main = connections.length && !orgMain ? (roles?.main ?? null) : null;
   const source = (
     role: MediaModelRole,
-    chosen: ModelRoleSettings | null,
+    chosen: ModelRoleSettings["primary"],
   ): MediaSource | undefined => {
     const kind = ROLE_KIND[role];
-    const explicitlyRemoved = isDisabledMediaChoice(chosen?.primary);
+    const explicitlyRemoved = isDisabledMediaChoice(chosen);
     const fallback =
       !explicitlyRemoved && hosted?.capabilities[kind]
         ? { record: HOSTED, provider: hosted }
         : undefined;
-    const choice = mediaChoice(role, connections, chosen?.primary ?? null, main?.primary ?? null);
+    const choice = mediaChoice(role, connections, chosen, main);
     if (!choice) return fallback && (() => Promise.resolve(fallback));
     const { connection, model } = choice;
     let own: Promise<MediaGenerationProvider | undefined> | undefined;
@@ -342,7 +338,10 @@ export async function resolveRunMediaSources(
         : fallback;
     };
   };
-  return { image: source("image", image), video: source("video", video) };
+  return {
+    image: source("image", roles?.image ?? null),
+    video: source("video", roles?.video ?? null),
+  };
 }
 
 /** The provider a member's pictures go to when their bots edit one, where it is their own connection. */
@@ -352,17 +351,12 @@ export async function imageConnectionProvider(
 ): Promise<string | undefined> {
   const connections = await mediaConnections(prisma, scope);
   if (!connections.length) return undefined;
-  const [orgMain, main, chosen] = await Promise.all([
+  const [orgMain, roles] = await Promise.all([
     hasOrganizationMainModel(prisma, scope),
-    appliedModelRole(prisma, scope, "main"),
-    appliedModelRole(prisma, scope, "image"),
+    mediaModelPrimaries(prisma, scope),
   ]);
-  return mediaChoice(
-    "image",
-    connections,
-    chosen?.primary ?? null,
-    orgMain ? null : (main?.primary ?? null),
-  )?.connection.provider;
+  return mediaChoice("image", connections, roles.image, orgMain ? null : roles.main)?.connection
+    .provider;
 }
 
 /**

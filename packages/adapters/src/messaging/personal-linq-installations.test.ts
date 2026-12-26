@@ -202,6 +202,10 @@ describe("PersonalLinqInstallations and PersonalLinqMessagingSurface", () => {
         fetch: vi.fn(async () => Response.json({ id: "wa-out-1" }, { status: 200 })),
       },
     });
+    expect(await surface.describePlatform("linq")).toMatchObject({
+      provider: "linq",
+      capabilities: { direct: true, groups: true, receipt: "typing", files: true },
+    });
     const received: unknown[] = [];
     surface.onInbound(async (event) => {
       received.push(event);

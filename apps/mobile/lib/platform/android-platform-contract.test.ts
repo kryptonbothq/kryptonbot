@@ -43,7 +43,9 @@ describe("Android mobile platform contract", () => {
       mobileRoot,
       "modules/krypton-notifications/android/src/main/java/com/krypton/notifications",
     );
-    const service = readFileSync(resolve(nativeRoot, "KryptonNotificationService.kt"), "utf8");
+    const service = ["KryptonNotificationService.kt", "RunNotificationExtras.kt"]
+      .map((file) => readFileSync(resolve(nativeRoot, file), "utf8"))
+      .join("\n");
     const module = readFileSync(resolve(nativeRoot, "KryptonNotificationsModule.kt"), "utf8");
     const allowlist = readFileSync(resolve(nativeRoot, "EndpointAllowlist.kt"), "utf8");
     expect(service).toContain("android.requestPromotedOngoing");
@@ -115,13 +117,18 @@ describe("Android mobile platform contract", () => {
   });
 
   it("shows live updates only for working runs and ties the pill to a real bot", () => {
-    const service = readFileSync(
-      resolve(
-        mobileRoot,
-        "modules/krypton-notifications/android/src/main/java/com/krypton/notifications/KryptonNotificationService.kt",
-      ),
-      "utf8",
-    );
+    const service = ["KryptonNotificationService.kt", "RunNotificationExtras.kt"]
+      .map((file) =>
+        readFileSync(
+          resolve(
+            mobileRoot,
+            "modules/krypton-notifications/android/src/main/java/com/krypton/notifications",
+            file,
+          ),
+          "utf8",
+        ),
+      )
+      .join("\n");
     expect(service).toContain(
       "val working = active.filter(::isWorking).filter { it.notificationsEnabled }",
     );

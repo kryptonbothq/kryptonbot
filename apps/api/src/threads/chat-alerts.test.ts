@@ -1,7 +1,8 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { createRouterClient } from "@orpc/server";
+
 import type { Actor, ChatAlert } from "@krypton/contracts";
 import { deferred, flush } from "@krypton/core/test-async";
+import { createRouterClient } from "@orpc/server";
 import { describe, expect, it, vi } from "vitest";
 import { desktopPresence } from "../account/desktop-push.js";
 import type { RouterDeps } from "../router.js";
@@ -66,7 +67,7 @@ describe("notifications.subscribe", () => {
       await new Promise((resolve) => signal.addEventListener("abort", resolve));
     });
     const followRosterChanges = vi.fn(async function* () {
-      yield;
+      yield "own" as const;
       roster.resolve();
       await flush();
       yield "chat" as const;
@@ -80,7 +81,7 @@ describe("notifications.subscribe", () => {
     );
     try {
       const iterator = (await client.notifications.subscribe())[Symbol.asyncIterator]();
-      expect((await iterator.next()).value).toEqual({ type: "roster" });
+      expect((await iterator.next()).value).toEqual({ type: "roster", own: true });
       expect((await iterator.next()).value).toEqual({ type: "alert", alert });
       expect((await iterator.next()).value).toEqual({ type: "roster", chatOnly: true });
       expect(followRosterChanges).toHaveBeenCalledWith(actor.userId, expect.any(AbortSignal));

@@ -112,7 +112,9 @@ describe("usePageState", () => {
       [false, false],
     ]);
     act(() => boxes[1]!.click());
-    expect(posted).toEqual([{ type: "krypton-page:state", values: { packing: { charger: true } } }]);
+    expect(posted).toEqual([
+      { type: "krypton-page:state", values: { packing: { charger: true } } },
+    ]);
     act(() => boxes[0]!.click());
     act(() => window.dispatchEvent(new Event("pagehide")));
     expect(posted[1]).toEqual({
@@ -120,4 +122,16 @@ describe("usePageState", () => {
       values: { packing: { charger: true, Passport: false } },
     });
   });
+});
+
+it("keeps saved checklist ticks on their original rows when a numbered label collides", () => {
+  startPageState({ numbered: { "Box#3": true } });
+  const root = createRoot(host);
+  const items = ["Box", "Box", "Box", "Box#2", "Box#2#"].map((text) => ({ text }));
+  act(() => root.render(<Checklist saveAs="numbered" items={items} />));
+  const boxes = [...host.querySelectorAll<HTMLInputElement>("input")];
+  expect(boxes.map((box) => box.checked)).toEqual([false, false, true, false, false]);
+  act(() => boxes[1]!.click());
+  expect(boxes.map((box) => box.checked)).toEqual([false, true, true, false, false]);
+  act(() => root.unmount());
 });

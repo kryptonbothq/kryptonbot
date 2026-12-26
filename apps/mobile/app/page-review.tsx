@@ -1,6 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { ph } from "@lingui/core/macro";
-import { useLingui } from "@lingui/react/macro";
+
 import type { PageSectionAnchor } from "@krypton/contracts";
 import type { PageReviewSections } from "@krypton/core";
 import {
@@ -10,6 +9,8 @@ import {
   pageStateRequest,
 } from "@krypton/core";
 import { unavailablePageReviewText } from "@krypton/i18n/page-review";
+import { ph } from "@lingui/core/macro";
+import { useLingui } from "@lingui/react/macro";
 import { queryOptions } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
@@ -20,6 +21,7 @@ import { currentApiBase } from "../lib/api/api";
 import { errorText } from "../lib/api/user-error";
 import { useMobileTokens, useResolvedAppearance } from "../lib/native/native";
 import { useScreenHeader } from "../lib/navigation/screen-header";
+import { usePageLists } from "../lib/pages/page-lists";
 import { PageLoadFailure } from "../lib/pages/page-load-failure";
 import { PageReviewComments } from "../lib/pages/page-review-comments";
 import { usePageReviewSignals } from "../lib/pages/page-review-reads";
@@ -91,10 +93,12 @@ function Review({ pageId }: { pageId: string }) {
           reviewAnchor: revision?.anchor.section,
           reviewAnchorOccurrence: revision?.anchor.sectionOccurrence,
           state: savedState.current,
+          lists: true,
         }),
     },
     { enabled: shown !== undefined },
   );
+  const lists = usePageLists(page && { id: pageId }, document.data);
   usePageReviewSignals();
   const publish = useSave({
     target: ACCOUNT_SETTINGS,
@@ -204,9 +208,12 @@ function Review({ pageId }: { pageId: string }) {
             background={tokens.background}
             onMessage={
               draftId
-                ? undefined
-                : (raw) => {
+                ? (raw, answer) => {
+                    lists?.receive(pageMessage(raw), tappedAt.current !== null, answer);
+                  }
+                : (raw, answer) => {
                     const message = pageMessage(raw);
+                    if (lists?.receive(message, tappedAt.current !== null, answer)) return;
                     const selection = pageSelectionRequest(message);
                     if (
                       selection &&

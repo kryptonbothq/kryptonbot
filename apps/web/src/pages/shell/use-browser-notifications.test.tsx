@@ -22,7 +22,7 @@ class FakeNotification {
   }
 }
 
-const bot = { id: "bot_1", name: "Ada", notifyOnFinish: true } as Bot;
+const bot = { id: "bot_1", name: "Ada", notifyOnFinish: true, threadId: "thr_1" } as Bot;
 const bots = [bot];
 const groups: Array<{ id: string; snoozedUntil?: string | null }> = [{ id: "grp_1" }];
 let root: Root;
@@ -269,8 +269,7 @@ describe("roster signals", () => {
   });
 });
 
-// Upstream improvement: desktop alerts stay silent unless the person opted in to sounds, and only
-// attention alerts (a question, a takeover, a failure) may play one.
+// Upstream improvement: desktop alerts stay silent unless the person opted in to sounds.
 describe("chat alert sounds", () => {
   function mountAlerts(notificationSounds?: boolean) {
     const queue: unknown[] = [];
@@ -333,12 +332,21 @@ describe("chat alert sounds", () => {
     expect(FakeNotification.created[0]?.options.silent).toBe(true);
   });
 
-  it("plays a sound only for attention alerts once sounds are on", async () => {
+  it("keeps a muted open chat quiet for a finished reply, not for a question", async () => {
+    bots[0] = { ...bot, muted: true } as Bot;
+    const send = mountAlerts();
+    await send("completion");
+    expect(FakeNotification.created).toHaveLength(0);
+    await send("help");
+    expect(FakeNotification.created).toHaveLength(1);
+  });
+
+  it("plays a sound for every kind once sounds are on", async () => {
     window.kryptonDesktop = {} as never;
     const send = mountAlerts(true);
     await send("completion");
     await send("failure");
-    expect(FakeNotification.created.map(({ options }) => options.silent)).toEqual([false]);
+    expect(FakeNotification.created.map(({ options }) => options.silent)).toEqual([false, false]);
     expect(FakeNotification.created[0]?.options.tag).toBe("thr_1");
   });
 });

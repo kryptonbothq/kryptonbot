@@ -3,7 +3,7 @@
 import type { MenuAction } from "@expo/ui/community/menu";
 import { MenuView } from "@expo/ui/community/menu";
 import { useTimeout } from "@krypton/chat-ui/hooks";
-import type { AgentSkillCatalogEntry } from "@krypton/contracts";
+import type { AgentSkillCatalogEntry, ReplyQuoteInput } from "@krypton/contracts";
 import type {
   buildComposerMentionOptions,
   ComposerMention,
@@ -50,15 +50,15 @@ import { readComposerDraft, writeComposerDraft } from "../../lib/composer/compos
 import { useComposerHardwareEnterPreference } from "../../lib/composer/composer-enter-to-send-preference";
 import type { ComposerModel } from "../../lib/composer/composer-model";
 import { useMobileTokens, useResolvedAppearance } from "../../lib/native/native";
-import type { ComposerSnapshot, ReplyQuoteInput } from "../../lib/thread/send/thread-feedback";
+import type { RecentPhoto } from "../../lib/recent-photos";
+import type { ComposerSnapshot } from "../../lib/thread/send/thread-feedback";
 import { GlassSurface } from "../native/glass-surface";
 import { NativeSymbol } from "../native/native-symbol";
+import { RecentPhotosStrip } from "../recent-photos-strip";
 import { ComposerKeyboard } from "./composer-keyboard";
 import { ComposerMentionPicker } from "./composer-mention-picker";
 import { ModelChip, TrailingControls } from "./composer-model-chip";
 import { DictationBar } from "./dictation-bar";
-import type { RecentPhoto } from "../../lib/recent-photos";
-import { RecentPhotosStrip } from "../recent-photos-strip";
 
 type NativeEdit = {
   beforeText: string;
@@ -326,6 +326,8 @@ export function ThreadComposer({
         return t`Settings: General`;
       case "settings-usage":
         return t`Settings: Usage`;
+      case "diagnose":
+        return t`Diagnose reply`;
       case "side-chat":
         return t`Side chat`;
     }
@@ -661,8 +663,8 @@ export function ThreadComposer({
               }}
             >
               <NativeSymbol
-                ios="gearshape"
-                android="settings-outline"
+                ios={action.id === "diagnose" ? "waveform.path.ecg" : "gearshape"}
+                android={action.id === "diagnose" ? "pulse-outline" : "settings-outline"}
                 size={16}
                 color={tokens.mutedForeground}
               />

@@ -1,6 +1,6 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace; the Memories page browser.
 import type { ToolQuestion, ToolQuestionAnswer } from "@krypton/contracts";
-import type { SemanticMemoryResponse } from "./memory.js";
+import type { SemanticMemoryResponse } from "./memory/memory.js";
 
 export interface AdapterContext {
   /** A running check made to use the machine may extend its provider deadline. */
@@ -13,6 +13,8 @@ export interface AdapterContext {
   runId?: string;
   /** A stored route selects by identity, so discovery may include colliding display names. */
   pinnedWatch?: boolean;
+  /** Offer MCP catalogs without connecting to remote servers during chat setup. */
+  mcpDiscovery?: "deferred" | "resume";
   /** Opaque fence for releasing a graphical screen without tearing down its replacement. */
   screenLeaseId?: string;
   /** Retain a completed run's screen for reuse by this bot. */

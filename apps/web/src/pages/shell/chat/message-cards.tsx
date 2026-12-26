@@ -2,7 +2,8 @@
 
 import { mcpApprovalSetup, useAppConnectAccount } from "@krypton/chat-ui/hooks";
 import { useLinkPrompt } from "@krypton/chat-ui/web";
-import type { McpServer, MessageBlock } from "@krypton/contracts";
+import type { BotAvatarSet, McpServer, MessageBlock } from "@krypton/contracts";
+import type { ChildBotBlock } from "@krypton/core";
 import {
   appConnectedInput,
   appConnectRequest,
@@ -16,17 +17,27 @@ import {
   waitForDeviceFlow,
   waitForSignIn,
 } from "@krypton/core";
-import { Button, Dialog, DialogClose, DialogContent, DialogTitle, Input } from "@krypton/ui-web";
+import {
+  BotAvatar,
+  Button,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogTitle,
+  Input,
+  resolvePersonaColorDef,
+} from "@krypton/ui-web";
 import { Disclosure } from "@krypton/ui-web/components/ui/disclosure";
 import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
-import { X } from "lucide-react";
+import { UserRound, X } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { BuiCard, SuccessPop } from "../../../components/ai/primitives";
 import { ErrorNotice } from "../../../components/ErrorNotice";
 import { AppLogo } from "../../../components/integrations/AppLogo";
 import { OptionRow } from "../../../components/messages/OptionRow";
 import { useCopyText } from "../../../lib/copy-text";
+import { openConnectWindow } from "../../../lib/desktop-connect"; // Krypton fork hook
 import { connectMcpEndpoint, connectMcpOauth } from "../../../lib/integrations/mcp-connect";
 import type { ArtifactTarget } from "../../../lib/pages/artifact-open";
 import { chartViewport } from "../../../lib/pages/chart-viewport";
@@ -39,7 +50,6 @@ import { errorDetails, errorText } from "../../../lib/query/user-error";
 import { useEventListener } from "../../../lib/use-event-listener";
 import { useNearViewport } from "../../../lib/use-near-viewport";
 import { galleryImageKey, ImageLightbox, useOpenImage } from "./image-gallery";
-import { openConnectWindow } from "../../../lib/desktop-connect"; // Krypton fork hook
 
 const LazyMcpOAuthClientSetup = lazy(() =>
   importChunk(() => import("../../../components/integrations/McpOAuthClientSetup")).then((mod) => ({
@@ -187,7 +197,7 @@ function ConnectionCard({
       role="group"
       data-testid={testId}
       aria-label={t`${name} connection`}
-      className="w-full min-w-0 max-w-[440px] px-4 py-3.5"
+      className="w-[440px] min-w-0 max-w-full px-4 py-3.5"
     >
       <div className="flex items-center gap-3.5">
         <AppLogo name={name} logo={logo} site={site} />
@@ -914,5 +924,50 @@ export function ArtifactImage({
         />
       ) : null}
     </div>
+  );
+}
+
+/** A bot named inline in its color. A deleted, archived, or missing bot keeps only its name. */
+export function BotMention({
+  block,
+  color,
+  avatarSet,
+  onOpenBot,
+}: {
+  block: ChildBotBlock;
+  color: string | undefined;
+  avatarSet?: BotAvatarSet;
+  onOpenBot: (botId: string) => void;
+}) {
+  const live = block.status === "created" && color;
+  const name = (
+    <span
+      dir="auto"
+      className="font-medium"
+      style={live ? { color: resolvePersonaColorDef(block.botId, color).hex } : undefined}
+    >
+      {block.name}
+    </span>
+  );
+  if (!live) {
+    return (
+      <span data-testid="bot-mention" className="inline-flex items-baseline gap-1.5">
+        <UserRound className="size-4 self-center text-muted-foreground" aria-hidden="true" />
+        {name}
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      data-testid="bot-mention"
+      onClick={() => onOpenBot(block.botId)}
+      className="-mx-1 inline-flex items-baseline gap-1.5 rounded-md px-1 transition-colors hover:bg-accent"
+    >
+      <span className="self-center">
+        <BotAvatar avatarSet={avatarSet} color={color} identity={block.botId} size={18} />
+      </span>
+      {name}
+    </button>
   );
 }

@@ -15,6 +15,7 @@ export const railwayComputer: ComputerProviderDefinition = {
     serverHomeMount: "never",
     serverOwnsStoredTeamHome: true,
     storedHomeIsBackup: false,
+    refNamesLatestDisk: true,
   },
   env: {
     railwayApiToken: { name: "RAILWAY_API_TOKEN", read: raw, required: true },

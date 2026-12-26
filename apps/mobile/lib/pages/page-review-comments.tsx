@@ -1,16 +1,14 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
+
+import type { CommentAction } from "@krypton/chat-ui/page-comment";
+import { usePageComment } from "@krypton/chat-ui/page-comment";
+import type { PageComment, PageReview, PageSectionAnchor } from "@krypton/contracts";
+import type { PageSelection } from "@krypton/core";
+import { pageCommentActions } from "@krypton/core";
+import { pageCommentStatusLabel } from "@krypton/i18n/page-review";
 import { ph } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import type { PageComment, PageReview, PageSectionAnchor } from "@krypton/contracts";
-import type { PageCommentSubmission, PageSelection } from "@krypton/core";
-import {
-  pageCommentActions,
-  pageCommentSubmission,
-  pageCommentTarget,
-  pageSectionChoices,
-} from "@krypton/core";
-import { pageCommentStatusLabel } from "@krypton/i18n/page-review";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import {
   SettingsGroup,
@@ -24,11 +22,6 @@ import { useMobileTokens } from "../native/native";
 import { targetRpcQuery, useSave } from "../query/query";
 import { useScreenQuery } from "../query/screen-query";
 import { ACCOUNT_SETTINGS } from "../query/settings-target";
-
-type CommentAction =
-  | { kind: "resolve"; id: string; resolved: boolean }
-  | { kind: "ask"; id: string; retryOf?: string }
-  | ({ kind: "add" } & PageCommentSubmission);
 
 export function PageReviewComments({
   page,
@@ -49,11 +42,7 @@ export function PageReviewComments({
   const dateLocale = useDateLocale();
   const tokens = useMobileTokens();
   const [cursor, setCursor] = useState<string>();
-  const [section, setSection] = useState("");
-  const [sectionName, setSectionName] = useState("");
-  const [quote, setQuote] = useState(selection);
-  const [body, setBody] = useState("");
-  const lastSubmission = useRef<PageCommentSubmission>(undefined);
+  const draft = usePageComment(page.version, sections, selection);
   const pageId = page.id;
   const read = targetRpcQuery(ACCOUNT_SETTINGS, "pageReviews/comments", { pageId, cursor });
   const comments = useScreenQuery(read);
@@ -85,9 +74,7 @@ export function PageReviewComments({
     stale: [targetRpcQuery(ACCOUNT_SETTINGS, "pageReviews/comments", { pageId }).queryKey],
     onSaved: (_, action) => {
       if (action.kind === "add") {
-        setQuote(undefined);
-        setBody("");
-        lastSubmission.current = undefined;
+        draft.posted();
         setCursor(undefined);
       }
     },
@@ -96,28 +83,22 @@ export function PageReviewComments({
   const next = comments.isError ? null : comments.data?.nextCursor;
   const rows = comments.isError ? [] : (comments.data?.items ?? []);
   const failure = save.error ?? comments.error;
-  const choices = pageSectionChoices(sections);
-  const selected = choices.find(({ value }) => value === section);
-  const { anchor, prefix, maxLength } = pageCommentTarget(
-    quote,
-    choices.length ? selected?.anchor : { section: sectionName },
-  );
-  const canPost = !save.pending && Boolean(anchor?.section.trim() && body.trim());
+  const canPost = !save.pending && draft.ready;
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
       {current ? (
         <SettingsGroup>
-          {quote ? (
-            <SettingsRow key="quote" title={quote.text} />
+          {draft.quote ? (
+            <SettingsRow key="quote" title={draft.quote.text} />
           ) : sections.length ? (
             <MenuPicker
               key="section"
               label={t`Section`}
               placeholder={t`Choose a section`}
-              choices={choices.map(({ value, label }) => ({ key: value, label }))}
-              value={section}
+              choices={draft.choices.map(({ value, label }) => ({ key: value, label }))}
+              value={draft.section}
               disabled={save.pending}
-              onChange={setSection}
+              onChange={draft.setSection}
             />
           ) : (
             <SettingsInputRow
@@ -125,9 +106,9 @@ export function PageReviewComments({
               accessibilityLabel={t`Section name`}
               placeholder={t`Section name`}
               maxLength={200}
-              value={sectionName}
+              value={draft.sectionName}
               editable={!save.pending}
-              onChangeText={setSectionName}
+              onChangeText={draft.setSectionName}
             />
           )}
           <SettingsInputRow
@@ -135,11 +116,11 @@ export function PageReviewComments({
             accessibilityLabel={t`Comment`}
             placeholder={t`Write a comment`}
             multiline
-            maxLength={maxLength}
-            autoFocus={Boolean(quote)}
-            value={body}
+            maxLength={draft.maxLength}
+            autoFocus={Boolean(draft.quote)}
+            value={draft.body}
             editable={!save.pending}
-            onChangeText={setBody}
+            onChangeText={draft.setBody}
           />
           <SettingsRow
             key="post"
@@ -147,13 +128,7 @@ export function PageReviewComments({
             prominent
             disabled={!canPost}
             onPress={() => {
-              if (!canPost || !anchor) return;
-              const submission = pageCommentSubmission(
-                { version: page.version, ...anchor, body: prefix + body.trim() },
-                lastSubmission.current,
-              );
-              lastSubmission.current = submission;
-              save.run({ kind: "add", ...submission });
+              if (canPost) draft.post(save.run);
             }}
           />
         </SettingsGroup>

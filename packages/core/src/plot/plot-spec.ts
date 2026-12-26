@@ -1,8 +1,9 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 /// <reference lib="dom" />
-import * as Plot from "@observablehq/plot";
+
 import { MAX_CHART_DATA_ROWS } from "@krypton/contracts/chart-limits";
 import { chartStyle } from "@krypton/ui-tokens";
+import * as Plot from "@observablehq/plot";
 import { autoType, csvParseRows, tsvParseRows } from "d3-dsv";
 
 /**
@@ -225,7 +226,7 @@ function boundPlotOption(
   if (number !== undefined && SIZE_OPTIONS.has(key) && !(Math.abs(number) <= MAX_PLOT_SIZE)) {
     throw new Error(`Plot ${key} must be within ±${MAX_PLOT_SIZE.toLocaleString("en-US")} pixels.`);
   }
-  const minimum = MINIMUM_OPTIONS[key];
+  const minimum = Object.hasOwn(MINIMUM_OPTIONS, key) ? MINIMUM_OPTIONS[key] : undefined;
   if (number !== undefined && minimum !== undefined && !(number >= minimum)) {
     throw new Error(`Plot ${key} must be at least ${minimum}.`);
   }
@@ -462,9 +463,9 @@ function buildMark(
 ): Plot.Markish {
   // A class name could match the app's own styles once the chart is in its page.
   const { className: _className, ...options } = mark.options ?? {};
-  const dataless = DATALESS_MARKS[mark.type];
+  const dataless = Object.hasOwn(DATALESS_MARKS, mark.type) ? DATALESS_MARKS[mark.type] : undefined;
   if (dataless) return dataless(options);
-  const factory = DATA_MARKS[mark.type];
+  const factory = Object.hasOwn(DATA_MARKS, mark.type) ? DATA_MARKS[mark.type] : undefined;
   if (!factory) {
     throw new Error(
       `Unsupported mark type "${mark.type}". Supported marks: ${supportedPlotNames().marks.join(", ")}`,
@@ -479,7 +480,9 @@ function buildMark(
   assertChannelsMatchColumns(mark, data);
   let finalOptions: Record<string, unknown> = options;
   if (mark.transform) {
-    const transform = TRANSFORMS[mark.transform.name];
+    const transform = Object.hasOwn(TRANSFORMS, mark.transform.name)
+      ? TRANSFORMS[mark.transform.name]
+      : undefined;
     if (!transform) {
       throw new Error(
         `Unsupported transform "${mark.transform.name}". Supported transforms: ${supportedPlotNames().transforms.join(", ")}`,

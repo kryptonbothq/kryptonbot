@@ -28,7 +28,7 @@ export const DELEGATION_TOOL_NAMES = new Set<string>([
   "stop_subagent",
   "spawn_bot",
   "archive_bot",
-  "handoff_to_bot",
+  "message_group",
   "message_bot",
   "set_bot_model",
   ...FLEET_TOOL_NAMES,

@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { i18n } from "@lingui/core";
-import { I18nProvider } from "@lingui/react";
+
 import type { KryptonDesktop, WorkspaceAppDescriptor } from "@krypton/contracts";
 import { WORKSPACE_APPS } from "@krypton/contracts";
 import { TooltipProvider } from "@krypton/ui-web";
+import { i18n } from "@lingui/core";
+import { I18nProvider } from "@lingui/react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -109,7 +110,7 @@ it("marks the section on screen", async () => {
   expect(current()).toBe("Calendar");
   await render("/app/collections/col-1", WORKSPACE_APPS);
   expect(host.textContent).toContain("collection");
-  expect(current()).toBe("CRM");
+  expect(current()).toBe("Lists");
 });
 
 it("leaves the page alone when no workspace app is enabled", async () => {

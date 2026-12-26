@@ -1,4 +1,6 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
+
+import { useProviderLoginDraft } from "@krypton/chat-ui/settings";
 import { ph } from "@lingui/core/macro";
 /**
  * The sheets of Settings → Vault's credential providers. They load only once one opens, so a
@@ -6,11 +8,11 @@ import { ph } from "@lingui/core/macro";
  */
 
 import { MenuView } from "@expo/ui/community/menu";
-import { useLingui } from "@lingui/react/macro";
 import type { CredentialProviderConnection, ProviderLogin } from "@krypton/contracts";
-import { isIdentityConfirmationRequired, itemHttpsSites, neverAnswered } from "@krypton/contracts";
+import { isIdentityConfirmationRequired, neverAnswered } from "@krypton/contracts";
 import { siteHost } from "@krypton/core";
 import { bestEffort } from "@krypton/logging/best-effort";
+import { useLingui } from "@lingui/react/macro";
 import * as Clipboard from "expo-clipboard";
 import { useState } from "react";
 import { Alert, StyleSheet, Text, View } from "react-native";
@@ -425,14 +427,8 @@ export function NewProviderLoginSheet({
 }) {
   const { t } = useLingui();
   const styles = useThemedStyles(createStyles);
-  const items = (connection?.items ?? []).filter((item) => itemHttpsSites(item.urls).length > 0);
-  const [itemId, setItemId] = useState("");
-  const item = items.find((entry) => entry.id === itemId) ?? items[0];
-  const sites = item ? itemHttpsSites(item.urls) : [];
-  const [site, setSite] = useState("");
-  const chosenSite = sites.includes(site) ? site : sites[0];
-  const [title, setTitle] = useState("");
-  const [note, setNote] = useState("");
+  const { items, item, sites, chosenSite, setItemId, setSite, title, setTitle, note, setNote } =
+    useProviderLoginDraft(connection);
   const ready = Boolean(connection && item && chosenSite);
   const creating = useSave({
     target,

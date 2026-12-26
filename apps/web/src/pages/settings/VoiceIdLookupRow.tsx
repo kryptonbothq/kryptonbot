@@ -1,8 +1,9 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { Trans, useLingui } from "@lingui/react/macro";
+
+import { useVoiceIdLookup } from "@krypton/chat-ui/voice-settings";
 import type { SettingsScope, VoiceInfo } from "@krypton/contracts";
 import { Button, Disclosure, Input } from "@krypton/ui-web";
-import { useRef, useState } from "react";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { useSpaceRpc } from "../../lib/query/space-rpc";
 import { errorText } from "../../lib/query/user-error";
 import { isComposingKey } from "../shell/shell-shortcuts";
@@ -22,41 +23,23 @@ export function VoiceIdLookupRow({
 }) {
   const { t } = useLingui();
   const rpc = useSpaceRpc();
-  const [open, setOpen] = useState(false);
-  const [voiceIdInput, setVoiceIdInput] = useState("");
-  const [checking, setChecking] = useState(false);
-  const [found, setFound] = useState<VoiceInfo | null>(null);
-  const requestRef = useRef(0);
-  const busy = disabled || checking;
-
-  async function lookupVoice() {
-    const id = voiceIdInput.trim();
-    if (!id || busy) return;
-    const request = ++requestRef.current;
-    onError(null);
-    setFound(null);
-    setChecking(true);
-    try {
-      const voice = await rpc.voice.lookupVoice({ scope, provider, voiceId: id });
-      if (request === requestRef.current) setFound(voice);
-    } catch (err) {
-      if (request === requestRef.current) {
-        onError(errorText(err, t`Could not find a voice with that ID`));
-      }
-    } finally {
-      if (request === requestRef.current) setChecking(false);
-    }
-  }
-
-  async function confirmVoice() {
-    if (!found || busy) return;
-    if (await onConfirm(found)) {
-      setFound(null);
-      setVoiceIdInput("");
-      setOpen(false);
-    }
-  }
-
+  const {
+    open,
+    setOpen,
+    voiceIdInput,
+    changeVoiceId,
+    checking,
+    found,
+    busy,
+    lookupVoice,
+    confirmVoice,
+  } = useVoiceIdLookup({
+    disabled,
+    onConfirm,
+    onError,
+    errorMessage: (err) => errorText(err, t`Could not find a voice with that ID`),
+    lookup: (id) => rpc.voice.lookupVoice({ scope, provider, voiceId: id }),
+  });
   return (
     <Disclosure
       className="mt-3 text-body-sm leading-[1.5] text-muted-foreground"
@@ -75,10 +58,7 @@ export function VoiceIdLookupRow({
               value={voiceIdInput}
               disabled={busy}
               placeholder={t`Paste a voice ID`}
-              onChange={(event) => {
-                setVoiceIdInput(event.target.value);
-                setFound(null);
-              }}
+              onChange={(event) => changeVoiceId(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key !== "Enter" || isComposingKey(event.nativeEvent)) return;
                 event.preventDefault();

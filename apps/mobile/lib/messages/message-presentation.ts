@@ -2,7 +2,11 @@
 import type { MessageBlock } from "@krypton/contracts";
 import { AGENT_IMPORT_ASK_ACTION_ID } from "@krypton/contracts";
 import { isRetiredImportSetup, isToolActivityBlock } from "@krypton/core";
-import { MAX_QUOTABLE_SOURCE_LENGTH, visibleTextFromMarkdown } from "@krypton/core/message-quote";
+import {
+  MAX_QUOTABLE_SOURCE_LENGTH,
+  visibleTextFromMarkdown,
+  visibleUserText,
+} from "@krypton/core/message-quote";
 
 export function isCenteredAgentEvent(blocks: readonly MessageBlock[]): boolean {
   return blocks.some(
@@ -164,7 +168,8 @@ export function quotableMessageSegments(
       segments.length = 0;
       break;
     }
-    const text = role === "user" ? block.text : visibleTextFromMarkdown(block.text);
+    const text =
+      role === "user" ? visibleUserText(block.text) : visibleTextFromMarkdown(block.text);
     if (text.trim()) segments.push(text);
   }
   let byRole = quotableSegmentsCache.get(blocks);

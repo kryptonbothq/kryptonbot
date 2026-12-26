@@ -1,6 +1,6 @@
+import { canShareWithOrganization } from "@krypton/core";
 import { ph } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { canShareWithOrganization } from "@krypton/core";
 import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
@@ -59,9 +59,11 @@ function SkillEditor({ id }: { id?: string }) {
       });
       return null;
     },
+    write: (saved, _content, set) => {
+      if (saved) return set(skillRead.queryKey, () => saved);
+    },
     onSaved: (saved) => {
-      if (saved) queryClient.setQueryData(skillRead.queryKey, saved);
-      else router.back();
+      if (!saved) router.back();
     },
     onFailed: (failure) => announceToScreenReader(saveFailure(failure)),
   });

@@ -1,20 +1,21 @@
 // Modified for the Krypton fork, October 2026: every row numbered by priority, Move up and Move
 // down on each. November 2026: every row has an on/off switch; an off row is dimmed and skipped.
 import type { MenuAction } from "@expo/ui/community/menu";
-import { ph } from "@lingui/core/macro";
-import { useLingui } from "@lingui/react/macro";
 import type { ModelCatalogEntry, ModelCredential } from "@krypton/contracts";
 import { canonicalPiProviderId, modelConnectionNames } from "@krypton/contracts";
+import { daysUntilSignInExpiry } from "@krypton/core";
 import { localizeModelEntry } from "@krypton/i18n/model-provider";
+import { ph } from "@lingui/core/macro";
+import { useLingui } from "@lingui/react/macro";
+import { useRef } from "react";
+import type { ViewInstance } from "react-native";
+import { Alert, Platform, StyleSheet, Text, View } from "react-native";
 import { useConfirmModelDisconnect } from "../../lib/models/model-disconnect";
 import { renameLabel } from "../../lib/models/rename-label";
-import { SettingsGroup, SettingsRow } from "../settings/settings-group";
-import { useRef } from "react";
-import { Alert, Platform, StyleSheet, Text, View } from "react-native";
-import type { ViewInstance } from "react-native";
 import { native, useThemedStyles } from "../../lib/native/native";
 import { NativeSwitch } from "../native/native-switch";
 import { ProviderLogoTile } from "../provider-logo-tile";
+import { SettingsGroup, SettingsRow } from "../settings/settings-group";
 import { RowMenu } from "./model-role-settings";
 
 /** `order` with the row at `from` moved one place up (-1) or down (1). */
@@ -122,6 +123,13 @@ export function ModelProviders({
         ]
       : [];
 
+  const expiryDetail = (expiresAt: string) => {
+    const days = daysUntilSignInExpiry(expiresAt);
+    if (days <= 0) return t`Ends today`;
+    if (days === 1) return t`Ends tomorrow`;
+    return t`Ends in ${ph({ days })} days`;
+  };
+
   function act(credential: ModelCredential, name: string, id: string, position: number) {
     if (id === "up" || id === "down") saveOrder(moveRow(order, position, id === "up" ? -1 : 1));
     else if (id === "manage") onManage(credential);
@@ -169,9 +177,11 @@ export function ModelProviders({
             : undefined,
           credential.reconnectRequired
             ? t`Sign in again`
-            : name.startsWith(provider)
-              ? undefined
-              : provider,
+            : credential.signInExpiresAt
+              ? expiryDetail(credential.signInExpiresAt)
+              : name.startsWith(provider)
+                ? undefined
+                : provider,
           isPrimary(credential) ? t`Primary` : undefined,
         ]
           .filter(Boolean)
@@ -186,7 +196,7 @@ export function ModelProviders({
           ...moves(position),
           ...(credential.authKind !== "oauth"
             ? [{ id: "manage", title: t`Replace API key`, image: "key" as const }]
-            : credential.reconnectRequired
+            : credential.reconnectRequired || credential.signInExpiresAt
               ? [{ id: "manage", title: t`Sign in again`, image: "arrow.clockwise" as const }]
               : []),
           {

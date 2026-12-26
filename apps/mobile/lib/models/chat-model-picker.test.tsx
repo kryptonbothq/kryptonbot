@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
-import { i18n } from "@lingui/core";
 import { deferred } from "@krypton/core/test-async";
+import { i18n } from "@lingui/core";
 import { notifyManager } from "@tanstack/react-query";
 import type { CSSProperties, ReactNode, Ref } from "react";
 import { act, createElement, useEffect, useImperativeHandle } from "react";
@@ -124,7 +124,6 @@ vi.mock("react-native-safe-area-context", () => ({
 vi.mock("../layout/floating-header", () => ({ useFloatingHeaderInset: () => mocks.headerInset }));
 vi.mock("expo-clipboard", () => ({ setStringAsync: mocks.copyCode }));
 vi.mock("expo-web-browser", () => ({ openBrowserAsync: mocks.openBrowser }));
-vi.mock("expo-modules-core", () => ({ requireOptionalNativeModule: () => null }));
 vi.mock("../appearance/appearance", () => ({ mobileTokens: () => ({}) }));
 vi.mock("../messages/message-action-sheet", () => ({ presentMessageActionSheet: vi.fn() }));
 vi.mock("../notifications/live-notifications", () => ({
@@ -1366,19 +1365,25 @@ describe("model role lists", () => {
     expect(roleSaves()).toEqual([{ backups: [pinned(4)] }]);
   });
 
-  it("replaces a row in place from the picker", async () => {
-    mocks.primary = model(1);
+  it("replaces a fallback in place without offering the primary or other fallbacks", async () => {
+    mocks.primary = pinned(1);
     mocks.backups = [model(2), model(3)];
     await renderModels();
     act(() => rowButton("Main model", "Model 2").click());
     expect(mocks.setOptions).toHaveBeenCalledWith({ title: "Main model" });
+    const names = pickerRows().map((row) => row.textContent);
+    expect(names).not.toContain("Model 1");
+    expect(names).not.toContain("Model 3");
     expect(
       pickerRows()
         .filter((row) => row.getAttribute("aria-selected") === "true")
         .map((row) => row.textContent),
     ).toEqual(["Model 2"]);
-    searchModels("vendor/model-5e");
-    await act(async () => pickerRows()[0]!.click());
+    await act(async () =>
+      pickerRows()
+        .find((row) => row.textContent === "Model 5")!
+        .click(),
+    );
     expect(roleSaves()).toEqual([{ backups: [pinned(5), model(3)] }]);
   });
 

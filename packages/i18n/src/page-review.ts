@@ -1,12 +1,14 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { ph, t } from "@lingui/core/macro";
+
 import type { PageComment, PageVisibility } from "@krypton/contracts";
+import { ph, t } from "@lingui/core/macro";
 
 export function unavailablePageReviewText() {
   return t`This page may not be shared with your account, or the link may be outdated. Ask the sender to check your access and the link.`;
 }
 
-export function pageSharingLabel(visibility?: PageVisibility) {
+export function pageSharingLabel(visibility?: PageVisibility, spaceWide = false) {
+  if (visibility === "people" && spaceWide) return t`Everyone in this Space`;
   if (visibility === "people") return t`Specific people`;
   if (visibility === "link") return t`Shared`;
   return undefined;

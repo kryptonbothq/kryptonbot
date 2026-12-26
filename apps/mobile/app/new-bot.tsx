@@ -3,15 +3,14 @@
 // preset's card. Custom creates the bot directly; a preset goes to Chief, which picks the model.
 // Custom asks for the name and look as web does (shared bot look picker, the account's avatar set).
 
+import { useNewBotLook } from "@krypton/chat-ui/settings";
 import type { BotAvatarSet } from "@krypton/contracts";
 import { BOT_NAME_MAX_LENGTH, memberLimits, resolveBotAvatarSet } from "@krypton/contracts";
 import {
   existingBotsForSpace,
-  newBotLook,
   newBotLookInput,
   newBotPreviewIdentity,
   ORGANIC_PREVIEW_IDENTITIES,
-  reseedBotLook,
 } from "@krypton/core";
 import { i18n } from "@lingui/core";
 import { ph } from "@lingui/core/macro";
@@ -41,10 +40,10 @@ import { errorText } from "../lib/api/user-error";
 import type { InboxBotOutcome } from "../lib/inbox/create-inbox-bot";
 import { askForModelBeforeFirstBot, createInboxBot } from "../lib/inbox/create-inbox-bot";
 import { openChatFromInbox } from "../lib/inbox/inbox-changes";
+import { useCreationSpace } from "../lib/inbox/use-creation-space";
 import { createFromScreen, DEFAULT_BOT_NAME, presetTiles } from "../lib/krypton-create-bot";
 import type { KryptonPreset, MarketplaceBot } from "../lib/krypton-marketplace";
 import { isChiefPreset, looseRpc, presetAppNames } from "../lib/krypton-marketplace";
-import { useCreationSpace } from "../lib/inbox/use-creation-space";
 import { useSideInsets } from "../lib/layout/side-insets";
 import { native, useMobileTokens } from "../lib/native/native";
 import { accountRpcQuery, queryClient, rpcQuery, useSave } from "../lib/query/query";
@@ -87,19 +86,7 @@ export default function NewBot() {
     spaces,
     queryClient.getQueryData(rpcQuery("bots/list", undefined, spaceId).queryKey),
   );
-  const [look, setLook] = useState(() => newBotLook(targetBots));
-  const userPickedLook = useRef(false);
-  const lookSpace = useRef(spaceId);
-  const hadBots = useRef(targetBots.length > 0);
-  useEffect(() => {
-    if (userPickedLook.current) return;
-    const spaceChanged = spaceId !== lookSpace.current;
-    const botsArrived = !hadBots.current && targetBots.length > 0;
-    if (!spaceChanged && !botsArrived) return;
-    lookSpace.current = spaceId;
-    hadBots.current = targetBots.length > 0;
-    setLook((current) => reseedBotLook(current, targetBots));
-  }, [spaceId, targetBots]);
+  const { look, pickLook } = useNewBotLook(spaceId, targetBots);
   // Once the screen is gone, a creation still in flight must not open the chat.
   const gone = useRef(false);
   // Set with the Create tap: the header's Cancel can still be the one rendered before it.
@@ -397,10 +384,11 @@ export default function NewBot() {
               <BotAvatar color={look.color} identity={identity} avatarSet={avatarSet} size={96} />
             )}
           </View>
-          {spaces.length > 1 ? (
+          {spaces.length > 1 || (targetMissing && spaces.length === 1) ? (
             <View style={{ marginHorizontal: 20 }}>
               <MenuPicker
                 label={t`Space`}
+                placeholder={t`Select`}
                 choices={spaces.map((space) => ({ key: space.id, label: space.name }))}
                 value={spaceId ?? ""}
                 onChange={setSpaceId}
@@ -439,14 +427,7 @@ export default function NewBot() {
                 organicIdentities={ORGANIC_PREVIEW_IDENTITIES}
                 avatarSet={avatarSet}
                 disabled={pending}
-                onChange={(color, picked) => {
-                  userPickedLook.current = true;
-                  setLook((current) => ({
-                    ...current,
-                    color,
-                    identity: picked ?? current.identity,
-                  }));
-                }}
+                onChange={pickLook}
               />
             </View>
           )}

@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
-import { i18n } from "@lingui/core";
+
 import type {
   MediaModelsView,
   ModelCatalogEntry,
   ModelCredential,
   ModelRoleView,
 } from "@krypton/contracts";
-
 import { MAX_MODEL_CONTEXT_WINDOW, MAX_MODEL_MAX_TOKENS } from "@krypton/contracts";
 import { deferred } from "@krypton/core/test-async";
+import { i18n } from "@lingui/core";
 import { notifyManager } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { act, createElement, useEffect } from "react";
@@ -365,6 +365,7 @@ vi.mock("react-native", () => {
       placeholder,
       value,
       onChangeText,
+      editable,
       secureTextEntry,
       maxLength,
     }: {
@@ -372,6 +373,7 @@ vi.mock("react-native", () => {
       placeholder?: string;
       value: string;
       onChangeText: (value: string) => void;
+      editable?: boolean;
       secureTextEntry?: boolean;
       maxLength?: number;
     }) =>
@@ -380,6 +382,7 @@ vi.mock("react-native", () => {
         placeholder,
         value,
         maxLength,
+        disabled: editable === false,
         type: secureTextEntry ? "password" : "text",
         onInput: (event: { currentTarget: HTMLInputElement }) =>
           onChangeText(event.currentTarget.value),
@@ -1071,6 +1074,28 @@ describe("a model's own settings", () => {
     }
   });
 
+  it("waits for the returning read before accepting edits or saving the previous draft", async () => {
+    await change("Maximum output tokens", "8192");
+    focus.on = false;
+    await show();
+    const release = hold();
+    focus.on = true;
+    await show();
+    try {
+      expect(field("Context limit")?.disabled).toBe(true);
+      expect(headerSave()?.disabled).toBe(true);
+      const high = [...container.querySelectorAll("button")].find(
+        (button) => button.textContent === "High",
+      )!;
+      await act(async () => high.click());
+      expect(high.getAttribute("aria-pressed")).toBe("false");
+    } finally {
+      await release();
+    }
+    expect(field("Context limit")?.disabled).toBe(false);
+    expect(headerSave()).toBeUndefined();
+  });
+
   it("reads the settings again on return to the screen, and starts again from what is saved", async () => {
     await change("Maximum output tokens", "8192");
     const readsBefore = reads();
@@ -1487,3 +1512,57 @@ it("leaves organization models out of the account's list while the Space keeps i
   });
   expect(container.textContent).not.toContain("Shared");
 });
+
+it.each(["options", "connection"])(
+  "refreshes an open image picker after losing its %s",
+  async (loss) => {
+    saved.roleSettings = {
+      primary: {
+        provider: "openai-compatible",
+        modelId: "model-fixture",
+        credentialId: "credential-fixture",
+      },
+      backups: [],
+      seesImages: false,
+    };
+    saved.media.image = {
+      options: [
+        {
+          credentialId: "credential-fixture",
+          modelId: "draw",
+          label: "Draw",
+          provider: "openai-compatible",
+          connectionLabel: "Work",
+        },
+      ],
+      selected: null,
+    };
+    await remount(async () => {
+      await act(async () => root.render(createElement(Models)));
+    });
+    const row = (label: string) =>
+      [...container.querySelectorAll("button")].find((button) =>
+        button.textContent?.includes(label),
+      )!;
+    await act(async () => row("More models").click());
+    await act(async () => row("None").click());
+    const route = push.mock.calls.at(-1)![0] as { params: { requestId: string } };
+    const { requestId } = route.params;
+    expect(modelPickerRequest(requestId)?.choices).toHaveLength(1);
+    focus.on = false;
+    try {
+      await act(async () => root.render(createElement(Models)));
+      if (loss === "connection") saved.firstPicker = "quick";
+      saved.media = { ...saved.media, image: { options: [], selected: null } };
+      await act(async () => {
+        for (const listener of [...preferenceListeners]) await listener();
+      });
+      expect(container.textContent).not.toContain("More models");
+      expect(modelPickerRequest(requestId)?.choices).toEqual([]);
+    } finally {
+      focus.on = true;
+      await act(async () => root.render(createElement(Models)));
+    }
+    expect(modelPickerRequest(requestId)).toBeUndefined();
+  },
+);

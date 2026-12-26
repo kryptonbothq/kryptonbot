@@ -1,10 +1,10 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { randomUUID } from "node:crypto";
 import type {
-  LiveConsent,
   KryptonDesktopPointAskState,
   KryptonDesktopPointBot,
   KryptonDesktopPointSource,
+  LiveConsent,
 } from "@krypton/contracts";
 import { abortableDelay, deadlineSignal } from "@krypton/core";
 import { bestEffort, getLogger } from "@krypton/logging";
@@ -792,13 +792,14 @@ export function createPointController(host: PointHost) {
         fill: backend?.fill,
       };
       if (liveLaunch) {
-        target.session = async (signal, switchTo) => {
+        target.session = async (signal, switchTo, botName) => {
           if (host.locked() || controller.signal.aborted || signal.aborted) return;
           if (switchTo) {
             const previous = currentWindow;
             const next = await backend?.switchApp?.(
               switchTo,
               AbortSignal.any([signal, target.signal]),
+              botName,
             );
             if (
               !next ||

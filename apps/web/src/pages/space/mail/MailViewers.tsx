@@ -1,6 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { Trans, useLingui } from "@lingui/react/macro";
+
 import type { MailLabelDto, MailMailboxDto, MailThreadDetailDto } from "@krypton/contracts";
+import { formatMailTimestamp } from "@krypton/core";
 import {
   Badge,
   Button,
@@ -22,6 +23,7 @@ import {
   Textarea,
   toast,
 } from "@krypton/ui-web";
+import { Trans, useLingui } from "@lingui/react/macro";
 import {
   Archive,
   ArchiveRestore,
@@ -33,32 +35,13 @@ import {
   Tag,
 } from "lucide-react";
 import type { RefObject } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { IconTooltip } from "../../../components/IconTooltip";
 import { WindowChrome } from "../../../components/WindowChrome";
 import { desktopBridge } from "../../../lib/platform/desktop";
 import { useSave } from "../../../lib/query/query";
 import { EmailBodyFrame } from "./EmailBodyFrame";
 import { parseRecipientInput } from "./recipient-input";
-
-export function formatMailTimestamp(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  const now = new Date();
-  const sameDay =
-    date.getFullYear() === now.getFullYear() &&
-    date.getMonth() === now.getMonth() &&
-    date.getDate() === now.getDate();
-  if (sameDay) {
-    return date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-  }
-  const sameYear = date.getFullYear() === now.getFullYear();
-  return date.toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    ...(sameYear ? {} : { year: "numeric" }),
-  });
-}
 
 export function ThreadViewer({
   detail,
@@ -335,6 +318,7 @@ export function ComposeMailDialog({
   onSent: () => void;
 }) {
   const { t } = useLingui();
+  const fieldId = useId();
   const [mailboxId, setMailboxId] = useState(defaultMailboxId);
   const [toRaw, setToRaw] = useState("");
   const [ccRaw, setCcRaw] = useState("");
@@ -394,10 +378,11 @@ export function ComposeMailDialog({
           <FieldGroup>
             {mailboxes.length > 1 ? (
               <Field>
-                <FieldLabel>
+                <FieldLabel htmlFor={`${fieldId}-from`}>
                   <Trans>From</Trans>
                 </FieldLabel>
                 <OptionSelect
+                  id={`${fieldId}-from`}
                   value={mailboxId}
                   onValueChange={setMailboxId}
                   options={mailboxes.map((m) => ({
@@ -408,10 +393,11 @@ export function ComposeMailDialog({
               </Field>
             ) : null}
             <Field>
-              <FieldLabel>
+              <FieldLabel htmlFor={`${fieldId}-to`}>
                 <Trans>To</Trans>
               </FieldLabel>
               <Input
+                id={`${fieldId}-to`}
                 value={toRaw}
                 onChange={(event) => setToRaw(event.target.value)}
                 placeholder="name@example.com"
@@ -419,30 +405,33 @@ export function ComposeMailDialog({
               />
             </Field>
             <Field>
-              <FieldLabel>
+              <FieldLabel htmlFor={`${fieldId}-cc`}>
                 <Trans>Cc</Trans>
               </FieldLabel>
               <Input
+                id={`${fieldId}-cc`}
                 value={ccRaw}
                 onChange={(event) => setCcRaw(event.target.value)}
                 placeholder={t`Optional`}
               />
             </Field>
             <Field>
-              <FieldLabel>
+              <FieldLabel htmlFor={`${fieldId}-subject`}>
                 <Trans>Subject</Trans>
               </FieldLabel>
               <Input
+                id={`${fieldId}-subject`}
                 value={subject}
                 onChange={(event) => setSubject(event.target.value)}
                 required
               />
             </Field>
             <Field>
-              <FieldLabel>
+              <FieldLabel htmlFor={`${fieldId}-message`}>
                 <Trans>Message</Trans>
               </FieldLabel>
               <Textarea
+                id={`${fieldId}-message`}
                 rows={6}
                 value={text}
                 onChange={(event) => setText(event.target.value)}

@@ -8,12 +8,12 @@ export function formatSkillsCatalogInstruction(entries: SkillCatalogEntry[]): st
   if (entries.length === 0) return undefined;
   const lines = entries.map(skillCatalogLine).join("\n");
   return [
-    "Available skills (reusable how-to recipes, not account-specific routines):",
+    "Available skills (reusable how-to recipes):",
     lines,
     "When a skill matches the user's request, call skill_read for that name and follow it immediately instead of improvising.",
     "Users run a skill with /Name; a routine prompt that mentions @Name loads it at fire time.",
     // Krypton fork: skills change only when asked or when the space's team rules allow it.
-    "Create or change a skill only when the user asks or the space's team rules allow it, for a procedure that already worked on real tasks. After creating one, mention /Name so the user can open it. skill_update and skill_delete only change user-created skills.",
+    "Create, patch, or update user-created skills (and their supporting files) with skill_manage only when the user asks or the space's team rules allow it, for a procedure that already worked on real tasks or to fix outdated steps. After creating one, mention /Name so the user can open it. skill_manage and skill_delete only change user-created skills.",
   ].join("\n");
 }
 

@@ -1,5 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { t } from "@lingui/core/macro";
+
 import type {
   CalendarEvent,
   CalendarInfo,
@@ -8,6 +8,7 @@ import type {
   CalendarResponse,
 } from "@krypton/contracts";
 import { CalendarResults } from "@krypton/contracts";
+import { t } from "@lingui/core/macro";
 import type { ExpoCalendar as AndroidCalendar, ExpoCalendarEvent } from "expo-calendar";
 import { requireOptionalNativeModule } from "expo-modules-core";
 import { Alert, Platform } from "react-native";
@@ -40,15 +41,22 @@ const apple = () => requireOptionalNativeModule<AppleCalendar>("KryptonCalendar"
 type Prepared = { perform: () => Promise<CalendarResponse> } | CalendarResponse;
 const ok = (data: unknown): CalendarResponse => ({ status: "ok", data });
 const unavailable: CalendarResponse = { status: "unavailable" };
+const deviceAccountFallback = "On this device";
 
 function androidInfo(calendar: AndroidCalendar): CalendarInfo {
+  // expo-calendar's Android records can carry null for these fields even though its TypeScript
+  // declarations say they are present.
+  const sourceName = calendar.source?.name?.trim();
+  const ownerAccount = calendar.ownerAccount?.trim();
+  const accountName = sourceName || ownerAccount || deviceAccountFallback;
+  const timeZone = calendar.timeZone?.trim();
   return {
     source: "device",
-    accountId: JSON.stringify([calendar.source.type, calendar.source.name]),
+    accountId: JSON.stringify([calendar.source?.type?.trim() || "device", accountName]),
     calendarId: calendar.id,
-    name: calendar.title,
-    accountName: calendar.source.name,
-    timeZone: calendar.timeZone,
+    name: calendar.title?.trim() || calendar.name?.trim() || accountName,
+    accountName,
+    ...(timeZone ? { timeZone } : {}),
     writable: calendar.allowsModifications,
   };
 }

@@ -1,9 +1,12 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
-import { ph } from "@lingui/core/macro";
-import { useLingui } from "@lingui/react/macro";
-import type { ComputerUpdate } from "@krypton/contracts";
-import { COMPUTER_UPDATE_STAGES } from "@krypton/contracts";
+
 import { computerUpdateNeedsAttention, computerUpdateStages } from "@krypton/core";
+import {
+  computerRecoveryMessage,
+  computerUpdateLabels,
+  computerUpdateTitle,
+} from "@krypton/i18n/computer-usage";
+import { useLingui } from "@lingui/react/macro";
 import { usePathname } from "expo-router";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import {
@@ -48,25 +51,7 @@ export function ComputerUpdateProgress() {
   useEffect(() => (authenticated ? computerUpdates.watch() : undefined), [authenticated]);
   // Updates are read only when the live stream signals, so it stays open wherever this shows.
   useLiveStream(authenticated);
-  const labels = [
-    t`Getting ready`,
-    t`Saving your workspace`,
-    t`Recreating the computer`,
-    t`Restoring your workspace`,
-    t`Reconnecting`,
-  ];
-  const title = (update: ComputerUpdate) =>
-    computerUpdateNeedsAttention(update)
-      ? update.action === "recover"
-        ? t`Recovery failed`
-        : t`Update failed`
-      : update.action === "recover"
-        ? update.mode === "team"
-          ? t`Recovering Team Computer`
-          : t`Recovering ${ph({ name: update.name })}’s Computer`
-        : update.mode === "team"
-          ? t`Updating Team Computer`
-          : t`Updating ${ph({ name: update.name })}’s Computer`;
+  const labels = computerUpdateLabels();
   const selected = updates.find((item) => item.id === openId);
   if (!authenticated) return null;
   return (
@@ -92,9 +77,9 @@ export function ComputerUpdateProgress() {
                 <ActivityIndicator color={tokens.foreground} />
               ) : null}
               <View>
-                <Text style={{ color: tokens.foreground }}>{title(update)}</Text>
+                <Text style={{ color: tokens.foreground }}>{computerUpdateTitle(update)}</Text>
                 <Text style={[styles.secondary, { color: tokens.mutedForeground }]}>
-                  {labels[COMPUTER_UPDATE_STAGES.indexOf(update.stage)]}
+                  {labels[update.stage]}
                 </Text>
               </View>
             </GlassSurface>
@@ -120,13 +105,11 @@ export function ComputerUpdateProgress() {
             ]}
           >
             <Text accessibilityRole="header" style={[styles.title, { color: tokens.foreground }]}>
-              {title(selected)}
+              {computerUpdateTitle(selected)}
             </Text>
             {computerUpdateNeedsAttention(selected) ? (
               <Text style={{ color: tokens.mutedForeground }}>
-                {selected.status === "interrupted"
-                  ? t`Recovery is unavailable until the previous operation has stopped.`
-                  : t`Recovery restores the last saved workspace. Unsaved work may be lost.`}
+                {computerRecoveryMessage(selected)}
               </Text>
             ) : (
               computerUpdateStages(selected.action).map((stage, index) => {
@@ -149,7 +132,7 @@ export function ComputerUpdateProgress() {
                         color: index === current ? tokens.foreground : tokens.mutedForeground,
                       }}
                     >
-                      {labels[COMPUTER_UPDATE_STAGES.indexOf(stage)]}
+                      {labels[stage]}
                     </Text>
                   </View>
                 );

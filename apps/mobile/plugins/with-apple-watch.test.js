@@ -66,7 +66,7 @@ it("embeds one watch app with the correct sources, icon, and companion identity"
     expect(embed[0].files).toHaveLength(1);
     const sources = target.buildPhases.find(({ comment }) => comment === "Sources");
     expect(regenerated.hash.project.objects.PBXSourcesBuildPhase[sources.value].files).toHaveLength(
-      13,
+      14,
     );
 
     const watchSigning = config.expo.extra.eas.build.experimental.ios.appExtensions.find(
@@ -81,7 +81,9 @@ it("embeds one watch app with the correct sources, icon, and companion identity"
         config.expo.ios.bundleIdentifier,
       );
       // A display name with a space must stay quoted or CocoaPods cannot read the project.
-      expect(buildSettings.INFOPLIST_KEY_CFBundleDisplayName).toBe(JSON.stringify(config.expo.name));
+      expect(buildSettings.INFOPLIST_KEY_CFBundleDisplayName).toBe(
+        JSON.stringify(config.expo.name),
+      );
       expect(buildSettings.PRODUCT_BUNDLE_IDENTIFIER.replaceAll('"', "")).toBe(
         watchSigning.bundleIdentifier,
       );

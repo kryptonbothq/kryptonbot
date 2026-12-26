@@ -1,12 +1,13 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { t } from "@lingui/core/macro";
+
 import type {
   Bot,
-  PointSourceInput,
   KryptonDesktopPointAsk,
   KryptonDesktopPointAskState,
+  PointSourceInput,
 } from "@krypton/contracts";
 import { bestEffort } from "@krypton/logging/best-effort";
+import { t } from "@lingui/core/macro";
 import type { uploadArtifactFile } from "../../../lib/pages/artifact-open";
 import { decodeArtifactBase64 } from "../../../lib/pages/artifact-open";
 
@@ -21,12 +22,20 @@ export function pointStateFeed(
   setState: (state: KryptonDesktopPointAskState) => void,
 ) {
   let live = true;
+  let request = 0;
   function receive(next: KryptonDesktopPointAskState) {
     if (!live || next.session < latest.current.session) return;
+    request++;
     latest.current = next;
     setState(next);
   }
-  const read = () => void bridge.state().then((now) => now && receive(now));
+  const read = () => {
+    const id = ++request;
+    const before = latest.current;
+    void bridge.state().then((now) => {
+      if (now && id === request && before === latest.current) receive(now);
+    });
+  };
   const off = bridge.onState(receive);
   document.addEventListener("visibilitychange", read);
   window.addEventListener("focus", read);

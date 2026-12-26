@@ -1,7 +1,8 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import type { KryptonDesktopPointAskState } from "@krypton/contracts";
+import { deferred } from "@krypton/core/test-async";
 import { expect, it, vi } from "vitest";
-import { pointSendInput } from "./point-ask-send";
+import { pointSendInput, pointStateFeed } from "./point-ask-send";
 
 const source = { app: "Maps", role: "region", label: "Maps" } as const;
 const crop = "data:image/png;base64,AA==";
@@ -56,4 +57,29 @@ it("keeps a replayed crop when the chat changed during the retry", async () => {
   const { upload, remove, send } = sender(undefined, 1);
   expect(await send(["a"], () => !upload.mock.calls.length)).toBeUndefined();
   expect(remove).not.toHaveBeenCalled();
+});
+
+it.each(["push", "focus"])("ignores a composing read after a newer %s update", async (via) => {
+  vi.stubGlobal("window", new EventTarget());
+  vi.stubGlobal("document", new EventTarget());
+  const initial = picked(["a"]);
+  const latest = { current: initial as KryptonDesktopPointAskState };
+  const panel: KryptonDesktopPointAskState = { ...initial, phase: "panel", sources: [] };
+  const read = deferred<KryptonDesktopPointAskState>();
+  const onState = vi.fn((_listener: (state: KryptonDesktopPointAskState) => void) => () => {});
+  const state = vi.fn(async () => panel).mockReturnValueOnce(read.promise);
+  const bridge = { state, onState, sent: async () => {} };
+  const render = vi.fn();
+  const stop = pointStateFeed({ bridge, latest, initial }, render);
+  try {
+    if (via === "push") onState.mock.calls[0]![0](panel);
+    else window.dispatchEvent(new Event("focus"));
+    read.resolve(initial);
+    await read.promise;
+    expect(latest.current).toEqual(panel);
+    expect(render).toHaveBeenCalledTimes(1);
+  } finally {
+    stop();
+    vi.unstubAllGlobals();
+  }
 });

@@ -1,6 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { randomUUID } from "node:crypto";
 import { COMPUTER_START_FAILED_ERROR } from "@krypton/contracts";
+import { MODEL_SIGN_IN_EXPIRED_ERROR } from "@krypton/core";
 import type { PrismaClient } from "@krypton/db";
 import { asSystem, createDb, provisionMessagingIdentity, runAsSystem } from "@krypton/db";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -182,5 +183,16 @@ describePostgres("pausing a routine whose runs keep failing (PostgreSQL)", () =>
     await system.routine.update({ where: { id: routine.id }, data: { active: true } });
     await system.routine.update({ where: { id: routine.id }, data: { active: false } });
     expect(await lastRunErrors()).toEqual(new Map());
+  });
+
+  it("pauses on the first failure when the model sign-in expired", async () => {
+    const { deps, fail, read, pauseMessages } = await fixture();
+    await fail(MODEL_SIGN_IN_EXPIRED_ERROR);
+    expect(await read()).toEqual({ active: false, nextRunAt: null });
+    expect(deps.events.publishSpaceChange).toHaveBeenCalledTimes(1);
+    expect(await pauseMessages()).toBe(1);
+
+    await fail(MODEL_SIGN_IN_EXPIRED_ERROR);
+    expect(await pauseMessages()).toBe(1);
   });
 });

@@ -11,7 +11,6 @@ import {
   mcpAppCsp,
   mcpAppDocument,
 } from "@krypton/core";
-import { cn } from "@krypton/ui-web";
 import { useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -20,7 +19,7 @@ import type { ArtifactTarget } from "../../lib/pages/artifact-open";
 import { fetchArtifactBytes } from "../../lib/pages/artifact-open";
 import { useAppTheme, useMedia } from "../../lib/pages/pages";
 import { useEventListener } from "../../lib/use-event-listener";
-import { BuiCard } from "../ai/primitives";
+import { MCP_APP_LOADING_HEIGHT, McpAppFrame } from "./McpAppFrame";
 
 type AppBlock = Extract<MessageBlock, { kind: "app" }>;
 
@@ -165,23 +164,9 @@ export function McpAppCard({ block, target }: { block: AppBlock; target: Artifac
   useTimeout(() => setFailed(true), !appDocument || started ? null : START_TIMEOUT_MS, appDocument);
 
   if (html.isError || failed) return null;
-  const bordered = block.prefersBorder !== false;
   return (
-    <div
-      ref={box}
-      className={cn("w-[552px] max-w-full", empty && "h-0 overflow-hidden")}
-      inert={empty}
-      data-testid="mcp-app"
-    >
-      <div className="mb-1.5 px-1 text-label text-muted-foreground" dir="auto">
-        {block.server}
-      </div>
-      <BuiCard
-        className={cn(
-          "overflow-hidden",
-          bordered ? "border border-border" : "rounded-none bg-transparent",
-        )}
-      >
+    <>
+      <McpAppFrame ref={box} block={block} empty={empty} loading={!started}>
         {appDocument ? (
           <iframe
             ref={frame}
@@ -195,15 +180,13 @@ export function McpAppCard({ block, target }: { block: AppBlock; target: Artifac
                 "*",
               )
             }
-            style={{ height: started && height ? height : MIN_HEIGHT * 2 }}
+            style={{ height: started && height ? height : MCP_APP_LOADING_HEIGHT }}
             // The shell declares no colour scheme; matching it keeps the frame see-through.
             className="block w-full border-0 [color-scheme:light]"
           />
-        ) : (
-          <div style={{ height: MIN_HEIGHT * 2 }} />
-        )}
-      </BuiCard>
+        ) : undefined}
+      </McpAppFrame>
       {dialog}
-    </div>
+    </>
   );
 }

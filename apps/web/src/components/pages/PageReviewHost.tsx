@@ -1,19 +1,26 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { Trans, useLingui } from "@lingui/react/macro";
+
 import type { PageReview, PageSectionAnchor } from "@krypton/contracts";
 import { pageReviewPath } from "@krypton/contracts";
 import type { PageReviewSections, PageSelection } from "@krypton/core";
 import { followStream, pageReviewContent } from "@krypton/core";
 import { unavailablePageReviewText } from "@krypton/i18n/page-review";
 import { Button, Dialog, DialogContent, DialogTitle, Spinner } from "@krypton/ui-web";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { pageHeader } from "../../lib/pages/page-header";
 import { usePageStateSaver } from "../../lib/pages/page-state";
-import { useMedia, usePageDocument, useReviewedPageContent } from "../../lib/pages/pages";
+import {
+  useMedia,
+  usePageDocument,
+  usePageLists,
+  useReviewedPageContent,
+} from "../../lib/pages/pages";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
 import { spaceChanged } from "../../lib/query/space-changes";
+import { useSpaceRpc } from "../../lib/query/space-rpc";
 import { errorCode, errorText } from "../../lib/query/user-error";
 import { PageNotice } from "./PageNotice";
 import { PageCommentsPopover } from "./PageReviewComments";
@@ -92,6 +99,7 @@ function ReviewPage({
     reported: anchors,
   });
   const readerState = draftId ? undefined : page?.readerState;
+  const lists = usePageLists(useSpaceRpc(), shown && { id: pageId, version: shown.version });
   const preview = usePageDocument(
     useReviewedPageContent(pageId, shown),
     "card",
@@ -100,6 +108,11 @@ function ReviewPage({
     draftId ? false : page?.version === page?.currentVersion ? true : "readonly",
     revision?.anchor,
     readerState,
+    false,
+    false,
+    false,
+    undefined,
+    true,
   );
   const stateSaver = usePageStateSaver(pageId, read.queryKey);
   const publish = useSave({
@@ -125,6 +138,7 @@ function ReviewPage({
       }}
       title={page?.title ?? ""}
       document={preview.document}
+      lists={lists}
       onSaveState={readerState ? stateSaver.save : undefined}
       onComment={
         page && !draftId && page.version === page.currentVersion
@@ -313,8 +327,8 @@ function SharedPages({ onClose }: { onClose: () => void }) {
         {!pages.isError && pages.hasNextPage ? (
           <Button
             variant="outline"
-            disabled={pages.isFetchingNextPage}
-            onClick={() => void pages.fetchNextPage()}
+            disabled={pages.isFetching}
+            onClick={() => void pages.fetchNextPage({ cancelRefetch: false })}
           >
             <Trans>Show more</Trans>
           </Button>

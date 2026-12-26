@@ -1,8 +1,8 @@
 import type { MenuAction } from "@expo/ui/community/menu";
-import { ph, t } from "@lingui/core/macro";
-import { useLingui } from "@lingui/react/macro";
 import { attachmentMaxBytes, attachmentMaxCount } from "@krypton/contracts";
 import { attachmentsForThread } from "@krypton/core";
+import { ph, t } from "@lingui/core/macro";
+import { useLingui } from "@lingui/react/macro";
 import type { RefObject } from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ThreadComposerHandle } from "../../../components/composer/thread-composer";
@@ -105,9 +105,12 @@ export function useThreadAttachments({
   // The committed chat's key, read after an await: set at commit, so a render that React
   // discards never moves it.
   const attachmentKeyRef = useRef(attachmentKey);
+  const maxCount = attachmentMaxCount(uploadConfig);
+  const maxCountRef = useRef(maxCount);
   useLayoutEffect(() => {
     attachmentKeyRef.current = attachmentKey;
-  }, [attachmentKey]);
+    maxCountRef.current = maxCount;
+  }, [attachmentKey, maxCount]);
   const [pendingAttachments, setPendingAttachments] = useState<PendingAttachment[]>(() =>
     draftScope ? (retainedDraftAttachments.get(retainedScopeKey(draftScope)) ?? []) : [],
   );
@@ -156,11 +159,14 @@ export function useThreadAttachments({
     const unsent = new Set(pendingAttachments.map((item) => item.id));
     for (const list of retainedDraftAttachments.values())
       for (const item of list) unsent.add(item.id);
+    const removed = new Set<string>();
     for (const [id, uri] of retainedShareCopies) {
       if (unsent.has(id)) continue;
       retainedShareCopies.delete(id);
-      releaseShareCopy(uri);
+      removed.add(uri);
     }
+    for (const uri of retainedShareCopies.values()) removed.delete(uri);
+    for (const uri of removed) releaseShareCopy(uri);
   }, [pendingAttachments, draftScope, uploadConfig]);
 
   const attachActions: MenuAction[] = [
@@ -219,6 +225,7 @@ export function useThreadAttachments({
         attachmentMaxCount(uploadConfig),
       );
     } catch (error) {
+      if (attachmentKeyRef.current !== targetKey) return [];
       // A picker that fails to open reports it instead of rejecting unhandled.
       setAttachmentNotice(errorText(error, t`Could not attach files`));
       return [];
@@ -228,8 +235,7 @@ export function useThreadAttachments({
     // is now, not as it was when this read began.
     const room = Math.max(
       0,
-      attachmentMaxCount(uploadConfig) -
-        attachmentsForThread(pendingAttachmentsRef.current, targetKey).length,
+      maxCountRef.current - attachmentsForThread(pendingAttachmentsRef.current, targetKey).length,
     );
     const accepted = result.attachments
       .slice(0, room)
@@ -244,7 +250,7 @@ export function useThreadAttachments({
       ...result.skipped,
       ...result.attachments.slice(room).map((attachment) => ({
         name: attachment.name,
-        reason: attachmentCountSkipReason(attachmentMaxCount(uploadConfig)),
+        reason: attachmentCountSkipReason(maxCountRef.current),
       })),
     ];
     setAttachmentNotice(

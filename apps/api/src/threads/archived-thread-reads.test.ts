@@ -43,6 +43,8 @@ function fixture() {
   ]);
   const prisma = {
     space: { findUnique: vi.fn(async () => null) },
+    user: { findMany: vi.fn(async () => []) }, // the sender lookup, so the isolation error wins
+    taughtSkill: { findFirst: vi.fn(async () => null) },
     bot: { findFirst: findBot },
     userModelPreference: { findFirst: vi.fn(async () => null) },
     spaceSettingOverride: { findUnique: vi.fn(async () => null) },

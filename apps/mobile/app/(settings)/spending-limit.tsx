@@ -1,10 +1,11 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 
-import { useLingui } from "@lingui/react/macro";
 import type { SpendingCurrency, SpendingLimit, SpendingPeriod } from "@krypton/contracts";
 import { SPENDING_CURRENCIES } from "@krypton/contracts";
 import { formatMinorAmount, parseLimitInput } from "@krypton/core";
 import { writeSaved } from "@krypton/core/query";
+import { spendingPeriods, spendingSpentSummary } from "@krypton/i18n/billing";
+import { useLingui } from "@lingui/react/macro";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Platform, ScrollView, StyleSheet, View } from "react-native";
@@ -17,7 +18,6 @@ import {
 import { LoadFailure } from "../../components/ui/load-failure";
 import { MenuPickerMenu } from "../../components/ui/menu-picker";
 import { TextFieldDialog } from "../../components/ui/name-dialog";
-import { spendingSpentSummary } from "../../lib/account/spending-limit";
 import { errorText } from "../../lib/api/user-error";
 import { dateLocaleForUi, useUiLocale } from "../../lib/i18n/i18n";
 import { formatActivityRelativeTime } from "../../lib/inbox/activity";
@@ -114,12 +114,7 @@ export default function SpendingLimitSettings() {
     );
   }
 
-  const periods: Array<{ key: SpendingPeriod; label: string }> = [
-    { key: "day", label: t`Daily` },
-    { key: "week", label: t`Weekly` },
-    { key: "month", label: t`Monthly` },
-    { key: "none", label: t`No reset` },
-  ];
+  const periods = spendingPeriods().map(({ value, label }) => ({ key: value, label }));
   const currencies = SPENDING_CURRENCIES.map((key) => ({ key, label: key.toUpperCase() }));
   const chooser = (
     label: string,
@@ -173,7 +168,11 @@ export default function SpendingLimitSettings() {
             <SettingsRow
               accessibilityRole="button"
               chevron="right"
-              detail={limit ? spendingSpentSummary(locale, status.spent, limit) : undefined}
+              detail={
+                limit
+                  ? spendingSpentSummary(dateLocaleForUi(locale), status.spent, limit)
+                  : undefined
+              }
               dimmed={pending}
               onPress={askAmount}
               title={t`Amount`}

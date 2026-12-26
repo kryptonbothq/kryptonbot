@@ -97,7 +97,11 @@ export function SwitchRow({
     return (
       <div className="flex min-h-12 items-center justify-between gap-3 py-2">
         <div className="min-w-0">
-          <label htmlFor={id} id={`${id}-label`} className="cursor-pointer text-body text-foreground">
+          <label
+            htmlFor={id}
+            id={`${id}-label`}
+            className="cursor-pointer text-body text-foreground"
+          >
             {label}
           </label>
           <p id={`${id}-hint`} className="text-caption text-muted-foreground">
@@ -379,6 +383,74 @@ export function ToolsGroup({
           ))}
         </div>
       </section>
+    </PanelSection>
+  );
+}
+
+export function PermissionsGroup({
+  ids,
+  allowsUserComputer,
+  onAllowsUserComputerChange,
+  dailyCheckIns,
+  showDailyCheckIns,
+  onDailyCheckInsChange,
+  crossSpaceCommunication,
+  showCrossSpaceCommunication,
+  onCrossSpaceCommunicationChange,
+  fleetManagement,
+  onFleetManagementChange,
+  disabled,
+}: {
+  ids: string;
+  allowsUserComputer: boolean;
+  onAllowsUserComputerChange: (checked: boolean) => void;
+  dailyCheckIns: boolean;
+  showDailyCheckIns: boolean;
+  onDailyCheckInsChange: (checked: boolean) => void;
+  crossSpaceCommunication: boolean;
+  showCrossSpaceCommunication: boolean;
+  onCrossSpaceCommunicationChange: (checked: boolean) => void;
+  fleetManagement: boolean;
+  onFleetManagementChange: (checked: boolean) => void;
+  disabled?: boolean;
+}) {
+  const { t } = useLingui();
+  return (
+    <PanelSection label={t`Permissions`}>
+      <SettingsCard>
+        <SwitchRow
+          id={`${ids}-use-computer`}
+          label={<Trans>Use my computer</Trans>}
+          checked={allowsUserComputer}
+          disabled={disabled}
+          onChange={onAllowsUserComputerChange}
+        />
+        {showDailyCheckIns ? (
+          <SwitchRow
+            id={`${ids}-daily-check-ins`}
+            label={<Trans>Daily check-ins on unfinished work</Trans>}
+            checked={dailyCheckIns}
+            disabled={disabled}
+            onChange={onDailyCheckInsChange}
+          />
+        ) : null}
+        {showCrossSpaceCommunication ? (
+          <SwitchRow
+            id={`${ids}-cross-space`}
+            label={<Trans>Allow cross-space bot communication</Trans>}
+            checked={crossSpaceCommunication}
+            disabled={disabled}
+            onChange={onCrossSpaceCommunicationChange}
+          />
+        ) : null}
+        <SwitchRow
+          id={`${ids}-fleet-management`}
+          label={<Trans>Manage other bots</Trans>}
+          checked={fleetManagement}
+          disabled={disabled}
+          onChange={onFleetManagementChange}
+        />
+      </SettingsCard>
     </PanelSection>
   );
 }

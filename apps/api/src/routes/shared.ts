@@ -21,10 +21,10 @@ import {
   resolveBotAvatarSet,
   resolveLabs,
 } from "@krypton/contracts";
-import { ORPCError } from "@orpc/server";
 import { abortableDelay, HIDDEN_PRODUCT_CHANGELOG_IDS } from "@krypton/core";
 import type { ThreadEvents } from "@krypton/db";
 import { chatPreferencesSelect } from "@krypton/db";
+import { ORPCError } from "@orpc/server";
 import { adminSelect, hasServerAdmin, isVerifiedAdmin, serverAdminSetup } from "../auth/admins.js";
 import { effectiveSandboxProvider } from "../computers/computer-provider-config.js";
 import type { RouterDeps } from "../router.js";
@@ -51,6 +51,7 @@ export async function meDto(deps: RouterDeps, actor: Actor): Promise<Me> {
         notifyBotReplies: true, // Krypton fork hook
         notifyBotNeeds: true,
         ...chatPreferencesSelect,
+        shortReplies: true,
         notificationSounds: true,
         openLinksWithoutPrompt: true,
         unifiedInbox: true,
@@ -178,20 +179,46 @@ export async function deploymentModelAccess(
   };
 }
 
-/** The main model chat runs: the member's while it can run, else the deployment's. */
-export async function modelSetup(deps: RouterDeps, actor: Actor) {
-  const [member, settings] = await Promise.all([
-    resolveMemberMainModel({ prisma: deps.prisma, secretStore: deps.secrets }, actor),
+async function modelInputs(deps: RouterDeps, actor: Actor) {
+  return Promise.all([
+    runnableMemberModel(deps, actor),
     deps.prisma.deploymentSettings.findUnique({ where: { id: "default" } }),
   ]);
-  const main =
-    member &&
+}
+
+async function runnableMemberModel(deps: RouterDeps, actor: Actor) {
+  const member = await resolveMemberMainModel(
+    { prisma: deps.prisma, secretStore: deps.secrets },
+    actor,
+  );
+  return member &&
     (member.credential ||
       member.organizationConnectionId ||
       (deps.billing?.modelCreditsEnabled &&
         (await hasHostedModelCredits(deps.prisma, actor, member.provider))))
-      ? member
-      : null;
+    ? member
+    : null;
+}
+
+/** A text send only needs to know whether any model is available. Image admission
+ * also needs the actual deployment funding, even with a connected main model. */
+export async function sendModelAccess(deps: RouterDeps, actor: Actor, confirmingImages: boolean) {
+  if (confirmingImages) return modelSetup(deps, actor);
+  const ready = { needsModel: false, hasDeployment: false, creditsAvailable: false };
+  if (deps.env.agentRuntime === "scripted") return ready;
+  // Admission only asks whether *any* model is available. Without a billing gate,
+  // the configured deployment is sufficient. The worker still resolves the actual
+  // model (including personal and organization overrides) for this turn.
+  if (deps.env.deploymentModelConfigured && !deps.billing) return { ...ready, hasDeployment: true };
+  const [main, settings] = await modelInputs(deps, actor);
+  if (main) return ready;
+  const access = await deploymentModelAccess(deps, actor, settings);
+  return { ...access, needsModel: !access.hasDeployment };
+}
+
+/** The main model chat runs: the member's while it can run, else the deployment's. */
+export async function modelSetup(deps: RouterDeps, actor: Actor) {
+  const [main, settings] = await modelInputs(deps, actor);
   const { starterCredits, ...access } = await deploymentModelAccess(deps, actor, settings);
   return {
     starterCredits: !main && access.hasDeployment && starterCredits,

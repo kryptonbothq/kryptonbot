@@ -1,7 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { randomUUID } from "node:crypto";
-import { onError } from "@orpc/server";
-import { RPCHandler } from "@orpc/server/fetch";
 import type { TransactionalEmail } from "@krypton/adapter-kit";
 import type { ProtectedBrowserLauncher } from "@krypton/adapters";
 import { EncryptedSecretStore, ProtectedBrowserError } from "@krypton/adapters";
@@ -26,6 +24,8 @@ import {
   publishOrganizationChange,
   revokeOrganizationMember,
 } from "@krypton/db";
+import { onError } from "@orpc/server";
+import { RPCHandler } from "@orpc/server/fetch";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { RouterDeps } from "../router.js";
 import { createRouter } from "../router.js";
@@ -1201,6 +1201,39 @@ describePostgres("organization members and invitations (PostgreSQL)", () => {
     expect(await system.spaceMember.count({ where: { organizationId, userId: member.id } })).toBe(
       MAX_SPACES_PER_MEMBER,
     );
+  });
+
+  it("records whose role changed, from what and to what", async () => {
+    const owner = await person("role-owner");
+    const member = await person("role-member");
+    await join(owner, member);
+    const { organizationId } = owner;
+    // Setting the role they already have succeeds and records nothing.
+    for (const role of ["admin", "admin", "member"]) {
+      const changed = await call(owner.actor, "organizations/members/setRole", {
+        organizationId,
+        userId: member.id,
+        role,
+      });
+      expect(changed.status).toBe(200);
+    }
+    const target = { targetType: "user", targetId: member.id, targetLabel: member.email };
+    expect(
+      await system.auditEvent.findMany({
+        where: { organizationId, action: "organization.member.role_changed" },
+        orderBy: { createdAt: "asc" },
+        select: {
+          actorId: true,
+          targetType: true,
+          targetId: true,
+          targetLabel: true,
+          metadata: true,
+        },
+      }),
+    ).toEqual([
+      { actorId: owner.id, ...target, metadata: { previousRole: "member", newRole: "admin" } },
+      { actorId: owner.id, ...target, metadata: { previousRole: "admin", newRole: "member" } },
+    ]);
   });
 
   it("lets a Space owner stop sharing after losing their organization admin role", async () => {

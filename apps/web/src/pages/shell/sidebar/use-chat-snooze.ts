@@ -1,8 +1,9 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { useLingui } from "@lingui/react/macro";
+
 import type { Bot, Group, Space } from "@krypton/contracts";
 import { createSnoozeQueue } from "@krypton/core";
 import { toast } from "@krypton/ui-web";
+import { useLingui } from "@lingui/react/macro";
 import type { Dispatch, SetStateAction } from "react";
 import { useCallback, useState } from "react";
 import type { createSpaceRpc } from "../../../lib/query/rpc";
@@ -59,7 +60,9 @@ export function useChatSnooze({
         send: (value) => client.threads.snooze({ ...target, until: value }),
         apply,
         settled: (failed) => {
+          // A roster read may have restored the old value while this save was pending.
           if (failed) toast.error(t`Could not save`);
+          else apply(until);
           void refreshBots().catch(() => undefined);
         },
       });

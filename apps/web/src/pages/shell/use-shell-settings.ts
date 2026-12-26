@@ -15,7 +15,7 @@ export function useShellSettings({
   setSearchParams,
   spaces,
   currentSpaceId,
-  initialBotsLoaded,
+  rosterRefreshed,
   refreshActiveThread,
 }: {
   /** The settings the shown space keeps its own copy of. */
@@ -26,7 +26,7 @@ export function useShellSettings({
   setSearchParams: SetURLSearchParams;
   spaces: Space[];
   currentSpaceId: string | null;
-  initialBotsLoaded: boolean;
+  rosterRefreshed: boolean;
   refreshActiveThread: () => Promise<unknown>;
 }) {
   // null: settings follow the space the app is showing.
@@ -34,7 +34,7 @@ export function useShellSettings({
   const settingsSpace =
     spaces.find((space) => space.id === (settingsSpaceId ?? currentSpaceId)) ?? null;
   // Never fall back to another space's settings when the edited space goes away.
-  const settingsSpaceGone = initialBotsLoaded && settingsSpaceId !== null && !settingsSpace;
+  const settingsSpaceGone = rosterRefreshed && settingsSpaceId !== null && !settingsSpace;
   useEffect(() => {
     if (settingsSpaceGone) setOverlay(null);
   }, [settingsSpaceGone]);

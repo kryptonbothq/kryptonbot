@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { PrismaPg } from "@prisma/adapter-pg";
 import { deferred } from "@krypton/core/test-async";
+import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "../database/client.js";
@@ -236,7 +236,7 @@ describe("withContentEncryption for bot inbox mail", () => {
     for (const field of ["fromAddress", "fromName", "subject", "text"])
       expect(stored[field]).toMatch(/^rkz1:/);
     expect(stored.to).toEqual(mail.to);
-    const tokens = new Set(stored.searchTokens as number[]);
+    const tokens = new Set((stored.searchTokens as { set: number[] }).set);
     const encryption = contentEncryptionOf(sealed)!;
     for (const query of ["harbor", "grace", "pelic", "friday"]) {
       const [queryTokens] = await encryption.messageSearchTokens("s", query, "prefix");

@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 
 import type { Bot } from "@krypton/contracts";
+import { i18n } from "@lingui/core";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { expect, it, vi } from "vitest";
+import { spaceQueries } from "../../../lib/query/query";
 import { ChatHeader } from "./chat-header";
 
 it("puts the phone's context ring in the header's end group", async () => {
@@ -77,7 +80,9 @@ async function renderHeader(props: {
           onTogglePanel={() => {}}
           onToggleComputer={props.onToggleComputer ?? (() => {})}
           trailing={
-            props.noRing ? undefined : (props.trailing ?? <button type="button" data-testid="ring" />)
+            props.noRing
+              ? undefined
+              : (props.trailing ?? <button type="button" data-testid="ring" />)
           }
         />
       </MemoryRouter>,
@@ -92,7 +97,9 @@ it("shows the Agent computer button before the ring, pressed while the Computer 
   const { host, unmount } = await renderHeader({ computerOpen: true, onToggleComputer });
   const end = host.firstElementChild?.children[2];
   const order = [...(end?.children ?? [])]
-    .map((el) => el.getAttribute("data-testid") ?? el.firstElementChild?.getAttribute("data-testid"))
+    .map(
+      (el) => el.getAttribute("data-testid") ?? el.firstElementChild?.getAttribute("data-testid"),
+    )
     .filter(Boolean);
   expect(order).toEqual(["computer-button", "header-end-pill"]);
   const button = host.querySelector<HTMLButtonElement>("[data-testid=computer-button]")!;
@@ -187,3 +194,75 @@ it("keeps visible circles inside the pill with a 40px hit area", async () => {
   expect(inline.className).toContain("after:-inset-1");
   await unmount();
 });
+
+it.each([false, true])(
+  "opens the calendar on Back with Meetings already open: %s",
+  async (alreadyOpen) => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    document.body.replaceChildren();
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    i18n.load("en", {});
+    i18n.activate("en");
+    const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
+    const queries = spaceQueries(null, null);
+    const input = { botId: "bot-1" };
+    client.setQueryData(queries.meetings.list.queryKey({ input }) as readonly unknown[], {
+      enabled: true,
+      meetings: [],
+    });
+    client.setQueryData(queries.meetingCalendar.status.queryKey({ input }) as readonly unknown[], {
+      available: true,
+    });
+    let navigate!: ReturnType<typeof useNavigate>;
+    function Chat() {
+      navigate = useNavigate();
+      return (
+        <ChatHeader
+          inGroup={false}
+          active={{ id: input.botId, name: "Helper", color: "blue" } as Bot}
+          activeGroup={undefined}
+          activeSnapshot={null}
+          panelOpen={false}
+          onOpenNavigation={() => undefined}
+          onTogglePanel={() => undefined}
+          computerOpen={false}
+          onToggleComputer={() => undefined}
+        />
+      );
+    }
+    await act(async () =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <MemoryRouter initialEntries={["/app/bot-1?meeting-calendar=1", "/app/bot-1"]}>
+            <Routes>
+              <Route path="/app/:botId" element={<Chat />} />
+            </Routes>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      ),
+    );
+    expect(document.body.querySelector('[role="dialog"]')).toBeNull();
+    if (alreadyOpen) {
+      await act(async () =>
+        document.body.querySelector<HTMLButtonElement>('button[aria-label="Meetings"]')!.click(),
+      );
+      await act(() => vi.dynamicImportSettled());
+      expect(
+        document.body.querySelector('[role="dialog"] button[aria-expanded="false"]'),
+      ).toBeTruthy();
+    }
+    await act(async () => navigate(-1));
+    await act(() => vi.dynamicImportSettled());
+    expect(
+      document.body.querySelector('[role="dialog"] button[aria-expanded="true"]'),
+    ).toBeTruthy();
+    await act(async () => root.unmount());
+  },
+);

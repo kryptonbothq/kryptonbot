@@ -1,5 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { createThreadEvents } from "@krypton/db";
+import { createThreadEvents, finishQueryTiming, withQueryTiming } from "@krypton/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   fakeJobs,
@@ -55,6 +55,15 @@ postgres("stopping a background helper (PostgreSQL)", () => {
     db.fixture(async () => {
       const flights = await start("Flights");
       const mail = await start("Mail");
+      await withQueryTiming(async () => {
+        expect(await runningHelpers(db.prisma, chat)).toEqual([
+          { id: flights.id, name: "Flights", task: "Flights task" },
+          { id: mail.id, name: "Mail", task: "Mail task" },
+        ]);
+        expect(finishQueryTiming()?.["run.setup_driver_calls"]).toBe(1);
+      });
+      expect(await runningHelpers(db.prisma, { ...chat, threadId: mail.run.threadId })).toEqual([]);
+      expect(await runningHelpers(db.prisma, { ...chat, botId: "another-bot" })).toEqual([]);
       await db.prisma.externalEffect.createMany({
         data: (["completed", "executing", "denied"] as const).map((status) => ({
           spaceId: mail.run.spaceId,

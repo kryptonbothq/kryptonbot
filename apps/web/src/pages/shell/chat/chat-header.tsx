@@ -201,10 +201,11 @@ function MeetingsControl({ bot }: { bot: ReturnType<typeof meetingDestination> }
   );
   useEffect(() => {
     if (!returningToCalendar) return;
+    setView("calendar");
     const next = new URLSearchParams(searchParams);
     next.delete(MEETING_CALENDAR_RETURN_PARAM);
     setSearchParams(next, { replace: true });
-  }, [returningToCalendar, searchParams, setSearchParams]);
+  }, [returningToCalendar, searchParams, setSearchParams, setView]);
   return (
     <>
       <IconTooltip label={t`Meetings`}>
@@ -223,6 +224,7 @@ function MeetingsControl({ bot }: { bot: ReturnType<typeof meetingDestination> }
           <MeetingsDialog
             bot={bot}
             showCalendar={view === "calendar"}
+            onToggleCalendar={() => setView(view === "calendar" ? "meetings" : "calendar")}
             onClose={() => setView("closed")}
           />
         </Suspense>

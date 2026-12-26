@@ -3,7 +3,7 @@ import type { PageSummary } from "@krypton/contracts";
 import { PAGE_LIST_MAX_LIMIT } from "@krypton/contracts";
 import { uniquePages } from "@krypton/core";
 import { useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { rpc } from "../api/api";
 
 const PAGE_SIZE = 5;
@@ -31,6 +31,10 @@ export function usePagedPages(owner: { botId?: string; groupId?: string }) {
   const { botId, groupId } = owner;
   const [listed, setListed] = useState<PagedPages>({ status: "loading" });
   const generation = useRef(0);
+  useLayoutEffect(() => {
+    generation.current++;
+    setListed({ status: "loading" });
+  }, [botId, groupId]);
   const loadingMore = useRef(false);
   // How many of whose pages are shown: another bot or group starts again from five.
   const shown = useRef({ owner: "", count: 0 });
@@ -45,11 +49,14 @@ export function usePagedPages(owner: { botId?: string; groupId?: string }) {
     }),
     [botId, groupId],
   );
+  const ownerKey = botId ? `bot:${botId}` : `group:${groupId}`;
+  useLayoutEffect(() => {
+    shown.current = { owner: ownerKey, count: 0 };
+  }, [ownerKey]);
   const load = useCallback(() => {
+    if (shown.current.owner !== ownerKey) return;
     const started = ++generation.current;
     loadingMore.current = false;
-    const owner = botId ? `bot:${botId}` : `group:${groupId}`;
-    if (shown.current.owner !== owner) shown.current = { owner, count: 0 };
     const limit = Math.min(Math.max(shown.current.count, PAGE_SIZE), PAGE_LIST_MAX_LIMIT);
     void rpc("pages/list", input(undefined, limit)).then(
       (result) => {
@@ -60,7 +67,7 @@ export function usePagedPages(owner: { botId?: string; groupId?: string }) {
         if (started === generation.current) setListed({ status: "error", error });
       },
     );
-  }, [input, botId, groupId]);
+  }, [input, ownerKey]);
   useFocusEffect(load);
   const showMore = useCallback(async () => {
     if (

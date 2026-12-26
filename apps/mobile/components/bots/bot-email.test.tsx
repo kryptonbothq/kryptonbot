@@ -78,7 +78,8 @@ beforeEach(() => {
   root = createRoot(container);
   claimed = deferred();
   rpc.mockImplementation(async (procedure: string) => {
-    if (procedure === "bots/emailAddress") return { domain: "mail.test", address: null };
+    if (procedure === "bots/emailAddress")
+      return { domain: "mail.test", address: null, allowedRecipients: [] };
     if (procedure === "me") return { email: "owner@example.test" };
     if (procedure === "bots/claimEmailAddress") return claimed.promise;
     throw new Error(`unexpected ${procedure}`);
@@ -103,6 +104,7 @@ async function type(value: string) {
 
 it("claims once on a double tap and keeps the address over an older read", async () => {
   await act(async () => root.render(<Rows />));
+  expect(button("Allow recipient")).toBeUndefined();
   await act(async () => {
     button("Claim")!.click();
     button("Claim")!.click();
@@ -112,6 +114,7 @@ it("claims once on a double tap and keeps the address over an older read", async
   ]);
   await act(async () => claimed.resolve({ address: "scout@mail.test" }));
   expect(button("scout@mail.test")).toBeDefined();
+  expect(button("Allow recipient")).toBeDefined();
   // A read that started before the claim answers without the address.
   await act(async () => queryClient.invalidateQueries());
   expect(button("scout@mail.test")).toBeDefined();

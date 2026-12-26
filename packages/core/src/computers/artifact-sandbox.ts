@@ -119,6 +119,8 @@ export function pageViewerDocument(input: {
   confirmActions?: boolean;
   /** The host reads live sources for the viewer; without it a page shows its snapshots. */
   live?: boolean;
+  /** The host reads and changes the page's lists; without it a page says to open it in Krypton. */
+  lists?: boolean;
   review?: boolean;
   commentLabel?: string;
   reviewAnchor?: string;
@@ -147,7 +149,7 @@ export function pageViewerDocument(input: {
     Number.isFinite(pixels) && pixels > 0 ? `--rk-${edge}-inset:${Math.round(pixels)}px;` : "";
   const insets = inset("top", input.topInset) + inset("bottom", input.bottomInset);
   return [
-    `<!DOCTYPE html><html${input.touch ? " data-touch" : ""}${input.reply ? " data-reply" : ""}${input.ask ? " data-ask" : ""}${input.runRoutine ? " data-run-routine" : ""}${input.confirmActions ? " data-confirm-actions" : ""}${input.live ? " data-live" : ""}><head><meta charset="utf-8">`,
+    `<!DOCTYPE html><html${input.touch ? " data-touch" : ""}${input.reply ? " data-reply" : ""}${input.ask ? " data-ask" : ""}${input.runRoutine ? " data-run-routine" : ""}${input.confirmActions ? " data-confirm-actions" : ""}${input.live ? " data-live" : ""}${input.lists ? " data-lists" : ""}><head><meta charset="utf-8">`,
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     input.scrollPreview ? pagePreviewScrollGuard(false) : "",
     `<script>${input.runtime}</script>`,
@@ -179,7 +181,8 @@ export function pageRoutineActionRequest(data: unknown): string | null {
 export function pageAskRequest(data: unknown): { id: string; text: string } | null {
   if (!data || typeof data !== "object") return null;
   const { type, id, text } = data as { type?: unknown; id?: unknown; text?: unknown };
-  if (type !== "krypton-page:ask" || typeof id !== "string" || typeof text !== "string") return null;
+  if (type !== "krypton-page:ask" || typeof id !== "string" || typeof text !== "string")
+    return null;
   const question = text.trim();
   if (id.length === 0 || id.length > 64 || !question || question.length > PAGE_ASK_MAX_LENGTH)
     return null;

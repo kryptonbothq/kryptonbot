@@ -46,6 +46,7 @@ contextBridge.exposeInMainWorld("kryptonDesktop", {
     // The first real screen is painted: main drops the loading overlay.
     ready: () => ipcRenderer.send("desktop.app.ready"),
   },
+  openCheckout: (url) => ipcRenderer.invoke("desktop.checkout.open", url),
   clipboard: {
     writeText: (text) => ipcRenderer.invoke("desktop.clipboard.write", text),
   },

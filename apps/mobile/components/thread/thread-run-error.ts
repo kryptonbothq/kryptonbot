@@ -6,6 +6,7 @@ import type { MobileSnapshot } from "../../lib/api/mobile-types";
 import { errorText } from "../../lib/api/user-error";
 import { runErrorActionLabel } from "../../lib/cards/run-error-presentation";
 import { openModelSettings } from "../../lib/models/model-settings";
+import { useModelSignIn } from "../../lib/models/model-sign-in";
 import { useSave } from "../../lib/query/query";
 import { useRunError } from "../cards/run-error-sheet";
 
@@ -26,30 +27,31 @@ export function useThreadRunError(
   // Hide the old failure while the live retry signal refreshes the thread.
   const [retriedRunId, setRetriedRunId] = useState<string | null>(null);
   const runError = run?.status === "failed" && retriedRunId !== run.id ? (run.error ?? null) : null;
-  const normalizedRunError = useRunError(runError, false);
+  const classified = useRunError(runError, false);
   const failedRunId = runError ? run?.id : null;
   const failedRunIdRef = useRef(failedRunId);
   failedRunIdRef.current = failedRunId;
   useEffect(() => setDetailsOpen(false), [failedRunId]);
-  const label = normalizedRunError ? runErrorActionLabel(normalizedRunError) : null;
+  const signIn = useModelSignIn(
+    // Only the run's owner can renew the sign-in it used.
+    classified?.recovery === "signIn" && run?.userId === thread.userId ? run.id : null,
+  );
+  const normalizedRunError =
+    classified && signIn.summary ? { ...classified, summary: signIn.summary } : classified;
+  const label =
+    normalizedRunError && !signIn.renewed ? runErrorActionLabel(normalizedRunError) : null;
   const runBotId = run?.botId ?? botId;
   const runErrorAction = label
     ? {
         label,
-        // Without a bot to change, the model settings pick the default model instead.
-        onPress:
-          normalizedRunError?.recovery === "model" && runBotId
-            ? () => {
-                setDetailsOpen(false);
-                router.push({
-                  pathname: "/bot-settings",
-                  params: { botId: runBotId, focus: "model" },
-                });
-              }
-            : () => {
-                setDetailsOpen(false);
-                openModelSettings();
-              },
+        onPress: () => {
+          setDetailsOpen(false);
+          if (signIn.open) signIn.open();
+          else if (normalizedRunError?.recovery === "model" && runBotId)
+            router.push({ pathname: "/bot-settings", params: { botId: runBotId, focus: "model" } });
+          // Without a bot to change, the model settings pick the default model instead.
+          else openModelSettings();
+        },
       }
     : null;
   const retrySave = useSave({
@@ -77,7 +79,7 @@ export function useThreadRunError(
     run &&
     !retryingOther &&
     normalizedRunError &&
-    runErrorOffersRetry(normalizedRunError) &&
+    (signIn.renewed || runErrorOffersRetry(normalizedRunError)) &&
     canRetryRun(run, thread.userId) &&
     (botId || groupId)
       ? {
@@ -85,5 +87,14 @@ export function useThreadRunError(
           onPress: () => retrySave.run({ botId, groupId, runId: run.id }),
         }
       : null;
-  return { runError, normalizedRunError, runErrorAction, retry, detailsOpen, setDetailsOpen };
+  const expiringSignIn = !normalizedRunError ? signIn.expiring : null;
+  return {
+    runError,
+    normalizedRunError,
+    runErrorAction,
+    expiringSignIn,
+    retry,
+    detailsOpen,
+    setDetailsOpen,
+  };
 }

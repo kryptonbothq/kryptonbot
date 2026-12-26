@@ -1,16 +1,17 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import type { MenuAction } from "@expo/ui/community/menu";
-import { t } from "@lingui/core/macro";
 import type { OrganizationList } from "@krypton/contracts";
 import {
   activeOrganizationForSpace,
   errorStatus,
+  hasMultipleOrganizations,
   organizationLandingSpaceId,
   organizationOfSpace,
   refreshQueriesAfterSignal,
 } from "@krypton/core";
 import { bestEffort } from "@krypton/logging/best-effort";
 import { tokens } from "@krypton/ui-tokens";
+import { t } from "@lingui/core/macro";
 import type { QueryFilters } from "@tanstack/react-query";
 import { useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
@@ -106,13 +107,13 @@ export function refreshOrganizationUnread(): Promise<void> {
   return queryClient.invalidateQueries({
     predicate: ({ queryKey, state }) =>
       queryKey.includes("organizations/list") &&
-      ((state.data as OrganizationList | undefined)?.organizations.length ?? 0) > 1,
+      hasMultipleOrganizations(state.data as OrganizationList | undefined),
   });
 }
 
 /** Organization rows with a check on the active one; none until there is a second. */
 export function organizationSwitchActions(list: OrganizationList | undefined): MenuAction[] {
-  if (!list || list.organizations.length < 2) return [];
+  if (!hasMultipleOrganizations(list)) return [];
   return organizationActions(list);
 }
 

@@ -1,5 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { Trans, useLingui } from "@lingui/react/macro";
+
 import type { MeetingBot } from "@krypton/chat-ui/in-person-meeting";
 import { canLeaveMeeting } from "@krypton/contracts";
 import {
@@ -9,6 +9,7 @@ import {
   meetingTime,
 } from "@krypton/i18n/meeting";
 import { Button, Input } from "@krypton/ui-web";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ChevronRight, Mic } from "lucide-react";
 import { useState } from "react";
@@ -26,10 +27,12 @@ import { canRecordMeeting } from "./recording-support";
 export default function MeetingsDialog({
   bot,
   showCalendar,
+  onToggleCalendar,
   onClose,
 }: {
   bot: MeetingBot;
   showCalendar: boolean;
+  onToggleCalendar: () => void;
   onClose: () => void;
 }) {
   const canRecord = canRecordMeeting();
@@ -99,7 +102,9 @@ export default function MeetingsDialog({
               noValidate
               onSubmit={(event) => {
                 event.preventDefault();
-                if (url.trim() && !busy) join.run(url.trim());
+                if (!url.trim() || busy) return;
+                leave.reset();
+                join.run(url.trim());
               }}
             >
               <label htmlFor="meeting-link" className="font-medium">
@@ -142,7 +147,7 @@ export default function MeetingsDialog({
           ) : null}
           {error ? <ErrorNotice error={errorDetails(error, t`Could not update meetings`)} /> : null}
           {list.data?.enabled ? (
-            <MeetingCalendar botId={botId} initiallyOpen={showCalendar} />
+            <MeetingCalendar botId={botId} open={showCalendar} onToggle={onToggleCalendar} />
           ) : list.data && !list.error ? (
             <MeetingSetup reason="calendar" />
           ) : null}
@@ -188,7 +193,10 @@ export default function MeetingsDialog({
                       <Button
                         variant="outline"
                         disabled={busy}
-                        onClick={() => leave.run(meeting.id)}
+                        onClick={() => {
+                          join.reset();
+                          leave.run(meeting.id);
+                        }}
                       >
                         <Trans>Leave meeting</Trans>
                       </Button>

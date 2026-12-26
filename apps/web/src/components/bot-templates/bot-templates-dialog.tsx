@@ -1,5 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { Trans, useLingui } from "@lingui/react/macro";
+
 import { ChatMarkdown, LinkFaviconsContext, RemoteImagesContext } from "@krypton/chat-ui/web";
 import type {
   Bot,
@@ -17,6 +17,7 @@ import {
 import { botTemplateCopy } from "@krypton/i18n/bot-template-copy";
 import { cronLabels } from "@krypton/i18n/cron";
 import { Button, SectionHeading, Spinner } from "@krypton/ui-web";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -218,7 +219,8 @@ function TemplateDetail({
               name,
             })
           ).bot,
-    stale: (input) => ("botId" in input ? [] : [queries.bots.list.key()]),
+    stale: (input) =>
+      "botId" in input ? [] : [queries.bots.list.key(), queries.bots.templates.key()],
     closesScreen: true,
     onSaved: (bot) => onOpenBot(bot),
     onFailed: (error, input) => {

@@ -1,17 +1,15 @@
 // Modified for the Krypton fork, October 2026: Bot Marketplace presets in the New bot dialog.
 
-import { Trans, useLingui } from "@lingui/react/macro";
+import { useNewBotLook } from "@krypton/chat-ui/settings";
 import type { BotAvatarSet, Space } from "@krypton/contracts";
 import { BOT_NAME_MAX_LENGTH } from "@krypton/contracts";
 import type { ExistingBotLook } from "@krypton/core";
 import {
   chooseSpaceId,
   existingBotsForSpace,
-  newBotLook,
   newBotLookInput,
   newBotPreviewIdentity,
   ORGANIC_PREVIEW_IDENTITIES,
-  reseedBotLook,
 } from "@krypton/core";
 import {
   BotAvatar,
@@ -26,6 +24,7 @@ import {
   Input,
   OptionSelect,
 } from "@krypton/ui-web";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { useEffect, useId, useRef, useState } from "react";
 import { useKryptonCreatePreset } from "../../../components/krypton-create-preset"; // Krypton fork hook
 import { useSave } from "../../../lib/query/query";
@@ -77,27 +76,12 @@ export function CreateBotDialog({
     spaces,
     !spaceId || spaceId === currentSpaceId ? bots : undefined,
   );
-  const [look, setLook] = useState(() => newBotLook(targetBots));
-  const userPickedLook = useRef(false);
-  const lookSpace = useRef(spaceId);
-  const hadBots = useRef(targetBots.length > 0);
-  useEffect(() => {
-    if (userPickedLook.current) return;
-    const spaceChanged = spaceId !== lookSpace.current;
-    const botsArrived = !hadBots.current && targetBots.length > 0;
-    if (!spaceChanged && !botsArrived) return;
-    lookSpace.current = spaceId;
-    hadBots.current = targetBots.length > 0;
-    setLook((current) => reseedBotLook(current, targetBots));
-  }, [spaceId, targetBots]);
+  const { look, pickLook } = useNewBotLook(spaceId, targetBots);
   const identity = newBotPreviewIdentity(avatarSet, look);
   const krypton = useKryptonCreatePreset({
     setName,
     // The preset's avatar value and identity become the dialog's color and identity.
-    setLook: (preset) => {
-      userPickedLook.current = true;
-      setLook((current) => ({ ...current, color: preset.value, identity: preset.identity }));
-    },
+    setLook: (preset) => pickLook(preset.value, preset.identity),
     onDone: onCancel,
   }); // Krypton fork hook
   const appearance = newBotLookInput(avatarSet, look);
@@ -167,6 +151,7 @@ export function CreateBotDialog({
               </FieldLabel>
               <OptionSelect
                 id={spaceSelectId}
+                disabled={submitting}
                 value={spaceId}
                 onValueChange={setSpaceId}
                 options={spaces.map((space) => ({ value: space.id, label: space.name }))}
@@ -178,6 +163,7 @@ export function CreateBotDialog({
             ref={nameRef}
             aria-label={t`Name`}
             placeholder={t`Name your Bot`}
+            disabled={submitting}
             value={name}
             maxLength={BOT_NAME_MAX_LENGTH}
             onChange={(event) => setName(event.target.value)}
@@ -193,16 +179,15 @@ export function CreateBotDialog({
             </p>
           ) : null}
           {krypton.preview ?? ( // Krypton fork hook
-            <BotLookPicker
-              value={appearance.color}
-              identity={identity}
-              organicIdentities={ORGANIC_PREVIEW_IDENTITIES}
-              avatarSet={avatarSet}
-              onChange={(color, picked) => {
-                userPickedLook.current = true;
-                setLook((current) => ({ ...current, color, identity: picked ?? current.identity }));
-              }}
-            />
+            <fieldset disabled={submitting} className="contents">
+              <BotLookPicker
+                value={appearance.color}
+                identity={identity}
+                organicIdentities={ORGANIC_PREVIEW_IDENTITIES}
+                avatarSet={avatarSet}
+                onChange={pickLook}
+              />
+            </fieldset>
           )}
           <DialogFooter>
             <Button type="button" variant="outline" disabled={submitting} onClick={onCancel}>

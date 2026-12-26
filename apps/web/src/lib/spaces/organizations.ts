@@ -1,6 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import type { OrganizationList, Space } from "@krypton/contracts";
 import {
+  hasMultipleOrganizations,
   organizationLandingSpaceId,
   organizationOfSpace,
   refreshQueriesAfterSignal,
@@ -195,6 +196,6 @@ export function organizationUnreadMayHaveChanged(client = queryClient): Promise<
     predicate: ({ queryKey, state }) =>
       queryKey.length === 2 &&
       queryKey[1] === ORGANIZATIONS_KEY &&
-      ((state.data as OrganizationList | undefined)?.organizations.length ?? 0) > 1,
+      hasMultipleOrganizations(state.data as OrganizationList | undefined),
   });
 }

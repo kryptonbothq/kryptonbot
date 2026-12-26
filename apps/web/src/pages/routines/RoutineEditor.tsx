@@ -1,5 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { Trans, useLingui } from "@lingui/react/macro";
+
 import type { Routine, RoutineEventTrigger } from "@krypton/contracts";
 import { ROUTINE_NAME_MAX_LENGTH } from "@krypton/contracts";
 import { cronFromPreset, isOneShotRoutineCrons, routineCanEnd, wallClock } from "@krypton/core";
@@ -16,6 +16,7 @@ import {
   Switch,
   Textarea,
 } from "@krypton/ui-web";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, X } from "lucide-react";
 import { useId, useState } from "react";
@@ -42,6 +43,7 @@ import {
   EventWhereList,
   InboundTriggerCard,
   MessageTriggerCard,
+  SpaceEventTriggerCard,
   WatchTriggerCard,
 } from "./routine-editor/trigger-cards";
 
@@ -129,6 +131,7 @@ export function RoutineEditor({
     draft.schedules.length > 0 ||
     draft.webhookEnabled ||
     draft.githubEnabled ||
+    draft.spaceEvents.length > 0 ||
     Boolean(draft.messageProvider) ||
     Boolean(draft.emailSenders) ||
     Boolean(draft.watch);
@@ -365,6 +368,27 @@ export function RoutineEditor({
                 {condition("email")}
               </EmailTriggerCard>
             ) : null}
+
+            {draft.spaceEvents.map((eventSub, index) => (
+              <SpaceEventTriggerCard
+                key={index}
+                topic={eventSub.topic}
+                onChange={(topic) =>
+                  onChange({
+                    ...draft,
+                    spaceEvents: draft.spaceEvents.map((item, at) =>
+                      at === index ? { ...item, topic } : item,
+                    ),
+                  })
+                }
+                onRemove={() =>
+                  onChange({
+                    ...draft,
+                    spaceEvents: draft.spaceEvents.filter((_, at) => at !== index),
+                  })
+                }
+              />
+            ))}
 
             {repeats ? (
               <Field>

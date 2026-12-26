@@ -10,7 +10,8 @@ English | [简体中文](./zh-CN/self-host-upgrading.md)
 When the server was built from an official commit (`GIT_SHA` is set, as in published images), the
 `/admin` page shows how many days that build is behind the newest stable release. The API looks
 this up from the public GitHub API at most once every six hours, only when an admin opens the page.
-Without network access the lookup fails quietly and no notice appears.
+The lookup is off by default: set `RELEASE_CHECK_ENABLED=true` on the API to turn it on. Without
+network access it fails quietly and no notice appears.
 
 ## Upgrade
 
@@ -172,8 +173,8 @@ because a Space can have more than one account for the same app.
 The release pipeline publishes the images to `ghcr.io/<owner>/<repo>/…`, so a fork's CI fills the
 fork's own namespace. For this repository that is:
 
-| Image                             | Contents                                                                |
-| --------------------------------- | ----------------------------------------------------------------------- |
+| Image                                     | Contents                                                                |
+| ----------------------------------------- | ----------------------------------------------------------------------- |
 | `ghcr.io/kryptonbothq/kryptonbot/app`      | api, worker, web, and sandbox supervisor — one image, multiple commands |
 | `ghcr.io/kryptonbothq/kryptonbot/computer` | Linux desktop used as each bot computer                                 |
 | `ghcr.io/kryptonbothq/kryptonbot/updater`  | the updater sidecar, plus the Docker CLI                                |

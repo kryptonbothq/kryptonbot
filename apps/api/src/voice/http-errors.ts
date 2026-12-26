@@ -1,5 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { ORPCError } from "@orpc/server";
+
 import { VoiceAccountError } from "@krypton/adapter-kit";
 import { NoVoiceConfigured, VoiceProviderRefusedError } from "@krypton/adapters";
 import type { VoiceAccountErrorCode } from "@krypton/contracts";
@@ -8,6 +8,7 @@ import { ClientError, isAbortError, isTimeoutError } from "@krypton/core";
 import { IsolationError } from "@krypton/db";
 import { getLogContext, getLogger } from "@krypton/logging";
 import { markExpectedFailure } from "@krypton/logging/hono";
+import { ORPCError } from "@orpc/server";
 import type { Context } from "hono";
 import { clientErrorStatus } from "../client-error-status.js";
 
@@ -67,6 +68,8 @@ export function voiceHttpError(c: Context, error: unknown) {
     return c.json({ error: error.message, code: error.code }, voiceAccountErrorStatus(error.code));
   }
   const message = "Voice request failed. Try again.";
+  // The client stopped listening, such as by ending playback, so no one gets this answer.
+  if (c.req.raw.signal.aborted) return c.json({ error: message }, 502);
   // Log only the error kind; provider response text can contain credentials.
   getLogger().warn("voice request failed", {
     route: c.req.path,

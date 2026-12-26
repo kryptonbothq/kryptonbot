@@ -174,7 +174,7 @@ export const ModelCredentialSchema = z.object({
   modelSettings: z.record(z.string(), ModelSettingsSchema).optional(),
   /** What each compatible model does where its own settings say nothing. */
   modelDefaults: z.record(z.string(), ModelSettingsSchema).optional(),
-  /** Thinking levels each offered model supports, for connections whose models come from a CLI. */
+  /** Thinking levels reported by a CLI or compatible endpoint for each model. */
   modelThinkingLevels: z.record(z.string(), z.array(ThinkingLevelSchema)).optional(),
   /** Stored secret kind. Absent when the secret could not be read. */
   authKind: z.enum(["api_key", "oauth", "openai_compatible", "cli"]).optional(),
@@ -187,6 +187,11 @@ export const ModelCredentialSchema = z.object({
   planTier: z.string().max(40).nullable().optional(),
   /** False when the member switched the connection off; absent means on. */
   enabled: z.boolean().optional(),
+  /**
+   * ISO timestamp when an expiring subscription sign-in will end, present only
+   * during the pre-expiry warning window while the connection is still usable.
+   */
+  signInExpiresAt: z.string().datetime().optional(),
 });
 export type ModelCredential = z.infer<typeof ModelCredentialSchema>;
 

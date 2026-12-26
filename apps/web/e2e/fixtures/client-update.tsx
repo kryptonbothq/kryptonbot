@@ -6,8 +6,8 @@ import { I18nProvider } from "@lingui/react";
 import { createRoot } from "react-dom/client";
 import { ClientUpdateToast } from "../../src/components/ClientUpdateToast";
 import { applyUiDirection } from "../../src/lib/locale/apply-ui-direction";
-import { createClientUpdates } from "../../src/lib/platform/client-update";
 import { bootstrapI18n, i18n } from "../../src/lib/locale/i18n";
+import { createClientUpdates } from "../../src/lib/platform/client-update";
 import { applyResolvedAppearance } from "../../src/lib/preferences/ui-appearance";
 import "../../src/styles.css";
 
@@ -34,6 +34,7 @@ const updates = createClientUpdates({
   offerReload: () => {},
   hasUnsentDraft: () => true,
   now: () => Date.now(),
+  random: Math.random,
   setInterval: (callback, ms) => window.setInterval(callback, ms),
   clearInterval: (handle) => window.clearInterval(handle as number),
 });

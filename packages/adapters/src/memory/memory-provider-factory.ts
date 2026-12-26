@@ -8,13 +8,13 @@ import type { PrismaClient } from "@krypton/db";
 import { isOwnerRole, runAsSystem } from "@krypton/db";
 import { getLogger } from "@krypton/logging";
 import { parseServiceBaseUrl } from "../network/local-service-endpoint.js";
+import { SUPERMEMORY_PROVIDER_ID } from "../providers/memory/supermemory/supermemory-memory-provider.js";
 import {
   isUnreadableAccountMemoryProvider,
   loadAccountMemoryProvider,
 } from "./account-memory-provider.js";
 import type { MemoryProviderDefinition } from "./memory-provider-descriptor.js";
 import { knownMemoryProvider, memoryProviders } from "./memory-providers.js";
-import { SUPERMEMORY_PROVIDER_ID } from "../providers/memory/supermemory/supermemory-memory-provider.js";
 
 export { MemoryProviderPrivateEndpointRequiredError } from "../providers/memory/serenity/serenity-memory-provider.js";
 
@@ -275,11 +275,17 @@ export async function findEffectiveMemoryProvider(
 ): Promise<EffectiveMemoryProvider | null> {
   const own = await prisma.spaceMemoryConfig.findUnique({
     where: { spaceId },
-    include: { secret: true },
   });
   if (own) {
+    const inlineSecret = (own as { secret?: { id: string; ciphertext: string } }).secret;
+    const secret =
+      inlineSecret ??
+      (await prisma.secret.findUniqueOrThrow({
+        where: { id: own.secretId },
+        select: { id: true, ciphertext: true },
+      }));
     return {
-      ...spaceMemoryConnection(own, secrets),
+      ...spaceMemoryConnection({ ...own, secret }, secrets),
       // Memory connection saves create a new secret ID when credentials change.
       connectionVersion: JSON.stringify([own.id, own.secretId, own.provider]),
     };

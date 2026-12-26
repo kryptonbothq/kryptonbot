@@ -1,6 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { ph } from "@lingui/core/macro";
-import { useLingui } from "@lingui/react/macro";
+
 import type { ModelSettings, ThinkingLevel } from "@krypton/contracts";
 import {
   connectedModelLabel,
@@ -21,6 +20,8 @@ import {
   modelSettingsThinkingLevels,
 } from "@krypton/core";
 import { thinkingLevelLabel } from "@krypton/i18n/thinking-level";
+import { ph } from "@lingui/core/macro";
+import { useLingui } from "@lingui/react/macro";
 import type { QueryFunction } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
@@ -158,7 +159,7 @@ function ModelSettingsForm(route: ModelRoute) {
     },
     onFailed: (err) => announce({ error: errorText(err, t`Could not save model settings`) }),
   });
-  const pending = change.pending;
+  const pending = change.pending || reading;
 
   const entry = loaded?.entry;
   const title = connectedModelLabel(loaded?.credential, modelId, entry);

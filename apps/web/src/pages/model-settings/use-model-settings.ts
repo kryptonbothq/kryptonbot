@@ -19,10 +19,10 @@ import {
   savedCompatibleModelIds,
 } from "@krypton/core";
 import { fetchFresh } from "@krypton/core/query";
-import { useLingui } from "@lingui/react/macro";
 import { modelDisconnectWarning } from "@krypton/i18n/model-disconnect";
 import { localizeModelEntry } from "@krypton/i18n/model-provider";
 import { toast } from "@krypton/ui-web";
+import { useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useCopyText } from "../../lib/copy-text";
@@ -123,6 +123,8 @@ export function useModelSettings(onClose: () => void, scope: SettingsScope) {
       queryClient.getQueryData(credentialsQuery.queryKey) === undefined ||
       queryClient.getQueryData(meQuery.queryKey) === undefined,
   );
+  // A cached list paints at once but may predate a change, such as an expired sign-in.
+  const [refreshed, setRefreshed] = useState(false);
   const [pending, setPending] = useState<"connect" | "settings" | "disconnect" | null>(null);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
   const refreshRevisionRef = useRef(0);
@@ -251,7 +253,10 @@ export function useModelSettings(onClose: () => void, scope: SettingsScope) {
     }
     void refresh({ reuse: true })
       .catch((err: unknown) => setError(errorText(err, t`Could not load model settings`)))
-      .finally(() => setLoading(false));
+      .finally(() => {
+        setLoading(false);
+        setRefreshed(true);
+      });
     return () => {
       refreshRevisionRef.current += 1;
       modelProbe.invalidate();
@@ -520,6 +525,7 @@ export function useModelSettings(onClose: () => void, scope: SettingsScope) {
     handleClose,
     hostCredentialSource,
     loading,
+    refreshed,
     me,
     oauth,
     oauthPending,

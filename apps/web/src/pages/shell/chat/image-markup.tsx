@@ -1,5 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { useLingui } from "@lingui/react/macro";
+
 import { useImageMarkup } from "@krypton/chat-ui/image-markup";
 import type { ImageMark, ImageMarkPoint } from "@krypton/contracts";
 import {
@@ -12,6 +12,7 @@ import {
   imageMarkPointAt,
 } from "@krypton/contracts";
 import { Button, Input, ToggleGroup, ToggleGroupItem } from "@krypton/ui-web";
+import { useLingui } from "@lingui/react/macro";
 import { Undo2 } from "lucide-react";
 import type { KeyboardEvent, PointerEvent } from "react";
 import { useRef, useState } from "react";
@@ -89,7 +90,7 @@ export function ImageMarkup({
   // Where a key press drops a pin, moved by the arrow keys, for those who cannot point.
   const [cursor, setCursor] = useState<ImageMarkPoint | null>(null);
   const press = (event: KeyboardEvent<SVGSVGElement>) => {
-    if (!decoded || markup.full || send.pending) return;
+    if (!decoded || markup.full || send.pending || drawer.current) return;
     const step = ARROW_STEPS[event.key];
     if (step) {
       event.preventDefault();

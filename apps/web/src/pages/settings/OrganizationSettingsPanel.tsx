@@ -1,6 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 
-import { Trans, useLingui } from "@lingui/react/macro";
 import type { OrganizationPolicy } from "@krypton/contracts";
 import {
   canDeleteOrganization,
@@ -18,9 +17,11 @@ import {
   FieldLabel,
   Input,
 } from "@krypton/ui-web";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { MoreHorizontal } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { AuditLog } from "../../components/audit/AuditLog";
+import { OrganizationStoreCancelNotice } from "../../components/billing/StoreCancelNotice";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Notice } from "../../components/Notice";
 import { SettingsPageHeader } from "../../components/settings/SettingsPageHeader";
@@ -333,6 +334,7 @@ export function DeleteOrganizationDialog({
       }}
       confirmLabel={deleting ? <Trans>Deleting…</Trans> : <Trans>Delete</Trans>}
     >
+      <OrganizationStoreCancelNotice />
       <Field>
         <FieldLabel htmlFor={confirmId} className="break-words">
           {t`Type ${name} to confirm`}

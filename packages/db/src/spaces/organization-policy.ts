@@ -2,6 +2,7 @@
 import type { OrganizationPolicy } from "@krypton/contracts";
 import { recordAuditEventInTransaction } from "../account/audit-events.js";
 import type { PrismaClient } from "../database/client.js";
+import { cachedRead } from "../database/read-cache.js";
 import { lockOrganizationMembers, requireOrganizationManager } from "./organization-members.js";
 
 export const organizationPolicySelect = {
@@ -18,11 +19,13 @@ export async function organizationPolicyForSpace(
   db: Pick<PrismaClient, "space">,
   spaceId: string,
 ): Promise<OrganizationPolicy> {
-  const { organization } = await db.space.findUniqueOrThrow({
-    where: { id: spaceId },
-    select: { organization: { select: organizationPolicySelect } },
+  return cachedRead(db, `organizationPolicyForSpace:${spaceId}`, async () => {
+    const { organization } = await db.space.findUniqueOrThrow({
+      where: { id: spaceId },
+      select: { organization: { select: organizationPolicySelect } },
+    });
+    return organization;
   });
-  return organization;
 }
 
 export async function setOrganizationPolicy(

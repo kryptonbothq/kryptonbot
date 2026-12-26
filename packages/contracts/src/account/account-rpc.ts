@@ -3,6 +3,7 @@ import { oc } from "@orpc/contract";
 import * as z from "zod";
 import { ApiKeyNameSchema, ApiKeySchema, CreatedApiKeySchema } from "../bot-access/bot-access.js";
 import { BotAvatarSetSchema } from "../bots/bot-avatar.js";
+import { FEEDBACK_DESCRIPTION_MAX_LENGTH, FEEDBACK_KINDS } from "../bots/builtin-tools.js";
 import {
   DataTransferCreateImportInput,
   DataTransferCreateImportOutput,
@@ -17,7 +18,6 @@ import {
   DataTransferRetryInput,
   dataTransferJobInput,
 } from "../data-transfer.js";
-import { FEEDBACK_DESCRIPTION_MAX_LENGTH, FEEDBACK_KINDS } from "../bots/builtin-tools.js";
 import { Id } from "../ids.js";
 import { LabFeatureSchema } from "../labs.js";
 import { botId } from "../rpc/inputs.js";
@@ -30,6 +30,7 @@ import {
   AnalyticsOnboardingChecklistInput,
   AnalyticsScreenInput,
   AnalyticsVoiceTimingInput,
+  DesktopCheckoutInput,
   StarterCreditRecoveryInput,
 } from "./analytics.js";
 import { AuditEventListInputSchema, AuditEventPageSchema } from "./audit-events.js";
@@ -67,6 +68,7 @@ export const accountRpc = {
     starterCreditRecovery: oc
       .input(StarterCreditRecoveryInput)
       .output(z.object({ attempt: z.number().int().positive().nullable() })),
+    desktopCheckout: oc.input(DesktopCheckoutInput).output(z.object({ ok: z.literal(true) })),
     voiceTiming: oc.input(AnalyticsVoiceTimingInput).output(z.object({ ok: z.literal(true) })),
     screen: oc.input(AnalyticsScreenInput).output(z.object({ ok: z.literal(true) })),
     changelog: oc.input(AnalyticsChangelogInput).output(z.object({ ok: z.literal(true) })),

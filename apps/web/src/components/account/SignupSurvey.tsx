@@ -1,12 +1,14 @@
-import { Trans, useLingui } from "@lingui/react/macro";
-import type { SignupSurvey as SignupSurveyAnswers, SignupWalkthroughStep } from "@krypton/contracts";
-import {
-  resolveSignupWalkthroughStep,
-  SIGNUP_SURVEY_TEAM_SIZES,
-  signupSurveyAsksTeamSize,
-  signupSurveyTeamSizeLabel,
-  signupWalkthroughSteps,
+import type {
+  SignupSurvey as SignupSurveyAnswers,
+  SignupWalkthroughStep,
 } from "@krypton/contracts";
+import {
+  SIGNUP_SURVEY_TEAM_SIZE_CHOICES,
+  signupSurveyAnswers,
+  signupSurveyAsksTeamSize,
+  signupWalkthrough,
+} from "@krypton/contracts";
+import { signupUseChoices } from "@krypton/i18n/signup-survey";
 import { bestEffort } from "@krypton/logging/best-effort";
 import {
   Button,
@@ -19,6 +21,7 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from "@krypton/ui-web";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -27,9 +30,9 @@ import { useSave, useSpaceQueries } from "../../lib/query/query";
 type Use = NonNullable<SignupSurveyAnswers["use"]>;
 type TeamSize = NonNullable<SignupSurveyAnswers["teamSize"]>;
 
-const TEAM_SIZE_OPTIONS = SIGNUP_SURVEY_TEAM_SIZES.map((value) => ({
-  value,
-  label: signupSurveyTeamSizeLabel(value),
+const TEAM_SIZE_OPTIONS = SIGNUP_SURVEY_TEAM_SIZE_CHOICES.map(({ key, label }) => ({
+  value: key,
+  label,
 }));
 
 export function SignupSurvey({ onDone }: { onDone: () => void }) {
@@ -59,14 +62,14 @@ function ClassicSignupSurvey({ onDone }: { onDone: () => void }) {
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        survey.run({
-          reason: reason.trim() || undefined,
-          use: use ?? undefined,
-          teamSize: signupSurveyAsksTeamSize(use ?? undefined)
-            ? (teamSize ?? undefined)
-            : undefined,
-          source: source.trim() || undefined,
-        });
+        survey.run(
+          signupSurveyAnswers({
+            reason,
+            source,
+            use: use ?? undefined,
+            teamSize: teamSize ?? undefined,
+          }),
+        );
       }}
     >
       <h1 className="text-display font-medium text-foreground">
@@ -83,15 +86,11 @@ function ClassicSignupSurvey({ onDone }: { onDone: () => void }) {
         variant="segmented"
         className="mt-2 grid w-full grid-cols-3"
       >
-        <ToggleGroupItem value="personal" className="text-body">
-          <Trans>Personal</Trans>
-        </ToggleGroupItem>
-        <ToggleGroupItem value="work" className="text-body">
-          <Trans>Work</Trans>
-        </ToggleGroupItem>
-        <ToggleGroupItem value="both" className="text-body">
-          <Trans>Both</Trans>
-        </ToggleGroupItem>
+        {signupUseChoices().map(({ key, label }) => (
+          <ToggleGroupItem key={key} value={key} className="text-body">
+            {label}
+          </ToggleGroupItem>
+        ))}
       </ToggleGroup>
       {signupSurveyAsksTeamSize(use ?? undefined) ? (
         <>
@@ -161,15 +160,12 @@ function WalkthroughSignupSurvey({ onDone }: { onDone: () => void }) {
     onSaved: () => onDone(),
   });
 
-  const steps = signupWalkthroughSteps(use ?? undefined);
-  const currentStep = resolveSignupWalkthroughStep(searchParams.get("step"), use ?? undefined);
-  const currentIndex = Math.max(0, steps.indexOf(currentStep));
+  const { currentStep, isIntro, nextStep } = signupWalkthrough(
+    searchParams.get("step"),
+    use ?? undefined,
+  );
 
-  const uses: { key: Use; label: string }[] = [
-    { key: "personal", label: t`Personal` },
-    { key: "work", label: t`Work` },
-    { key: "both", label: t`Both` },
-  ];
+  const uses = signupUseChoices();
 
   function goTo(step: SignupWalkthroughStep) {
     const nextParams = new URLSearchParams(searchParams);
@@ -178,21 +174,19 @@ function WalkthroughSignupSurvey({ onDone }: { onDone: () => void }) {
   }
 
   function submit() {
-    survey.run({
-      reason: reason.trim() || undefined,
-      use: use ?? undefined,
-      teamSize: signupSurveyAsksTeamSize(use ?? undefined) ? (teamSize ?? undefined) : undefined,
-      source: source.trim() || undefined,
-    });
+    survey.run(
+      signupSurveyAnswers({
+        reason,
+        source,
+        use: use ?? undefined,
+        teamSize: teamSize ?? undefined,
+      }),
+    );
   }
 
   function next() {
-    if (currentIndex >= steps.length - 1) {
-      submit();
-      return;
-    }
-    const nextStep = steps[currentIndex + 1];
     if (nextStep) goTo(nextStep);
+    else submit();
   }
 
   function skip() {
@@ -209,8 +203,6 @@ function WalkthroughSignupSurvey({ onDone }: { onDone: () => void }) {
     }
     next();
   }
-
-  const isIntro = currentStep === "team" || currentStep === "routines" || currentStep === "models";
 
   return (
     <div className="mx-auto flex min-h-[75vh] max-w-[440px] flex-col justify-center py-8">

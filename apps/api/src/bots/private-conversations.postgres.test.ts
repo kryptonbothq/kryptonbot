@@ -1,9 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { randomBytes } from "node:crypto";
-import { createRouterClient } from "@orpc/server";
 import { routineJobKey } from "@krypton/adapter-kit";
 import {
-  botsWithEventRoutines,
   cancelScheduleFromTool,
   loadUserIncomingCalls,
   MAX_ACTIVE_ROUTINES_PER_BOT,
@@ -32,6 +30,7 @@ import {
   runAsTenant,
 } from "@krypton/db";
 import { MarkdownMemoryStore } from "@krypton/memory";
+import { createRouterClient } from "@orpc/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   createOwnedArtifact,
@@ -1023,7 +1022,6 @@ describe.skipIf(!enabled)("private chats per member (API, PostgreSQL)", () => {
 
     await runAsTenant(actor(alice), async () => {
       expect(await db.routine.count({ where: { botId: limitBotId } })).toBe(0);
-      expect(await botsWithEventRoutines(db, [limitBotId])).toEqual(new Set([limitBotId]));
       expect(
         await scheduleCreateError(
           { prisma: db },

@@ -47,7 +47,7 @@ import { NativeActionButton } from "../components/native/native-action-button";
 import { currentApiBase, rpc } from "../lib/api/api";
 import { errorText } from "../lib/api/user-error";
 import { stacksAtTextScale } from "../lib/appearance/text-scale";
-import { allowsWebCheckout } from "../lib/billing/store-billing";
+import { useWebCheckout } from "../lib/billing/store-billing";
 import {
   COMPUTER_LIFECYCLE_TIMEOUT_MS,
   controlLabel,
@@ -82,7 +82,7 @@ export default function Computer() {
   const { t } = useLingui();
   const tokens = useMobileTokens();
   const router = useRouter();
-  const webCheckout = allowsWebCheckout();
+  const webCheckout = useWebCheckout();
   const windowSize = useWindowDimensions();
   const stacked = stacksAtTextScale(windowSize.fontScale);
   const folds = useFoldRegions();

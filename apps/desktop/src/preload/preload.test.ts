@@ -82,6 +82,7 @@ describe("desktop preload bridge", () => {
       "monitoring",
       "notifications",
       "oauth",
+      "openCheckout",
       "passkeys",
       "phoneAccess",
       "platform",

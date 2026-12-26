@@ -47,7 +47,7 @@ Before starting, confirm:
   Local-path PVC sizes are requests, **not disk quotas**. Monitor actual filesystem space.
 
 The app and computer digests in the example are a matching published pair from
-v0.32.0 (revision `8ac2e56031fc68773f65367977f441e38f7407bb`). They are a reproducible starting
+v0.40.0 (revision `c55e150a2abe3ee7bbd334d72427a6bce426b13c`). They are a reproducible starting
 point, not a promise of the latest release. When upgrading, select a matching pair,
 update the app digest in `kustomization.yaml` and the computer image setting in `config.env`, and review
 release notes and migrations. PostgreSQL is pinned separately to version 18.
@@ -304,7 +304,7 @@ option in [sign-in and accounts](./self-host-accounts.md).
 
 | What you observe                                         | What to inspect                                             | What to do next                                                                                         |
 | -------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Computer Pod is Pending                                  | `kubectl -n krypton-sandboxes get pods` and Pod events       | Check image pulls, quota, scheduling and disk. Wait while progress continues.                           |
+| Computer Pod is Pending                                  | `kubectl -n krypton-sandboxes get pods` and Pod events      | Check image pulls, quota, scheduling and disk. Wait while progress continues.                           |
 | No computer Pod appears                                  | API/worker logs and admission events                        | Check scoped RBAC, API endpoint policy and image admission rule. Do not grant cluster-admin to the app. |
 | Pod runs, but no internal screen                         | Pod logs, ports 6080 and 6100–6199, web egress policy       | Check gateway startup and cross-namespace reachability. Pod Running alone is insufficient.              |
 | Internal screen works, public screen redirects to Google | Browser Network tab, without sharing the capability URL     | Correct only the `/novnc/session/*` edge route.                                                         |

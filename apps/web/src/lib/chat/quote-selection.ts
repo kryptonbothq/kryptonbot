@@ -1,7 +1,7 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 import type { ThreadMessage } from "@krypton/contracts";
 import { truncateReplyQuote } from "@krypton/contracts";
-import { isPendingSendMessage } from "../composer/pending-send";
+import { isPendingSendMessage } from "@krypton/core";
 
 /**
  * Resolves a text selection to the message it quotes. A quote stays scoped to

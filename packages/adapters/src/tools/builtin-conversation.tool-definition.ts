@@ -151,19 +151,31 @@ function secretAskToolSurface() {
   return secretAskSurface;
 }
 
+/** On work a teammate handed over, where the reply goes back to that teammate. */
+export const messageUserFromDelegatedTurn: ConnectorTool = {
+  name: "message_user",
+  description: "Send a message to the user in this chat now; your turn continues.",
+  inputSchema: {
+    type: "object",
+    properties: { message: { type: "string" } },
+    required: ["message"],
+  },
+};
+
 /** Questions, messages, secrets, plots, pages and connectors. */
 export const conversationTools: ConnectorTool[] = [
   {
     name: "ask_user",
     description:
       // Krypton fork hook: a waiting question goes through the card, which alerts the owner.
-      "Ask one short multiple-choice question. Users can also type. Put context in detail, setting detail_markdown only for formatted prose. Never preview or confirm emails, messages or other tool calls here. Call the tool for approval. Whenever you stop to wait on the user's answer or decision, ask with ask_user, never with a plain-text question at the end of a reply.",
+      "Ask one short question. Set multiple=true for multi-select. Omit Other. Users can type. Use detail_markdown only for formatted detail. Never preview or confirm emails, messages or tool calls here. Call the tool for approval. Whenever you stop to wait on the user's answer or decision, ask with ask_user, never with a plain-text question at the end of a reply.",
     inputSchema: {
       type: "object",
       properties: {
         question: { type: "string", maxLength: 240 },
         detail: { type: "string", maxLength: 4_000 },
         detail_markdown: { type: "boolean" },
+        multiple: { type: "boolean" },
         options: {
           type: "array",
           items: { type: "string", minLength: 1, maxLength: 80 },

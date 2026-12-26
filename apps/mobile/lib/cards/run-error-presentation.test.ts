@@ -1,6 +1,6 @@
 import type { BillingStatus } from "@krypton/contracts";
 import { computerHoursOut } from "@krypton/contracts";
-import { normalizeRunError } from "@krypton/core";
+import { MODEL_SIGN_IN_EXPIRED_ERROR, normalizeRunError } from "@krypton/core";
 import { describe, expect, it } from "vitest";
 import {
   computerHoursOutCopy,
@@ -55,6 +55,7 @@ describe("the one recovery action", () => {
       '403: {"message":"Key limit exceeded (weekly limit)","metadata":{"limit_source":"openrouter_key_limit"}}',
       "Add model",
     ],
+    [MODEL_SIGN_IN_EXPIRED_ERROR, "Sign in again"],
     ["Request timed out.", null],
     ['429: {"message":"Too many requests"}', null],
   ])("labels %s", (details, label) => {

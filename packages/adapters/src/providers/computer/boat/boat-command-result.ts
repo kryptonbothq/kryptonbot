@@ -1,5 +1,6 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import type { ProcessEvent } from "@krypton/adapter-kit";
+import { WorkspaceSaveFailedError } from "@krypton/adapter-kit";
 
 export interface BoatCommandResult {
   stdout: string;
@@ -79,4 +80,15 @@ function errorReasons(stderr: string): string {
     if (line.includes(": ") && /^[A-Za-z][A-Za-z /]{0,79}$/.test(reason)) reasons.add(reason);
   }
   return [...reasons].slice(0, 3).join("; ");
+}
+
+/** Why a command of an export failed, as the reason a save reports when there is one. */
+export function exportFailure(result: BoatCommandResult) {
+  const failure = new Error(`could not archive Boat workspace (${commandStatus(result)})`);
+  const reason = result.timedOut
+    ? "timed_out"
+    : result.exitCode === BOAT_LISTING_UNREADABLE || result.stdoutTruncated
+      ? "unreadable"
+      : diskFailure(result.stderr);
+  return reason ? new WorkspaceSaveFailedError(reason, { cause: failure }) : failure;
 }
