@@ -3,6 +3,7 @@ import type { AgentToolExecutionResult, ProcessEvent } from "@krypton/adapter-ki
 import type { ApprovalMode } from "@krypton/core";
 import { redactSecrets } from "@krypton/core";
 import { sandboxCommandTimeoutMs } from "@krypton/core/node/sandbox-command";
+import { organizationPolicyForSpace } from "@krypton/db";
 import { bestEffort, getLogger } from "@krypton/logging";
 import { internalAgentToolResult } from "../../approvals/approval-effect.js";
 import type { HostComputerEnvironment } from "../../computers/host/host-computer-protocol.js";
@@ -76,7 +77,8 @@ export function userComputerOwner(input: {
 
 /**
  * The user's own computer asks a person first in Ask and Auto, whatever the rules allow, until they
- * choose "Allow in this space"; Never ask runs it, since pairing was consent, and a block refuses it. These tools run
+ * choose "Allow in this space", which counts only while the organization allows
+ * permanent approvals; Never ask runs it, since pairing was consent, and a block refuses it. These tools run
  * only in the user's own runs (see userComputerOwner), so any effect of them past "intended" in
  * this space traces back to that approval. Removing every paired computer ends it, so pairing again
  * asks again. Screen control is approved per app. A routine runs unattended, so once it has read
@@ -97,6 +99,8 @@ export async function userComputerGate(
   const { deps, run } = ctx;
   const pairedSince = await deps.userDevices?.pairedSince(run.userId);
   if (!pairedSince) return "ask";
+  if (!(await organizationPolicyForSpace(deps.prisma, run.spaceId)).allowPermanentApprovals)
+    return "ask";
   if (!USER_COMPUTER_SCREEN_TOOLS.has(name)) {
     const where = computerApprovalWhere(run, pairedSince);
     const allowed = await deps.prisma.externalEffect.findFirst({

@@ -40,6 +40,7 @@ import {
   pointSourceNote,
   QUEUE_HOLDING_RUN_STATUSES,
   runReadsThreadHistory,
+  waitsForFirstTurn,
 } from "@krypton/core";
 import { messageReplyPreview } from "@krypton/core/message-quote";
 import type { Prisma, PrismaClient, ThreadEvents } from "@krypton/db";
@@ -544,6 +545,7 @@ export async function sendThreadMessage(
               (run) =>
                 QUEUE_HOLDING_RUN_STATUSES.some((status) => status === run.status) &&
                 !messageBypassesTakeoverWait(run, !input.meetingTranscript) &&
+                !waitsForFirstTurn(run) &&
                 runHoldsChat(run),
             );
         const active =
@@ -651,6 +653,7 @@ export async function sendThreadMessage(
           modelProvider: true,
           modelId: true,
           modelPinned: true,
+          startedAt: true,
           routine: { select: { inChat: true } },
           thinkingLevel: true,
           updatedAt: true,
@@ -777,6 +780,7 @@ export async function sendThreadMessage(
         if (
           !STEERABLE_RUN_STATUSES.has(run.status) ||
           messageBypassesTakeoverWait(run) ||
+          waitsForFirstTurn(run) ||
           !runHoldsChat(run)
         )
           continue;

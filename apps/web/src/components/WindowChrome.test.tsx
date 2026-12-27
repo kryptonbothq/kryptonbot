@@ -29,8 +29,8 @@ it("renders nothing in a browser", () => {
   expect(host.childNodes).toHaveLength(0);
 });
 
-it("renders nothing with a native Windows frame", () => {
-  window.kryptonDesktop = { platform: "win32", nativeWindowFrame: true } as KryptonDesktop;
+it.each(["win32", "linux"])("renders nothing with a native %s frame", (platform) => {
+  window.kryptonDesktop = { platform, nativeWindowFrame: true } as KryptonDesktop;
   act(() => root.render(<WindowChrome />));
   expect(host.childNodes).toHaveLength(0);
 });

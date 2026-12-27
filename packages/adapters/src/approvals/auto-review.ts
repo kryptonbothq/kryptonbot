@@ -371,9 +371,15 @@ export function ownComputerReviewArgs(
     return page && page !== "null" ? { ...rest, page } : rest;
   }
   // The shell also runs a command given as `cmd`; the review shows it as `command` either way.
-  const given = toolName === "shell" ? (args.command ?? args.cmd) : undefined;
+  // A browser script is cut and its addresses listed the same way.
+  const given =
+    toolName === "shell"
+      ? (args.command ?? args.cmd)
+      : toolName === "browser_run"
+        ? args.code
+        : undefined;
   if (typeof given !== "string") return args;
-  const { cmd: _alias, ...named } = args;
+  const { cmd: _alias, code: _code, ...named } = args;
   const shellArgs = { ...named, command: given };
   const command = given;
   const fits = (value: Record<string, unknown>) =>
@@ -532,6 +538,7 @@ export async function runAutoReviewJudge(
           model: {
             provider: input.checker.provider,
             id: input.checker.model,
+            connectionId: input.connectionId,
             apiKey: input.oauth ? undefined : input.apiKey,
             accountId: input.accountId,
             gatewayId: input.gatewayId,
@@ -624,6 +631,7 @@ export type LlmAutoReviewOptions = {
   onUsage?: (event: Extract<AgentRuntimeEvent, { type: "usage" }>) => Promise<unknown>;
   runtime: AgentRuntime;
   checker: AutoReviewChecker;
+  connectionId?: string;
   apiKey?: string;
   accountId?: string;
   gatewayId?: string;

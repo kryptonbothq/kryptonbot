@@ -1,9 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import {
-  DEFAULT_CONTEXT_STRATEGY,
-  historyCompactJob,
-  memoryRetainTurnJob,
-} from "@krypton/adapter-kit";
+import { DEFAULT_CONTEXT_STRATEGY, historyCompactJob } from "@krypton/adapter-kit";
 import type { MessageBlock } from "@krypton/contracts";
 import {
   BACKGROUND_HELPER_TRIGGER,
@@ -18,10 +14,7 @@ import {
 } from "@krypton/core";
 import { bestEffort, getLogger } from "@krypton/logging";
 import { resolveBotWorkspacePath } from "../../computers/screens/computer-support.js";
-import {
-  answeredSteeringMessageIds,
-  retainsConversationTurn,
-} from "../../memory/conversation-memory.js";
+import { prepareConversationRetention } from "../../memory/conversation-submission.js";
 import {
   peerUpdateEndsQuietly,
   returnBotMessageOutcome,
@@ -93,36 +86,6 @@ async function groupSilenceStillAllowed(ctx: RunContext) {
   });
   if (current?.groupReplyOptional !== true) return false;
   return !(await hasEarlierBotMessage(ctx));
-}
-
-/** Finalization deletes steering claims, so collect them before either completion path. */
-export async function conversationRetentionMessages(
-  ctx: RunContext,
-): Promise<string[] | undefined> {
-  const { run, thread } = ctx;
-  if (
-    !retainsConversationTurn({
-      trigger: run.trigger,
-      sourceMessageId: run.sourceMessageId,
-      runBotId: run.botId,
-      threadBotId: thread.botId,
-      threadGroupId: thread.groupId,
-      nonOwnerChatRun: ctx.source.messagingChannelRun,
-      provider: ctx.memory.semantic,
-    })
-  )
-    return undefined;
-  return answeredSteeringMessageIds(ctx.deps, ctx.runId);
-}
-
-export async function enqueueConversationRetention(
-  ctx: RunContext,
-  messageIds: string[] | undefined,
-) {
-  if (!messageIds) return;
-  await ctx.deps.jobs
-    .enqueue(memoryRetainTurnJob(ctx.runId, messageIds))
-    .catch((error) => getLogger().error("memory.retain-turn enqueue failed", error));
 }
 
 /** The turn ended: apply a scripted runtime's files and memory, then finalize the reply. */
@@ -206,7 +169,7 @@ export async function completeRun(
       ctx.source.peerMessage?.repliesToRequest === true || quietReturn === "undelivered",
     );
   await ctx.settleRunningHelpers();
-  const answeredMessageIds = await conversationRetentionMessages(ctx);
+  const retention = await prepareConversationRetention(ctx);
   const routineScript =
     ctx.state.routineScript && !containsSecret(ctx.state.routineScript, ctx.secrets)
       ? ctx.state.routineScript
@@ -223,7 +186,10 @@ export async function completeRun(
     outcome: "completed",
     blocks: visibleBlocks,
     explicitSilence,
-    ...(backup && { enqueueWorkspaceSave: (tx) => deps.jobs.enqueueIn(tx, backup) }),
+    enqueueReplyBackups: async (tx) => {
+      if (backup) await deps.jobs.enqueueIn(tx, backup);
+      await retention?.enqueue(tx);
+    },
     ...(routineScript ? { routineScript } : {}),
     routineItemNotes: ctx.state.routineItemNotes?.filter(
       ({ key }) => !containsSecret(key, ctx.secrets),
@@ -233,8 +199,10 @@ export async function completeRun(
     ...(reply.transcript && blocks.length > 0
       ? { transcript: keptTurnTranscript(reply.transcript, ctx.secrets) }
       : {}),
+    ...(reply.visibleTurnCache ? { visibleTurnCache: reply.visibleTurnCache } : {}),
   });
   if (!completed) return;
+  retention?.start();
   ctx.stopHeartbeatAfterCompletion();
   ctx.state.terminalCheckpointComplete = true;
   if (routineScript) getLogger().info("routine.script_saved", { runId });
@@ -295,7 +263,6 @@ export async function completeRun(
       runId: run.id,
     });
   }
-  await enqueueConversationRetention(ctx, answeredMessageIds);
   await enqueueHistoryCompaction(ctx);
 }
 

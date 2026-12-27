@@ -5,7 +5,7 @@ import type { PrismaClient } from "@krypton/db";
 import { runAsSystem } from "@krypton/db";
 import { Hono } from "hono";
 
-export const UNSUBSCRIBE_PATH = "/api/v1/email/unsubscribe";
+const UNSUBSCRIBE_PATH = "/api/v1/email/unsubscribe";
 
 function unsubscribeToken(secret: string, userId: string): string {
   return createHmac("sha256", secret).update(`marketing-unsubscribe:${userId}`).digest("base64url");

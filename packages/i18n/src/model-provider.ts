@@ -1,6 +1,11 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 
-import type { MediaModelsView, ModelCatalogEntry, ModelRoleView } from "@krypton/contracts";
+import type {
+  MediaModelsView,
+  ModelApiProtocol,
+  ModelCatalogEntry,
+  ModelRoleView,
+} from "@krypton/contracts";
 import { organizationModelProviders, providerDisplayName } from "@krypton/contracts";
 import { moreModelsSectionState, popularModelProvidersFirst } from "@krypton/core";
 import { i18n } from "@lingui/core";
@@ -38,6 +43,23 @@ export function organizationProviderChoices(catalog: readonly ModelCatalogEntry[
   );
 }
 
+export function modelProtocolChoices() {
+  return [
+    { key: "chat-completions", label: t`Chat Completions` },
+    { key: "responses", label: t`Responses` },
+    { key: "anthropic-messages", label: t`Anthropic Messages` },
+  ] as const;
+}
+
+export function modelProtocolOverrides(protocol: ModelApiProtocol = "chat-completions") {
+  const choices = modelProtocolChoices();
+  const defaultLabel = choices.find(({ key }) => key === protocol)?.label;
+  return [
+    { key: "" as const, label: defaultLabel ? t`Default (${defaultLabel})` : t`Default` },
+    ...choices,
+  ];
+}
+
 export function modelApiKeyAdvice(): string {
   return i18n._({
     id: "Use a dedicated API key and set a spending limit with your provider if available.",
@@ -59,7 +81,7 @@ export function moreModelsSection(
 ) {
   const { mainSeesImages, roles, hasMoreModels } = moreModelsSectionState({
     mainRole,
-    hasImageModels: Boolean(media?.image.options.length),
+    hasImageModels: Boolean(media?.image.options.length || media?.image.customConnections?.length),
     hasVideoModels: Boolean(media?.video.options.length),
   });
   const labels = { computer: t`Computer-use`, image: t`Image`, video: t`Video` };

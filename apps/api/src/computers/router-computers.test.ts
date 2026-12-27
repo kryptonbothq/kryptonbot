@@ -305,7 +305,14 @@ describe("computer screen url", () => {
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ json: { url: null } });
     expect(updateMany).toHaveBeenCalledWith({
-      where: { id: "computer-1", providerRef: "sandbox-ref-1" },
+      where: {
+        id: "computer-1",
+        providerRef: "sandbox-ref-1",
+        kind: "e2b",
+        state: "running",
+        screenGeneration: 3,
+        maintenanceId: null,
+      },
       data: {
         state: "stopped",
         runningSince: null,
@@ -755,7 +762,14 @@ describe("computer terminal and file transfer", () => {
 
     await expect(call("boot", {})).resolves.toMatchObject({ status: 409 });
     expect(prisma.computer.updateMany).toHaveBeenCalledWith({
-      where: { id: "computer-1", providerRef: "sandbox-ref-1" },
+      where: {
+        id: "computer-1",
+        providerRef: "sandbox-ref-1",
+        kind: "e2b",
+        state: "running",
+        screenGeneration: 3,
+        maintenanceId: null,
+      },
       data: {
         state: "stopped",
         runningSince: null,
@@ -809,7 +823,14 @@ describe("computer terminal and file transfer", () => {
       body: { json: { url: null } },
     });
     expect(gone.prisma.computer.updateMany).toHaveBeenCalledWith({
-      where: { id: "computer-1", providerRef: "sandbox-ref-1" },
+      where: {
+        id: "computer-1",
+        providerRef: "sandbox-ref-1",
+        kind: "docker",
+        state: "running",
+        screenGeneration: 3,
+        maintenanceId: null,
+      },
       data: {
         state: "stopped",
         runningSince: null,

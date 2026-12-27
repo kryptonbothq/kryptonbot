@@ -1,8 +1,8 @@
 import type { MenuAction } from "@expo/ui/community/menu";
 import { MenuView } from "@expo/ui/community/menu";
+import type { SpaceBot, SpaceGroup } from "@krypton/contracts";
 import { ph } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import type { SpaceBot, SpaceGroup } from "@krypton/contracts";
 import { useRouter } from "expo-router";
 import type { ReactNode } from "react";
 import { useCallback } from "react";
@@ -98,7 +98,7 @@ type HeadingMenu = NativeRowMenu & {
  * A heading's menu: a long press on the heading on iOS, as with the chat rows, and a "…" menu on
  * Android, even for one action. The trigger is sized: an unsized one can collapse to zero width.
  */
-function HeadingWithMenu({
+export function HeadingWithMenu({
   space,
   menu,
   appearance,

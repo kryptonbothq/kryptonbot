@@ -1,9 +1,9 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 // @vitest-environment jsdom
 
-import { i18n } from "@lingui/core";
 import type { Artifact } from "@krypton/contracts";
 import { deferred, flush } from "@krypton/core/test-async";
+import { i18n } from "@lingui/core";
 import type { ReactNode } from "react";
 import { act, createElement, useEffect } from "react";
 import { createRoot } from "react-dom/client";
@@ -35,10 +35,13 @@ const state = vi.hoisted(() => ({
   fileUri: "file:///test",
   fileExists: true,
   fileSize: 4,
+  tapCell: undefined as ((data: string) => void) | undefined,
+  copy: vi.fn(),
   options: {} as { headerRight?: () => ReactNode; title?: string },
 }));
 vi.mock("expo", () => ({ requireOptionalNativeModule: () => null }));
 vi.mock("expo-file-system", () => ({ FileMode: {} }));
+vi.mock("expo-clipboard", () => ({ setStringAsync: state.copy }));
 vi.mock("../inbox/activity", () => ({ formatActivityRelativeTime: () => "now" }));
 vi.mock("../notifications/live-notifications", () => ({}));
 vi.mock("expo-router", () => ({
@@ -100,13 +103,17 @@ vi.mock("react-native", () => {
     },
     StyleSheet: { create: (value: unknown) => value },
     Alert: { alert: state.alert },
+    I18nManager: { isRTL: false },
   };
 });
 vi.mock("@krypton/chat-ui/native", () => ({ ChatMarkdown: () => null }));
 vi.mock("../../components/native/native-symbol", () => ({ NativeSymbol: () => null }));
 vi.mock("../../components/media/pdf-preview", () => ({ PdfPreview: () => null }));
 vi.mock("../../components/media/sandboxed-html-preview", () => ({
-  SandboxedHtmlPreview: () => null,
+  SandboxedHtmlPreview: ({ onMessage }: { onMessage?: (data: string) => void }) => {
+    state.tapCell = onMessage;
+    return null;
+  },
 }));
 vi.mock("../../components/media/video-preview", () => ({ VideoPreview: () => null }));
 vi.mock("../../components/media/artifact-media-pager", () => ({
@@ -275,6 +282,17 @@ it("offers Download for an image and saves its cached file", async () => {
   await pressHeader("Download");
   expect(state.download).toHaveBeenCalledWith("file:///test", "image/png", "a");
   expect(state.alert).toHaveBeenCalledWith("Saved to Photos");
+});
+it("shows a tapped cell's whole value and copies it", async () => {
+  state.mimeType = "text/tab-separated-values";
+  state.copy.mockResolvedValue(true);
+  await render();
+  const value = 'He said "hi"\nand left';
+  act(() => state.tapCell!(JSON.stringify(value)));
+  const [, shown, buttons] = state.alert.mock.lastCall!;
+  expect(shown).toBe(value);
+  buttons.find((button: { text: string }) => button.text === "Copy cell").onPress();
+  expect(state.copy).toHaveBeenCalledWith(value);
 });
 it("does not offer Download for a text artifact", async () => {
   await render();

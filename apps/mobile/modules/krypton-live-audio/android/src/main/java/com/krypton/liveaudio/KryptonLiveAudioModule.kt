@@ -72,14 +72,15 @@ class KryptonLiveAudioModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("KryptonLiveAudio")
-    Events("onAudio", "onPlaybackDrained", "onFailed", "onMeetingBlock", "onMeetingError")
+    Events("onAudio", "onPlaybackDrained", "onFailed", "onMeetingBlock", "onMeetingLevel", "onMeetingError")
 
     AsyncFunction("startMeeting") { uri: String, sampleRate: Int ->
       synchronized(lock) {
         check(meeting == null && !running.get())
         meeting = MeetingCapture(uri, appContext.persistentFilesDirectory, sampleRate,
           { index -> sendEvent("onMeetingBlock", mapOf("uri" to uri, "index" to index)) },
-          { sendEvent("onMeetingError", mapOf("uri" to uri)) })
+          { sendEvent("onMeetingError", mapOf("uri" to uri)) },
+          { level -> sendEvent("onMeetingLevel", mapOf("uri" to uri, "level" to level)) })
       }
     }
 

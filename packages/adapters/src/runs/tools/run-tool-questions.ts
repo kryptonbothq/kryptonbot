@@ -2,7 +2,12 @@
 import type { ToolAsk } from "@krypton/adapter-kit";
 import type { ToolQuestion, ToolQuestionAnswer } from "@krypton/contracts";
 import { checkToolQuestionValues } from "@krypton/contracts";
-import { BACKGROUND_HELPER_TRIGGER, deadlineSignal, displayName, isAbortError } from "@krypton/core";
+import {
+  BACKGROUND_HELPER_TRIGGER,
+  deadlineSignal,
+  displayName,
+  isAbortError,
+} from "@krypton/core";
 import { createSealedBoxKey } from "@krypton/core/node/sealed-box";
 import { takeToolQuestionAnswer } from "@krypton/db";
 import { bestEffort, getLogger } from "@krypton/logging";

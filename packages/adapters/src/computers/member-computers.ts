@@ -8,6 +8,8 @@ import type {
 import { memberComputerCleanupJob, memberComputerCleanupJobKey } from "@krypton/adapter-kit";
 import type { Computer, PrismaClient, RetiredMemberComputer } from "@krypton/db";
 import {
+  businessChatOfRun,
+  businessComputerSharedWithOthers,
   ComputerLimitError,
   ensureComputerRecord,
   isPrivateBot,
@@ -162,11 +164,14 @@ export async function privateChatComputer(
  */
 export async function runComputerTarget(
   prisma: PrismaClient,
-  run: { botId: string; threadId: string; sourceMessageId: string | null },
+  run: { id?: string; botId: string; threadId: string; sourceMessageId: string | null },
 ): Promise<{ computerId: string | null; computerSwitching: boolean; scope: string | null }> {
   const bot = await prisma.bot.findUniqueOrThrow({
     where: { id: run.botId },
     select: {
+      id: true,
+      spaceId: true,
+      access: true,
       computerId: true,
       computerSwitching: true,
       conversationMode: true,
@@ -178,7 +183,16 @@ export async function runComputerTarget(
     computerSwitching: bot.computerSwitching,
     scope: bot.computer?.scope ?? null,
   };
-  if (!isPrivateBot(bot)) return botTarget;
+  if (!isPrivateBot(bot)) {
+    const businessChat = run.id ? await businessChatOfRun(prisma, run.id) : null;
+    if (
+      businessChat &&
+      (await businessComputerSharedWithOthers(prisma, bot, businessChat.memberUserId))
+    ) {
+      return { computerId: null, computerSwitching: bot.computerSwitching, scope: null };
+    }
+    return botTarget;
+  }
   const thread = await prisma.thread.findUniqueOrThrow({
     where: { id: run.threadId },
     select: { memberUserId: true, helperBotId: true },

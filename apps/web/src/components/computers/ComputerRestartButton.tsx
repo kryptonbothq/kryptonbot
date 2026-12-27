@@ -1,28 +1,34 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { Trans, useLingui } from "@lingui/react/macro";
+
 import type { ComputerStatus } from "@krypton/contracts";
 import {
   Button,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
   toast,
 } from "@krypton/ui-web";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { Ellipsis } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useSave } from "../../lib/query/query";
+import { useSave, useSpaceQueries } from "../../lib/query/query";
 import { errorText } from "../../lib/query/user-error";
 import { ConfirmDialog } from "../ConfirmDialog";
 
-type RestartRequest = { botId: string; expectedComputerId: string };
+type ComputerTargetRequest = { botId: string; expectedComputerId: string };
 
-/** Restart without a checkpoint. The provider may retain the latest disk, but unsaved work can be lost. */
+/**
+ * Restart without a checkpoint, or (in the actions menu) permanently erase the computer.
+ * The provider may retain the latest disk on restart, but unsaved work can be lost.
+ */
 export function ComputerRestartButton({
   botId,
   computer,
   onChanged,
   variant = "button",
+  allowRestart = true,
   className,
   restore,
 }: {
@@ -30,21 +36,27 @@ export function ComputerRestartButton({
   computer: ComputerStatus | null;
   onChanged: () => Promise<void>;
   variant?: "button" | "menu";
+  allowRestart?: boolean;
   className?: string;
   restore?: { disabled: boolean; onClick: () => void };
 }) {
-  // The computer the user agreed to restart, captured when the dialog opens: a background
+  // The computer the user agreed to act on, captured when the dialog opens: a background
   // status refresh must not retarget the confirmation at a replacement computer.
-  const [target, setTarget] = useState<RestartRequest | null>(null);
+  const [target, setTarget] = useState<ComputerTargetRequest | null>(null);
+  const [pendingEraseTarget, setPendingEraseTarget] = useState<ComputerTargetRequest | null>(null);
   const { t } = useLingui();
+  const queries = useSpaceQueries();
   // The shared status may be a first-use placeholder or belong to another bot.
-  const restartTarget =
-    computer?.computerId &&
-    computer.botId === botId &&
-    !computer.controlledByOther &&
-    !computer.forceRestartUnavailable
+  const ownComputerTarget =
+    computer?.computerId && computer.botId === botId && !computer.controlledByOther
       ? { botId, expectedComputerId: computer.computerId }
       : null;
+  const restartTarget =
+    allowRestart && ownComputerTarget && !computer?.forceRestartUnavailable
+      ? ownComputerTarget
+      : null;
+  const eraseTarget =
+    variant === "menu" && ownComputerTarget && computer?.canErase ? ownComputerTarget : null;
   const activeTarget =
     target !== null &&
     restartTarget !== null &&
@@ -52,11 +64,21 @@ export function ComputerRestartButton({
     target.expectedComputerId === restartTarget.expectedComputerId
       ? target
       : null;
+  const activeEraseTarget =
+    pendingEraseTarget !== null &&
+    eraseTarget !== null &&
+    pendingEraseTarget.botId === eraseTarget.botId &&
+    pendingEraseTarget.expectedComputerId === eraseTarget.expectedComputerId
+      ? pendingEraseTarget
+      : null;
   useEffect(() => {
     if (target !== null && activeTarget === null) setTarget(null);
   }, [target, activeTarget]);
+  useEffect(() => {
+    if (pendingEraseTarget !== null && activeEraseTarget === null) setPendingEraseTarget(null);
+  }, [pendingEraseTarget, activeEraseTarget]);
   // Keep the pending request locked even if the control temporarily disappears.
-  const restart = useSave<RestartRequest>({
+  const restart = useSave<ComputerTargetRequest>({
     save: async (request, rpc) => {
       await rpc.computer.restart(request);
       setTarget((current) => (current === request ? null : current));
@@ -69,13 +91,33 @@ export function ComputerRestartButton({
       }
     },
   });
-  const pending = restart.pending;
+  const erase = useSave<ComputerTargetRequest>({
+    save: async (request, rpc) => {
+      await rpc.computer.erase(request);
+      setPendingEraseTarget((current) => (current === request ? null : current));
+      toast.success(t`Computer erased`);
+      try {
+        await onChanged();
+      } catch {
+        toast.error(t`Computer erased, but the screen could not refresh. Reconnect to try again.`);
+      }
+    },
+    stale: [
+      queries.computer.status.queryKey({ input: { botId } }),
+      queries.computer.homeVersions.queryKey({ input: { botId } }),
+    ],
+  });
+  const pending = restart.pending || erase.pending;
 
-  if (!restartTarget && !restore) return null;
+  if (!restartTarget && !restore && !eraseTarget) return null;
 
   const openConfirmation = () => {
     setTarget(restartTarget);
     restart.reset();
+  };
+  const openEraseConfirmation = () => {
+    setPendingEraseTarget(eraseTarget);
+    erase.reset();
   };
   const confirmation = activeTarget ? (
     <ConfirmDialog
@@ -88,9 +130,25 @@ export function ComputerRestartButton({
         </Trans>
       }
       error={restart.error ? errorText(restart.error, t`Could not restart computer`) : null}
-      busy={pending}
+      busy={restart.pending}
       onConfirm={() => restart.run(activeTarget)}
-      confirmLabel={pending ? <Trans>Restarting…</Trans> : <Trans>Force restart</Trans>}
+      confirmLabel={restart.pending ? <Trans>Restarting…</Trans> : <Trans>Force restart</Trans>}
+    />
+  ) : null;
+  const eraseConfirmation = activeEraseTarget ? (
+    <ConfirmDialog
+      onCancel={() => setPendingEraseTarget(null)}
+      title={<Trans>Erase computer?</Trans>}
+      description={
+        <Trans>
+          This permanently deletes everything on this computer, including website sign-ins, for
+          every bot that uses it. Chats stay.
+        </Trans>
+      }
+      error={erase.error ? errorText(erase.error, t`Could not erase computer`) : null}
+      busy={erase.pending}
+      onConfirm={() => erase.run(activeEraseTarget)}
+      confirmLabel={erase.pending ? <Trans>Erasing…</Trans> : <Trans>Erase</Trans>}
     />
   ) : null;
 
@@ -134,9 +192,22 @@ export function ComputerRestartButton({
                 <Trans>Restore last save</Trans>
               </DropdownMenuItem>
             ) : null}
+            {(restartTarget || restore) && eraseTarget ? <DropdownMenuSeparator /> : null}
+            {eraseTarget ? (
+              <DropdownMenuItem
+                variant="destructive"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  openEraseConfirmation();
+                }}
+              >
+                <Trans>Erase computer</Trans>
+              </DropdownMenuItem>
+            ) : null}
           </DropdownMenuContent>
         </DropdownMenu>
         {confirmation}
+        {eraseConfirmation}
       </>
     );
   }

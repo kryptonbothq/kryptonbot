@@ -251,6 +251,23 @@ export function messageSteersRun(
  * acted on so that run can start. `steerable` is false for messages that would not steer this run
  * (see `messageSteersRun`).
  */
+/**
+ * Krypton fork: a routine or another bot's message that has not started its turn. A person's message
+ * joining it would wait behind everything ahead of it, so it joins only work under way, or starts
+ * its own turn, which goes first.
+ */
+export function waitsForFirstTurn(run: {
+  status: string;
+  trigger?: string | null;
+  startedAt: Date | null;
+}): boolean {
+  return (
+    run.status === "queued" &&
+    !run.startedAt &&
+    CHAT_WAITING_RUN_TRIGGERS.some((trigger) => trigger === run.trigger)
+  );
+}
+
 export function messageBypassesTakeoverWait(
   run: { status?: string; trigger?: string | null },
   steerable = true,

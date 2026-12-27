@@ -22,11 +22,13 @@ const state = vi.hoisted(() => ({
   space: "space-a",
   focused: true,
   authSession: vi.fn(),
+  openURL: vi.fn(),
+  urlListeners: new Set<(event: { url: string }) => void>(),
+  appStateListeners: new Set<(state: string) => void>(),
   headerMenu: false,
   navigation: { setOptions: vi.fn() },
   headerRight: null as (() => ReactNode) | null,
   headerChanged: null as (() => void) | null,
-  appStateChange: null as null | ((state: string) => void),
   search: null as { onChangeText: (event: { nativeEvent: { text: string } }) => void } | null,
   organization: null as { name: string; role: string; memberCount: number } | null,
 }));
@@ -234,12 +236,18 @@ vi.mock("react-native", () => {
     StyleSheet: { create: (styles: unknown) => styles },
     useWindowDimensions: () => ({ width: 390 }),
     Alert: { alert: vi.fn() },
-    Linking: { openURL: vi.fn() },
+    Linking: {
+      openURL: state.openURL,
+      addEventListener: (_event: string, listener: (event: { url: string }) => void) => {
+        state.urlListeners.add(listener);
+        return { remove: () => state.urlListeners.delete(listener) };
+      },
+    },
     AppState: {
-      addEventListener: vi.fn((_event: string, callback: (value: string) => void) => {
-        state.appStateChange = callback;
-        return { remove: vi.fn() };
-      }),
+      addEventListener: (_event: string, listener: (nextState: string) => void) => {
+        state.appStateListeners.add(listener);
+        return { remove: () => state.appStateListeners.delete(listener) };
+      },
     },
     Platform: {
       OS: "ios",
@@ -277,6 +285,13 @@ beforeEach(() => {
   state.focused = true;
   state.lastBot.mockReset().mockResolvedValue("");
   state.authSession.mockReset().mockResolvedValue({ type: "cancel" });
+  state.urlListeners.clear();
+  state.appStateListeners.clear();
+  state.openURL.mockReset().mockImplementation(async () => {
+    for (const listener of [...state.urlListeners]) {
+      listener({ url: "krypton://mcp-oauth?error=access_denied&state=mobile-session" });
+    }
+  });
   queryClient.clear();
   state.headerMenu = false;
   state.organization = null;
@@ -1251,7 +1266,7 @@ it("opens the saved server for client setup when registration is restricted", as
     pathname: "/mcp-server",
     params: { id: "restricted" },
   });
-  expect(state.authSession).not.toHaveBeenCalled();
+  expect(state.openURL).not.toHaveBeenCalled();
 });
 
 it("registers an OAuth MCP server and starts the existing browser callback flow", async () => {
@@ -1278,6 +1293,7 @@ it("registers an OAuth MCP server and starts the existing browser callback flow"
       });
     return fallback?.(proc, args);
   });
+  state.openURL.mockResolvedValueOnce(undefined);
   await openMcpSource();
   await act(async () => {
     [...container.querySelectorAll("button")]
@@ -1310,7 +1326,7 @@ it("registers an OAuth MCP server and starts the existing browser callback flow"
   const initialReads = state.rpc.mock.calls.filter(([proc]) => proc === "mcp/servers/list").length;
   signedIn = true;
   await act(async () => {
-    state.appStateChange?.("active");
+    for (const listener of [...state.appStateListeners]) listener("active");
   });
   await settle();
   expect(
@@ -1488,7 +1504,7 @@ it("does not start an OAuth source's sign-in once the screen is left", async () 
     expect.anything(),
     expect.anything(),
   );
-  expect(state.authSession).not.toHaveBeenCalled();
+  expect(state.openURL).not.toHaveBeenCalled();
 });
 
 it.each(["Space", "form"])(
@@ -1820,10 +1836,7 @@ it("auto-searches the public catalog when nothing matches locally, and signs in 
     { name: "Tracker", endpoint: "https://mcp.tracker.example/mcp", client: "mobile" },
     expect.anything(),
   );
-  expect(state.authSession).toHaveBeenCalledWith(
-    "https://identity.example.test/authorize",
-    "krypton://mcp-oauth",
-  );
+  expect(state.openURL).toHaveBeenCalledWith("https://identity.example.test/authorize");
   expect(state.rpc).not.toHaveBeenCalledWith(
     "mcp/oauth/complete",
     expect.anything(),
@@ -1835,6 +1848,7 @@ it("auto-searches the public catalog when nothing matches locally, and signs in 
 
 it("offers Connect on a catalog server whose sign-in failed", async () => {
   mockCatalogConnect();
+  state.openURL.mockRejectedValue(new Error("The browser could not open"));
   state.authSession.mockRejectedValue(new Error("The browser could not open"));
   await render();
   await act(async () => catalog.resolve([]));
@@ -1855,8 +1869,7 @@ it("shows a catalog server added while another category was open", async () => {
     skippedEntries: 0,
   });
   mockCatalogConnect();
-  const browser = deferred<{ type: "cancel" }>();
-  state.authSession.mockReturnValue(browser.promise);
+  state.openURL.mockResolvedValueOnce(undefined);
   await render();
   await act(async () => catalog.resolve([]));
   await settle();
@@ -1864,7 +1877,11 @@ it("shows a catalog server added while another category was open", async () => {
   await press("Search public MCP directory");
   await press("Connect");
   await press("Security & Ops");
-  await act(async () => browser.resolve({ type: "cancel" }));
+  await act(async () => {
+    for (const listener of [...state.urlListeners]) {
+      listener({ url: "krypton://mcp-oauth?error=access_denied&state=mobile-session" });
+    }
+  });
   await settle();
   await press("All");
 
@@ -1911,4 +1928,58 @@ it("does not say nothing matched when the screen lists a match but the catalog f
 
   expect(container.textContent).toContain("Example app");
   expect(container.textContent).not.toContain("No apps match your search.");
+});
+
+it("installs a self-hosted Postiz API preset with an API key instead of MCP OAuth", async () => {
+  const fallback = state.rpc.getMockImplementation();
+  state.rpc.mockImplementation((proc: string, args: unknown) => {
+    if (proc === "capabilities/sourcePresets") {
+      return Promise.resolve([
+        {
+          id: "postiz-api",
+          name: "Postiz",
+          kind: "api",
+          description: "Schedule and publish social media posts",
+          site: "https://postiz.com",
+          url: "https://api.postiz.com/public/v1",
+          credentialHelpUrl: "https://platform.postiz.com/settings",
+        },
+      ]);
+    }
+    if (proc === "capabilities/install") return Promise.resolve({ id: "cap-postiz" });
+    return fallback?.(proc, args);
+  });
+  await render();
+  await act(async () => catalog.resolve([]));
+  await settle();
+
+  await press("Connect");
+  expect(container.querySelector('input[placeholder="API key"]')).not.toBeNull();
+  expect(container.querySelector('input[aria-label="API key header name"]')).toBeNull();
+  expect(container.textContent).toContain("Get your API key");
+
+  const keyInput = container.querySelector<HTMLInputElement>('input[placeholder="API key"]')!;
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  await act(async () => {
+    setter.call(keyInput, "synthetic-mobile-postiz-key");
+    keyInput.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await press("Verify and add");
+
+  expect(state.rpc).toHaveBeenCalledWith(
+    "capabilities/install",
+    {
+      kind: "api",
+      name: "Postiz",
+      source: "https://api.postiz.com/public/v1",
+      credential: "synthetic-mobile-postiz-key",
+      config: { preset: "postiz-api" },
+    },
+    expect.anything(),
+  );
+  expect(state.rpc).not.toHaveBeenCalledWith(
+    "mcp/servers/create",
+    expect.anything(),
+    expect.anything(),
+  );
 });

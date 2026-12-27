@@ -28,6 +28,7 @@ import {
   HERMES_MEMORY_FILES,
   parseHermes,
 } from "./hermes.js";
+import { parseKryptonBot, readKryptonBotImportJson } from "./krypton-bot.js";
 import {
   isOpenClawDailyMemory,
   OPENCLAW_INSTRUCTION_FILES,
@@ -35,7 +36,6 @@ import {
   OPENCLAW_RUNTIME_FILES,
   parseOpenClaw,
 } from "./openclaw.js";
-import { parseKryptonBot, readKryptonBotImportJson } from "./krypton-bot.js";
 import type { AgentImportParse, SkillFiles } from "./types.js";
 import { freeName, isPrivatePath, isSkillPath, renameSkillMd } from "./types.js";
 
@@ -93,7 +93,7 @@ export {
   readGrokBotArchive,
   resolveGrokBotGroups,
 } from "./grok-bot-archive.js";
-export { bundledSkillNames } from "./hermes.js";
+export { bundledSkillNames, replaceHermesSilentToken } from "./hermes.js";
 export type { KryptonBotArchiveEntry } from "./krypton-bot.js";
 export {
   KRYPTON_BOTS_EXPORT_MAX,
@@ -379,7 +379,9 @@ export function parseAgentImport(
   }
   if (only?.path === KRYPTON_BOT_EXPORT_PATH) {
     const exported = readKryptonBotImportJson(only.content);
-    return exported ? plan("krypton", parseKryptonBot(exported)) : { error: AGENT_IMPORT_NOT_FOUND };
+    return exported
+      ? plan("krypton", parseKryptonBot(exported))
+      : { error: AGENT_IMPORT_NOT_FOUND };
   }
   // A known agent file (SOUL.md, MEMORY.md, memories/…) is read as one even when its text
   // has the document's headings; only another file or the pasted reply is a document.

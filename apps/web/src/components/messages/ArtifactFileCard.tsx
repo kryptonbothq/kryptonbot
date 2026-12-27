@@ -18,7 +18,7 @@ import { ph, t as translate } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { Check, Code2, Copy, Download, FileText, Maximize2, Play, X } from "lucide-react";
 import type { Dispatch, RefObject, SetStateAction } from "react";
-import { Suspense, useContext, useEffect, useEffectEvent, useRef, useState } from "react";
+import { Suspense, useContext, useEffect, useRef, useState } from "react";
 import { speechRate } from "../../lib/calls/speech-rate-preference";
 import { useCopyText } from "../../lib/copy-text";
 import type { ArtifactTarget } from "../../lib/pages/artifact-open";
@@ -542,7 +542,7 @@ function FilePreview({
             {state.message}
           </Notice>
         ) : kind === "html" && state.text !== undefined ? (
-          <SandboxedHtmlViewer html={state.text} title={name} onEscape={onClose} />
+          <SandboxedHtmlViewer html={state.text} title={name} allowPrint onEscape={onClose} />
         ) : VIDEO_MIME_TYPES.has(mimeType) ? (
           <VideoPreview bytes={state.bytes} name={name} mimeType={mimeType} />
         ) : kind === "pdf" ? (

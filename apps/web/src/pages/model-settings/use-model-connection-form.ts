@@ -11,6 +11,7 @@ import {
 } from "@krypton/contracts";
 import type { ConnectionFormFields } from "@krypton/core";
 import {
+  compatibleServerUrlInput,
   deadlineSignal,
   modelConnectionFormSecrets,
   pickCliModelId,
@@ -47,7 +48,7 @@ export function useModelConnectionForm({
   // The server URL the user chose to type a model id for, so found models are not offered there.
   const [typingAt, setTypingAt] = useState<string | null>(null);
   modelIdRef.current = modelId;
-  const { setBaseUrl, setApiProtocol, ...fields } = useModelConnectionFields();
+  const { setBaseUrl, setApiProtocol, ...fields } = useModelConnectionFields(credential);
   const {
     enabledModelIds,
     setEnabledModelIds,
@@ -152,9 +153,11 @@ export function useModelConnectionForm({
     setError(null);
   }
 
-  function updateBaseUrl(nextBaseUrl: string) {
+  function updateBaseUrl(raw: string, protocol = apiProtocol) {
+    const nextBaseUrl = compatibleServerUrlInput(raw, baseUrl, protocol, credential?.baseUrl);
     setBaseUrl(nextBaseUrl);
     if (sameCompatibleModelEndpoint(baseUrl, nextBaseUrl)) return;
+    fields.setSessionAffinity(undefined);
     // A typed key belongs to the endpoint it was entered for.
     if (baseUrl.trim()) setApiKey("");
     setHeaderRows(null);
@@ -173,6 +176,7 @@ export function useModelConnectionForm({
   }
 
   function updateApiProtocol(nextProtocol: ModelApiProtocol) {
+    updateBaseUrl(baseUrl, nextProtocol);
     setApiProtocol(nextProtocol);
     resetOpenAiCompatibleProbe();
   }

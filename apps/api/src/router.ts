@@ -16,6 +16,7 @@ import type {
   TransactionalEmailProvider,
 } from "@krypton/adapter-kit";
 import type {
+  AppTriggerService,
   CloudAgentConnection,
   CodexLiveCatalog,
   ComputerSignInClient,
@@ -102,16 +103,15 @@ import { spendingLimitRoutes } from "./routes/spending-limit.js";
 import { threadsRoutes } from "./routes/threads.js";
 
 export { botIntroPrompt } from "./bots/hidden-turns.prompt.js";
-export { nextConnectionLabel } from "./models/model-credentials.js";
 export { enqueueBotIntroRun } from "./routes/bots.js";
 export { HEARTBEAT_MS, SESSION_RECHECK_MS } from "./routes/shared.js";
-export { callMarkerClientNonce } from "./routes/threads.js";
 
 export interface RouterDeps {
   meetings?: MeetingService;
   /** Calls bots place to phone numbers; absent where telephony is not configured. */
   phoneCalls?: PhoneCallService;
   meetingCalendar?: MeetingCalendarService;
+  appTriggers?: AppTriggerService;
   meetingAnswers?: ReturnType<typeof createMeetingAnswers>;
   pushTokens: PushTokenStore;
   /** Absent when the deployment cannot update a phone's live status card. */

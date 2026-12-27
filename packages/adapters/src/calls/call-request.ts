@@ -449,7 +449,6 @@ export async function endCallFromTool(
   botId: string,
   args: Record<string, unknown>,
   callClientNonceForRun: string | null | undefined,
-  callEndRun: boolean,
 ) {
   const callId = callIdFromClientNonce(callClientNonceForRun);
   const title = sliceWellFormed(String(args.title ?? "").trim(), 40);
@@ -527,8 +526,6 @@ export async function endCallFromTool(
     });
   }
   return {
-    ok: callEndRun
-      ? "The call is already closed and now carries your title. The user is reading, not listening: finish any remaining work as a normal chat reply with full formatting."
-      : "Call ended and your farewell was spoken. The user is now reading, not listening: finish any remaining work as a normal chat reply with full formatting.",
+    ok: "Call ended and your farewell was spoken. The user is now reading, not listening: finish any remaining work as a normal chat reply with full formatting.",
   };
 }

@@ -41,6 +41,7 @@ import {
   HomeVersionNotFoundError,
   homeVersionDay,
 } from "./home-versions.js";
+import { teamFolder } from "./packed-files.js";
 import { WORKSPACE_SAVE_LIMITS } from "./workspace-save-policy.js";
 
 export type WorkspaceStream = {
@@ -70,7 +71,7 @@ export const HOMES_PREFIX = "homes/";
 export function teamEntries(key: string) {
   const inventory = { bytes: 0, files: 0, largestFileBytes: 0 };
   const entries = new Set<string>();
-  const isTeamEntry = (name: string) => /^(bots|\.browser-profiles)\/[^/]+$/.test(name);
+  const isTeamEntry = (name: string) => Boolean(name) && teamFolder(name) === name;
   return {
     key,
     inventory,
@@ -187,7 +188,7 @@ function measured<T extends ArchiveChunk>(source: AsyncIterable<T>) {
 
 /** Decrypted archive bytes of one revision; any tampering fails authentication. */
 export function downloadHome(
-  storage: Pick<ObjectStorage, "get" | "put">,
+  storage: Pick<ObjectStorage, "get">,
   stored: StoredHome,
   revision: string,
   signal?: AbortSignal,
@@ -203,7 +204,7 @@ export function downloadHome(
 
 /** Reads a whole stored revision back, checking its structure. */
 export async function archiveDigest(
-  storage: Pick<ObjectStorage, "get" | "put">,
+  storage: Pick<ObjectStorage, "get">,
   stored: StoredHome,
   revision: string,
   limits: HomeArchiveLimits,
@@ -215,10 +216,6 @@ export async function archiveDigest(
   return digest.digest("hex");
 }
 
-export function isFresh(source: string | WorkspaceStream) {
-  return typeof source === "object" && !!source.fresh;
-}
-
 export async function planHomeBlocks(
   storage: Pick<ObjectStorage, "get" | "put" | "list" | "delete">,
   stored: StoredHome,
@@ -226,7 +223,7 @@ export async function planHomeBlocks(
   source: string | WorkspaceStream,
   signal?: AbortSignal,
 ) {
-  const fresh = isFresh(source);
+  const fresh = typeof source === "object" && !!source.fresh;
   const previous = fresh ? null : current;
   const own = newRevisionId();
   // Staged files stay on this host, so only a save streamed from the computer is worth resuming.
@@ -280,7 +277,6 @@ export async function uploadHome(
   // Each day's first save is its own baseline, so it is always read back in full. A streamed save
   // already read back each part as it was written.
   const full = !owners || (owners.base === owners.own && !blocks?.verified);
-  /** Reads the upload back and throws unless it is what was sent. */
   const check = async (expected: string, limits: HomeArchiveLimits) => {
     if (blocks) {
       const index = downloadObject(storage, stored, revision, signal);
@@ -359,7 +355,7 @@ async function matchesArchive(
 
 /** Only compare a completed remote export. A mounted home can still change as we read it. */
 export async function reuseCheckpoint(
-  storage: Pick<ObjectStorage, "get" | "put" | "list">,
+  storage: Pick<ObjectStorage, "get" | "list">,
   records: AgentHomeRecords,
   homeKey: string,
   stored: StoredHome,

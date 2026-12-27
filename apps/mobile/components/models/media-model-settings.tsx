@@ -1,5 +1,6 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { useLingui } from "@lingui/react/macro";
+
+import { useImageModelPicker } from "@krypton/chat-ui/settings";
 import type {
   MediaModelChoice,
   MediaModelRole,
@@ -7,14 +8,18 @@ import type {
   SettingsScope,
 } from "@krypton/contracts";
 import { withConnectionName } from "@krypton/contracts";
+import { useLingui } from "@lingui/react/macro";
 import type { DataTag, QueryKey } from "@tanstack/react-query";
-import { View } from "react-native";
+import { Text, TextInput, View } from "react-native";
 import { errorText } from "../../lib/api/user-error";
 import type { ModelPickerRequest } from "../../lib/models/model-picker-selection";
 import { useLiveModelPicker } from "../../lib/models/model-picker-selection";
+import { useThemedStyles } from "../../lib/native/native";
 import { queryClient, useSave } from "../../lib/query/query";
 import type { SettingsTarget } from "../../lib/query/settings-target";
+import { NativeActionButton } from "../native/native-action-button";
 import { SettingsGroup, SettingsRow } from "../settings/settings-group";
+import { createModelsStyles } from "./model-connection-styles";
 import { RowMenuButton, rowMenuStyles } from "./model-role-settings";
 
 const choiceKey = (choice: MediaModelChoice) =>
@@ -39,6 +44,13 @@ export function MediaModelSettings({
   visible?: boolean;
 }) {
   const { t } = useLingui();
+  const styles = useThemedStyles(createModelsStyles);
+  const image = useImageModelPicker(view, t`Enter image model ID…`);
+  const imageLabel = image.connection
+    ? t`Model ID for ${image.connection.connectionLabel}`
+    : undefined;
+  const optionsFor = (role: MediaModelRole) =>
+    role === "image" ? image.options : view[role].options;
   const saving = useSave({
     target,
     save: (input: { role: MediaModelRole; choice: MediaModelChoice | null }, send) =>
@@ -48,14 +60,17 @@ export function MediaModelSettings({
         modelId: input.choice?.modelId ?? null,
         scope,
       }),
-    onSaved: (next) => queryClient.setQueryData(readKey, next),
+    onSaved: (next, input) => {
+      queryClient.setQueryData(readKey, next);
+      if (input.role === "image") image.close();
+    },
   });
   const roles = (
     [
       ["image", t`Image model`],
       ["video", t`Video model`],
     ] as const
-  ).filter(([role]) => view[role].options.length > 0);
+  ).filter(([role]) => optionsFor(role).length > 0);
   function selectedChoice(role: MediaModelRole): MediaModelChoice | null {
     if (saving.pending && saving.input?.role === role) return saving.input.choice;
     return view[role].selected;
@@ -67,7 +82,7 @@ export function MediaModelSettings({
   const openMediaPicker = useLiveModelPicker(
     openPicker,
     ({ role, title }: { role: MediaModelRole; title: string }) => {
-      const { options } = view[role];
+      const options = optionsFor(role);
       const shownKey = selectedKey(role);
       return {
         title,
@@ -82,6 +97,10 @@ export function MediaModelSettings({
         })),
         onSelect: (choice) => {
           const option = options.find((entry) => choiceKey(entry) === choice.key);
+          if (option && !option.modelId) {
+            image.edit(option.credentialId);
+            return;
+          }
           if (option && choice.key !== shownKey)
             saving.run({
               role,
@@ -112,7 +131,38 @@ export function MediaModelSettings({
             : undefined
         }
       >
-        {shown ? (
+        {role === "image" && image.connection ? (
+          <View style={{ paddingHorizontal: 16 }}>
+            <Text style={styles.sectionTitle}>{imageLabel}</Text>
+            <TextInput
+              accessibilityLabel={imageLabel}
+              autoCapitalize="none"
+              autoCorrect={false}
+              maxLength={200}
+              editable={!saving.pending}
+              value={image.modelId}
+              onChangeText={image.setModelId}
+              style={[styles.keyInput, styles.nestedInput]}
+            />
+            <View style={styles.statusRow}>
+              <NativeActionButton
+                label={t`Cancel`}
+                prominence="secondary"
+                disabled={saving.pending}
+                onPress={() => {
+                  saving.reset();
+                  image.close();
+                }}
+              />
+              <NativeActionButton
+                label={t`Save`}
+                fill={false}
+                disabled={saving.pending || !image.choice}
+                onPress={() => image.choice && saving.run({ role, choice: image.choice })}
+              />
+            </View>
+          </View>
+        ) : shown ? (
           <View style={rowMenuStyles.row}>
             <View style={rowMenuStyles.content}>
               <SettingsRow

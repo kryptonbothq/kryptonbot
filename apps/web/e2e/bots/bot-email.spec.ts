@@ -31,6 +31,7 @@ test("a bot gets its email address from its settings and lists it in the Vault",
   expect(await rpc(page, "bots/emailAddress", { botId })).toEqual({
     domain: "bots.krypton.test",
     address,
+    allowedRecipients: [],
   });
 
   const settings = await openUserSettings(page, "vault");

@@ -22,7 +22,7 @@ import { useLingui } from "@lingui/react/macro";
 import { isCancelledError, useQuery } from "@tanstack/react-query";
 import type { Href } from "expo-router";
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ScrollViewInstance, ViewInstance } from "react-native";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -41,6 +41,7 @@ import type { MobileBot, MobileModel, MobileModelCredential } from "../../lib/ap
 import { useSpaceChanges } from "../../lib/api/roster-signals";
 import { errorText } from "../../lib/api/user-error";
 import { mobileTokens } from "../../lib/appearance/appearance";
+import { CallKeyboardContext } from "../../lib/calls/call-keyboard-context";
 import { useSideInsets } from "../../lib/layout/side-insets";
 import type { ModelConnectionRequest } from "../../lib/models/model-connection-request";
 import {
@@ -68,6 +69,7 @@ export default function Models() {
   // A Space's override is read from that Space even when another one is selected.
   const spaceId = target.scope === "space" ? target.spaceId : undefined;
   const sideInsets = useSideInsets();
+  const rootAvoidsKeyboard = useContext(CallKeyboardContext);
   const styles = useThemedStyles(createModelsStyles);
   const router = useRouter();
   const { t } = useLingui();
@@ -437,6 +439,9 @@ export default function Models() {
         style={sideInsets}
         contentContainerStyle={styles.content}
         contentInsetAdjustmentBehavior="automatic"
+        automaticallyAdjustKeyboardInsets={!rootAvoidsKeyboard}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
       >
         {failure && !me ? (
           <LoadFailure
@@ -454,10 +459,7 @@ export default function Models() {
         ) : null}
         {me ? (
           <>
-            {firstConnection &&
-            !me.classicModelPicker &&
-            !hasOrganizationModels &&
-            popularFirstOptions.length > 0 ? (
+            {firstConnection && !hasOrganizationModels && popularFirstOptions.length > 0 ? (
               <>
                 <SettingsGroup label={t`Connect a model`}>
                   {popularFirstOptions.map((option) => (

@@ -1,5 +1,6 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 import type { AdapterContext, ComputerRef } from "@krypton/adapter-kit";
+import { SandboxDamagedError } from "@krypton/adapter-kit";
 import {
   BROWSER_STILL_RUNNING_EXIT,
   SCREEN_NOT_READY_EXIT,
@@ -140,6 +141,21 @@ describe("LinuxDesktop.connectScreen", () => {
 
     expect(error.message).toBe("computer desktop operation failed");
     expect(error.cause.message).toBe("exit 137");
+  });
+
+  it("reports a read-only desktop filesystem as a damaged sandbox", async () => {
+    const desktop = new LinuxDesktop(
+      host({
+        code: 1,
+        stdout: "",
+        stderr:
+          "bash: line 4: /tmp/krypton/desktop-assignments/deadbeef.lifecycle-lock: Read-only file system\n",
+      }),
+    );
+
+    await expect(desktop.setScreenControl(computer, false, context, "lease-1")).rejects.toThrow(
+      SandboxDamagedError,
+    );
   });
 });
 

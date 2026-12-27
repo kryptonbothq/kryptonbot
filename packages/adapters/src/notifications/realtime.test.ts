@@ -86,7 +86,12 @@ describe("PostgresRealtimeFanout", () => {
     );
 
     expect(clients).toHaveLength(1);
-    await vi.waitFor(() => expect(clients[0]?.queries).toEqual(["LISTEN krypton_events"]));
+    await vi.waitFor(() =>
+      expect(clients[0]?.queries).toEqual([
+        expect.stringContaining("tcp_keepalives_idle"),
+        "LISTEN krypton_events",
+      ]),
+    );
     received.forEach((subscriber) => {
       subscriber.mockClear();
     });

@@ -1,12 +1,15 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 import { SecretStoreUnavailableError } from "@krypton/adapter-kit";
+import type { AppTriggerService } from "@krypton/adapters";
 import { storedRoutinesStartedBy } from "@krypton/adapters";
+import type { Actor } from "@krypton/contracts";
 import { INBOUND_ROUTINE_MAX } from "@krypton/core";
 import { hasValidBearerToken } from "@krypton/core/node/secrets-guard";
 import { spacePaused } from "@krypton/db";
 import type { Hono } from "hono";
 import { readBoundedBytes } from "../http/http-body.js";
 import { formatWebhookPrompt } from "../messaging/inbound-delivery.prompt.js";
+import { mountAppTriggerWebhookRoutes } from "../triggers/trigger-webhook.js";
 import { mountGithubWebhookRoute } from "./github-webhook.js";
 import type { WebhookDeps, WebhookSecretCache } from "./webhook-inbound.js";
 import {
@@ -24,21 +27,27 @@ export {
   formatUntrustedDeliveryPayload,
   formatWebhookPrompt,
 } from "../messaging/inbound-delivery.prompt.js";
+export { createAppTriggerService } from "../triggers/trigger-webhook.js";
 export {
   formatGithubEventPrompt,
-  githubEventName,
+  GITHUB_WEBHOOK_MAX_BODY_BYTES,
   hasValidGithubSignature,
 } from "./github-webhook.js";
 export {
   WEBHOOK_MAX_BODY_BYTES,
   WEBHOOK_SECRET_KIND,
   type WebhookDeps,
-  type WebhookEvents,
-  type WebhookTarget,
 } from "./webhook-inbound.js";
 
-export function mountWebhookHttpRoutes(app: Hono, deps: WebhookDeps) {
+export function mountWebhookHttpRoutes(
+  app: Hono,
+  deps: WebhookDeps & { appTriggers?: AppTriggerService },
+  authenticate?: (request: Request) => Promise<Actor | null>,
+) {
   const secretCache: WebhookSecretCache = new Map();
+  if (deps.appTriggers) {
+    mountAppTriggerWebhookRoutes(app, { ...deps, appTriggers: deps.appTriggers, authenticate });
+  }
 
   app.post("/api/v1/bots/:botId/webhook", async (c) => {
     const unauthorized = () => c.json({ error: "Unauthorized" }, 401);

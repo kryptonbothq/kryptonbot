@@ -1,6 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { expect, test } from "@playwright/test";
+
 import { AI_DISCLOSURE_VERSION, AI_PRIVACY_URL } from "@krypton/contracts";
+import { expect, test } from "@playwright/test";
 import {
   captureScreenshot,
   chooseOption,
@@ -33,7 +34,12 @@ test("a self-hosted voice connection offers a separate transcription server", as
 }, testInfo) => {
   // The screenshot never submits the form or contacts a speech server.
   const stamp = Date.now();
-  await signup(page, `voice-stt-${stamp}@krypton.test`, "password12", "Voice Transcription Preview");
+  await signup(
+    page,
+    `voice-stt-${stamp}@krypton.test`,
+    "password12",
+    "Voice Transcription Preview",
+  );
   await completeOnboarding(page);
   await openUserSettings(page, "voice");
   const voice = page.getByTestId("voice-settings");
@@ -47,6 +53,10 @@ test("a self-hosted voice connection offers a separate transcription server", as
   await vocabulary.fill("Acme, Xyla");
   await voice.getByLabel("Transcription API key").scrollIntoViewIfNeeded();
   await captureScreenshot(page, testInfo, "voice-self-hosted-transcription-server");
+  await voice.getByRole("checkbox", { name: "Transcribe audio" }).click();
+  await expect(voice.getByLabel("Transcription server URL")).toHaveCount(0);
+  await expect(voice.getByLabel("Speech model", { exact: true })).toBeVisible();
+  await captureScreenshot(page, testInfo, "voice-self-hosted-speech-only");
 });
 
 test("automatic call language is opt-in and persists on this device", async ({

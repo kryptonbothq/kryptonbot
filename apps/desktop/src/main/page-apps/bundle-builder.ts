@@ -29,7 +29,7 @@ const UNUSED = [
   "embedded.provisionprofile",
 ];
 
-export const ICON_FILE = "icon.icns";
+const ICON_FILE = "icon.icns";
 
 type Plist = Record<string, unknown>;
 

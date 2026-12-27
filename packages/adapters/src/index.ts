@@ -266,6 +266,7 @@ export * from "./providers/computer/none/none-sandbox.js";
 export * from "./providers/computer/novita/novita-sandbox.js";
 export * from "./providers/computer/novita/novita-template.js";
 export * from "./providers/computer/railway/railway-sandbox.js";
+export { vaultProvider } from "./providers/credential/configured.js";
 export * from "./providers/decision/typesafe/jev-auto-review.js";
 export * from "./providers/email/resend/resend-email.js";
 export * from "./providers/email/smtp/smtp-email.js";
@@ -285,6 +286,15 @@ export * from "./providers/messaging/sendblue/sendblue-emulator.js";
 export * from "./providers/messaging/slack/slack-install-provider.js";
 export * from "./providers/partner-program/dub/dub-partner-program.js";
 export * from "./providers/secret-store/infisical/infisical-secret-store.js";
+export {
+  AppTriggerRegistry,
+  configuredAppTriggerRegistry,
+} from "./providers/triggers/configured.js";
+export {
+  type GmailTriggerConfig,
+  GmailTriggerProvider,
+  gmailTriggerConfigFromEnv,
+} from "./providers/triggers/gmail/gmail-trigger.js";
 export * from "./providers/voice/cartesia/cartesia-voice.js";
 export * from "./providers/voice/elevenlabs/elevenlabs-voice.js";
 export * from "./providers/voice/fish-audio/fish-audio-voice.js";
@@ -425,6 +435,7 @@ export { exportLocalHome } from "./storage/home-object.js";
 export * from "./storage/home-object-store.js";
 export { RemoteDiskAgentHomeStore } from "./storage/home-remote-disk.js";
 export * from "./storage/home-sweep.js";
+export { EMPTY_SAVED_HOME } from "./storage/home-versions.js";
 export { ObjectStorageUnavailableError } from "./storage/object-storage-common.js";
 export * from "./storage/storage-migration.js";
 export { workspaceSaveLimits } from "./storage/workspace-save-policy.js";
@@ -447,6 +458,8 @@ export * from "./tools/fleet-tools.js";
 export { isLazyCatalogControlRoute } from "./tools/lazy-tool-catalog.js";
 export * from "./tools/schedule-tools.js";
 export * from "./tools/skill-tools.js";
+export { AppTriggerService } from "./triggers/app-triggers.js";
+export { formatAppTriggerPrompt } from "./triggers/app-triggers.prompt.js";
 export * from "./voice/voice-factory.js";
 export { VoiceProviderRefusedError, VoiceProviderUnavailableError } from "./voice/voice-http.js";
 export * from "./voice/voice-model-connection.js";
@@ -458,5 +471,6 @@ export * from "./web/web-ssrf.js";
 export * from "./web/web-tools.js";
 export * from "./webhooks/audit-forwarding.js";
 export * from "./webhooks/destination-emulator.js";
+export * from "./webhooks/github-payload.js";
 export * from "./webhooks/github-webhook-emulator.js";
 export * from "./webhooks/inbound-delivery.js";

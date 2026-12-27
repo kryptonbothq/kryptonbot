@@ -14,14 +14,17 @@ loadRootEnv();
 await unwrapEnvFromKeyManager();
 
 import {
+  AppTriggerService,
   apnsVoipConfig,
   CodexCatalogCache,
   closeServerFoundation,
+  configuredAppTriggerRegistry,
   configuredBotEmailProvider,
   configuredEmailProvider,
   configuredMessaging,
   configuredPhoneCalls,
   contentKeyProviderFromEnv,
+  createAbandonedWorkerSweeper,
   createAgentHomeStore,
   createArtifactStore,
   createCloudAgentConnection,
@@ -230,6 +233,18 @@ async function main() {
     calendar: meetingCalendar,
   } = await createMeetingServices({ prisma, jobs, events, env });
   const phoneCalls = await configuredPhoneCalls({ prisma, events, jobs, realtime, notifications });
+  const appTriggerOrigin = process.env.API_URL?.trim() || env.webOrigin;
+  const appTriggerRegistry = configuredAppTriggerRegistry({
+    ...process.env,
+    API_URL: appTriggerOrigin,
+  });
+  const appTriggers =
+    appTriggerRegistry.list().length > 0
+      ? new AppTriggerService(prisma, appTriggerRegistry, {
+          encryptionKey: env.encryptionKey,
+          apiOrigin: appTriggerOrigin,
+        })
+      : undefined;
   const {
     executor,
     jobHandlers: runtimeJobHandlers,
@@ -237,6 +252,7 @@ async function main() {
     teamChat,
   } = createRunRuntime(env, connectors, {
     analytics,
+    appTriggers,
     experiments,
     phoneCalls,
     pageRevisionRuntime: new PiAgentRuntime(),
@@ -314,6 +330,7 @@ async function main() {
     "data_transfer.validate": async ({ jobId }: { jobId: string }) => dataTransfer.validate(jobId),
     "data_transfer.import": async ({ jobId }: { jobId: string }) => dataTransfer.import(jobId),
   };
+  let lastTriggerRenewAt = 0;
   // A variable, not a literal: reconcileDataTransfer is a Krypton pass createRunReconciler passes through.
   const workerReconcilers = {
     leadership: createPostgresReconciliationLeadership(pool),
@@ -325,6 +342,16 @@ async function main() {
     reconcileHomeCache: homeCacheSweeper(home, { pool, sandbox, signal: shutdown.signal }),
     reconcileHomeStorage: homeStorageSweeper(home, shutdown.signal),
     reconcileDeadJobs: inMemoryJobs ? undefined : createDeadJobPruner(pool),
+    reconcileAbandonedWorkers: inMemoryJobs ? undefined : createAbandonedWorkerSweeper(pool),
+    reconcileAppTriggers: appTriggers
+      ? async () => {
+          await appTriggers.reconcileMissingTriggers();
+          const now = Date.now();
+          if (now - lastTriggerRenewAt < 6 * 60 * 60 * 1000) return;
+          lastTriggerRenewAt = now;
+          await appTriggers.renewExpiringTriggers();
+        }
+      : undefined,
     reconcileDataTransfer: createDataTransferReconciler(dataTransferDeps), // Krypton fork hook
   };
   const reconciler = createRunReconciler(

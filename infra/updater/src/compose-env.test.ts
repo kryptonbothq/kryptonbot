@@ -51,6 +51,10 @@ const NOT_PASSED: Record<string, string> = {
   OWNER_PASSWORD: "bootstrap-owner CLI input, passed on its own command line",
   DEMO_ACCOUNT_EMAIL: "publishes a shared login; only throwaway pull request previews set it",
   DEMO_ACCOUNT_PASSWORD: "publishes a shared login; only throwaway pull request previews set it",
+  // Krypton fork: off unless the operator opts in through a Compose override.
+  KRYPTON_APP_TRIGGERS: "Krypton opt-in: public app trigger webhooks stay off by default",
+  KRYPTON_BROWSER_SCRIPTS:
+    "Krypton opt-in: browser scripts can pass the purchase check, so they stay off",
   PM2_HOME: "restart-supervisor detection for PM2 hosts; Compose restarts containers",
   INVOCATION_ID: "restart-supervisor detection for systemd hosts; Compose restarts containers",
   KRYPTON_ALLOW_DEV_SECRETS: "development-only escape hatch for placeholder secrets",

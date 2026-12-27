@@ -13,6 +13,7 @@ import {
 import type { PrismaClient, ThreadEvents } from "@krypton/db";
 import {
   botChatThreadId,
+  businessChatMember,
   chatHoldsFor,
   chatMutedByDefault,
   countUnreadInboxChats,
@@ -81,7 +82,7 @@ async function runNotice(
   mutedByDefault: boolean;
   /** Krypton fork hook: the bot's "When it needs me" switch. */
   needsEnabled?: boolean;
-  /** The member a private chat belongs to: nobody else hears about it. */
+  /** The member a private or Business chat belongs to: nobody else hears about it. */
   privateTo?: string | null;
   groupId: string | null;
   externalConversationId?: string | null;
@@ -120,7 +121,14 @@ async function runNotice(
           access: true,
         },
       },
-      thread: { select: { groupId: true, externalConversationId: true, memberUserId: true } },
+      thread: {
+        select: {
+          groupId: true,
+          externalConversationId: true,
+          externalConversation: { select: { workspaceId: true, userId: true } },
+          memberUserId: true,
+        },
+      },
     },
   });
   if (!source) return null;
@@ -128,7 +136,7 @@ async function runNotice(
   return {
     routineNotify: routine?.notify ?? null,
     mutedByDefault: chatMutedByDefault(source.bot, source.thread.groupId),
-    privateTo: source.thread.memberUserId,
+    privateTo: source.thread.memberUserId ?? businessChatMember(source.thread.externalConversation),
     needsEnabled: notifyOnNeeds !== false,
     groupId: source.thread.groupId,
     externalConversationId: source.thread.externalConversationId,

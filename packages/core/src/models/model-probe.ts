@@ -1,5 +1,9 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import type { CompatibleEndpointPreset, ModelApiProtocol, ModelHeaderRow } from "@krypton/contracts";
+import type {
+  CompatibleEndpointPreset,
+  ModelApiProtocol,
+  ModelHeaderRow,
+} from "@krypton/contracts";
 import {
   distinctModelLabels,
   ModelHeaderRowsSchema,
@@ -49,6 +53,34 @@ export function sameCompatibleModelEndpoint(previous: string, next: string): boo
     return savedCompatibleEndpointMatches(next, normalizeOpenAiCompatibleBaseUrl(previous));
   } catch {
     return false;
+  }
+}
+
+/** The SDK appends /v1/messages. Keep the saved address literal when it is a gateway base. */
+export function compatibleServerUrlInput(
+  raw: string,
+  previous: string,
+  protocol: ModelApiProtocol,
+  savedBaseUrl?: string,
+): string {
+  if (protocol !== "anthropic-messages") return raw;
+  // Don't shorten a gateway prefix mid-keystroke. Blur submits the complete value again.
+  if (
+    Math.abs(raw.length - previous.length) === 1 &&
+    (raw.startsWith(previous) || previous.startsWith(raw))
+  )
+    return raw;
+  if (savedCompatibleEndpointMatches(raw, savedBaseUrl)) return raw;
+  try {
+    const url = new URL(raw);
+    const path = url.pathname.replace(/\/v1\/messages\/*$/, "/v1");
+    if (path === url.pathname) return raw;
+    url.pathname = path;
+    url.search = "";
+    url.hash = "";
+    return url.href;
+  } catch {
+    return raw;
   }
 }
 

@@ -1,6 +1,5 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
-import { ph } from "@lingui/core/macro";
-import { useLingui } from "@lingui/react/macro";
+
 import { useAppConnectAccount } from "@krypton/chat-ui/hooks";
 import type { MessageBlock } from "@krypton/contracts";
 import {
@@ -15,12 +14,15 @@ import {
 } from "@krypton/core";
 import { bestEffort } from "@krypton/logging/best-effort";
 import { fontWeight, typeScale } from "@krypton/ui-tokens";
+import { ph } from "@lingui/core/macro";
+import { useLingui } from "@lingui/react/macro";
 import * as Clipboard from "expo-clipboard";
 import { useEffect, useRef, useState } from "react";
 import type { ViewProps } from "react-native";
 import { AppState, Linking, StyleSheet, Text, TextInput, View } from "react-native";
 import { errorText } from "../../lib/api/user-error";
 import { appConnectPresentation } from "../../lib/cards/app-connect";
+import { runInAppSignIn } from "../../lib/integration-sign-in"; // Krypton fork hook
 import { finishMcpSignIn } from "../../lib/integrations/mcp-oauth";
 import { native, useMobileTokens } from "../../lib/native/native";
 import { openExternalUrl } from "../../lib/platform/open-url";
@@ -30,7 +32,6 @@ import { useThreadReadOnly } from "../../lib/thread/thread-read-only";
 import { McpOAuthClientSetup } from "../integrations/mcp-oauth-client-setup";
 import { PluginIcon } from "../integrations/plugin-icon";
 import { NativeActionButton } from "../native/native-action-button";
-import { runInAppSignIn } from "../../lib/integration-sign-in"; // Krypton fork hook
 import { ThreadCard } from "./ThreadCard";
 
 const styles = StyleSheet.create({
@@ -505,7 +506,13 @@ export function AppConnectCard({
               autoCapitalize="none"
               autoCorrect={false}
               editable={!busy}
-              placeholder={preset?.credentialHelpUrl ? t`Personal access token` : t`Bearer token`}
+              placeholder={
+                preset?.kind === "api"
+                  ? t`API key`
+                  : preset?.credentialHelpUrl
+                    ? t`Personal access token`
+                    : t`Bearer token`
+              }
               placeholderTextColor={native.tertiaryLabel}
               style={[styles.tokenInput, { borderColor: tokens.border, color: tokens.foreground }]}
             />
@@ -520,7 +527,9 @@ export function AppConnectCard({
               <NativeActionButton
                 fill={false}
                 prominence="secondary"
-                label={t`Create a personal access token`}
+                label={
+                  preset.kind === "api" ? t`Get your API key` : t`Create a personal access token`
+                }
                 onPress={() => {
                   const helpUrl = preset.credentialHelpUrl;
                   if (helpUrl) void openExternalUrl(helpUrl);

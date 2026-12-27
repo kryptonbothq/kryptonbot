@@ -25,8 +25,13 @@ import {
 } from "../api/api";
 import { clearSpace, revokeParkedSessions, revokeServerSession } from "../api/api-server";
 import { serverHeaders } from "../api/server-headers";
-import { currentSessionAccount, forgetServerSession, parkedAccounts } from "../api/server-sessions";
-import { withSignupsClosedCode } from "../krypton-signup"; // Krypton fork hook
+import {
+  currentSessionAccount,
+  forgetServerSession,
+  invalidateAccountCache,
+  invalidateAllAccountCaches,
+  parkedAccounts,
+} from "../api/server-sessions";
 import {
   clearSessionToken,
   currentSessionGeneration,
@@ -40,6 +45,7 @@ import {
 } from "../api/session";
 import { authResponseErrorText, sessionSaveErrorText } from "../api/user-error";
 import { getActiveUiLocale } from "../i18n/i18n";
+import { withSignupsClosedCode } from "../krypton-signup"; // Krypton fork hook
 import { resumeLiveNotifications } from "../notifications/live-notifications";
 
 async function postAuth(path: string, input: object, apiBase = currentApiBase()) {
@@ -302,6 +308,8 @@ export async function signOut(options: { allAccounts?: boolean } = {}) {
   }
   // The local session clears first: a server that accepts the connection but never answers
   // must not keep this device signed in for the delivery's request timeout.
+  if (options.allAccounts) invalidateAllAccountCaches();
+  else invalidateAccountCache(apiBase, account?.userId);
   const sessionCleared = await clearSessionToken();
   const spaceCleared = await clearSpace();
   if (!sessionCleared || !spaceCleared) throw new Error(t`Could not clear the local session`);
@@ -338,6 +346,7 @@ export async function deleteAccount(password?: string, token?: string) {
       authResponseErrorText(response.status, body, invalidJson, t`Could not delete account`),
     );
   }
+  invalidateAccountCache(apiBase, account?.userId);
   await clearSessionToken();
   await clearSpace();
   await forgetServerSession(apiBase);
@@ -403,6 +412,7 @@ export async function deleteAccountWithCode(
   // unregistering first would silently end this device's notifications and calls whenever the
   // deletion is refused (wrong code, throttling, server error).
   const apiBase = currentApiBase();
+  const account = currentSessionAccount(apiBase);
   const text = reason.text?.trim().slice(0, DELETION_REASON_MAX);
   await deletionStep(
     "/delete-user",
@@ -414,6 +424,7 @@ export async function deleteAccountWithCode(
     },
     apiBase,
   );
+  invalidateAccountCache(apiBase, account?.userId);
   await clearSessionToken();
   await clearSpace();
   await forgetServerSession(apiBase);

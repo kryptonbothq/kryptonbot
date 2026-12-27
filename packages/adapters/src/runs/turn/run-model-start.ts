@@ -3,7 +3,11 @@ import type { AgentRunModel, AgentRunRequest } from "@krypton/adapter-kit";
 import { isModelCredentialRejected } from "@krypton/adapter-kit";
 import type { ModelRoleChoice, ModelRoleSettings } from "@krypton/contracts";
 import { creditOfferingFromConnectionId, modelRoleConnectionId } from "@krypton/contracts";
-import { MISSING_MODEL_RUN_ERROR, MODEL_ACCESS_REQUIRED_RUN_ERROR } from "@krypton/core";
+import {
+  isTimeoutError,
+  MISSING_MODEL_RUN_ERROR,
+  MODEL_ACCESS_REQUIRED_RUN_ERROR,
+} from "@krypton/core";
 import {
   listProviderModelCredentials,
   memberHasModelAccess,
@@ -27,6 +31,7 @@ import type { ExecutorDeps } from "../executor/executor-deps.js";
 import {
   isTerminalModelSetupError,
   modelCreditBillingEnabled,
+  modelSetupFailureReason,
   resolveConnectedModelKey,
   resolveModelKey,
 } from "./run-model.js";
@@ -61,7 +66,11 @@ export function runModelBackups(
           )
             .then((role) => withoutDeclinedModels(deps, run, role.backups))
             .catch((error: unknown) => {
-              getLogger().warn("Backup models could not be loaded", { runId: run.id, error });
+              getLogger().warn("Backup models could not be loaded", {
+                runId: run.id,
+                reason: isTimeoutError(error) ? "timeout" : "load_failed",
+                error,
+              });
               return [];
             }));
   // Backups that could not start here are not offered again once the model runs.
@@ -117,9 +126,13 @@ export function runModelBackups(
   // A main model with no connection, or whose provider refused its sign-in, runs on the
   // same model on the provider's other connections first, then on the first backup that
   // starts. A pinned run asked for its model and keeps it, on any of its connections.
-  const startOnBackup = async (failedPrimary?: ActiveRunModel) => {
+  const startOnBackup = async (
+    failedPrimary?: ActiveRunModel,
+    primary?: { provider?: string | null; id?: string | null; reason?: string },
+  ) => {
     const backups = run.modelPinned ? [] : await load();
     const choices = failedPrimary ? await withProviderConnections(backups, failedPrimary) : backups;
+    let skippedBackups = 0;
     for (const choice of choices) {
       try {
         const backup = await resolveConnectedModelKey(
@@ -135,6 +148,10 @@ export function runModelBackups(
           runId: run.id,
           "model.provider": choice.provider,
           "model.id": choice.modelId,
+          ...(primary?.provider ? { "primary_model.provider": primary.provider } : {}),
+          ...(primary?.id ? { "primary_model.id": primary.id } : {}),
+          reason: primary?.reason ?? "primary_unavailable",
+          ...(skippedBackups > 0 ? { skippedBackups } : {}),
         });
         return {
           provider: choice.provider,
@@ -146,6 +163,7 @@ export function runModelBackups(
         };
       } catch {
         // Resolver errors can carry credential details, so only the outcome is kept.
+        skippedBackups += 1;
         unavailable.add(choice);
         connectionsUnavailable.add(connectionKey(choice));
       }
@@ -187,6 +205,7 @@ export async function startRunModel(
     (await modelCreditBillingEnabled(deps)) && !(await memberHasModelAccess(deps.prisma, run));
   let start: Awaited<ReturnType<typeof backups.startOnBackup>>;
   let primaryFailure = { message: MISSING_MODEL_RUN_ERROR, accountFailure: true };
+  let primaryReason = "no_primary_model";
   let retryPrimary: unknown;
   let failedPrimary: ActiveRunModel | undefined;
   if (selected.provider && selected.id) {
@@ -239,6 +258,7 @@ export async function startRunModel(
       // configuration error: record it on the run rather than retrying setup.
       const terminal = isTerminalModelSetupError(error);
       if (!terminal && !isModelCredentialRejected(error)) throw error;
+      primaryReason = modelSetupFailureReason(error);
       primaryFailure = {
         message: error instanceof Error ? error.message : "Connect the provider again.",
         accountFailure:
@@ -264,7 +284,11 @@ export async function startRunModel(
   } else if (await modelAccessDenied()) {
     return { failure: { message: MISSING_MODEL_RUN_ERROR, accountFailure: true } };
   }
-  start ??= await backups.startOnBackup(failedPrimary);
+  start ??= await backups.startOnBackup(failedPrimary, {
+    provider: selected.provider,
+    id: selected.id,
+    reason: primaryReason,
+  });
   if (!start) {
     if (retryPrimary) throw retryPrimary;
     return { failure: primaryFailure };

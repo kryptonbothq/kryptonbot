@@ -19,7 +19,7 @@ import {
   WorkspaceTooLargeError,
 } from "@krypton/adapter-kit";
 import { COMPUTER_ALLOWANCE_USED_ERROR } from "@krypton/contracts";
-import { controlAfterPause, RELEASED_CONTROL, stoppedComputer, withAbort } from "@krypton/core";
+import { controlAfterPause, RELEASED_CONTROL, withAbort } from "@krypton/core";
 import type { PrismaClient, ThreadEvents } from "@krypton/db";
 import {
   createGroupRepos,
@@ -51,7 +51,7 @@ import {
 } from "./computer-idle-schedule.js";
 import { rollbackSuspension, screenLeaseIdForRun, toComputerRef } from "./computer-lifecycle.js";
 import { announceUnsavedHome, postComputerNote, reportStuckComputer } from "./computer-notes.js";
-import { needsOriginalDisk } from "./computer-recovery.js";
+import { lostComputerDiskUpdate } from "./computer-recovery.js";
 import { announceComputerStatus } from "./computer-status-events.js";
 import { checkpointComputerWorkspace, sleepDeferReason } from "./computer-workspace.js";
 import { LINUX_BACKGROUND_HOLDERS } from "./linux-background-holders.js";
@@ -518,15 +518,17 @@ export async function sleepComputerIfIdle(
   };
   const ownClaim = { ...suspensionClaim, updatedAt: suspensionWindow(checkpointedAt) };
 
-  const clearGone = async (keepDisk = needsOriginalDisk(computer)) => {
-    // Without a backup, forgetting the disk would make the next wake look like a first boot.
-    const cleared = await deps.prisma.computer.updateMany({
-      where: ownClaim,
-      data: stoppedComputer({
-        machine: keepDisk ? "kept" : "gone",
-        control: "release",
+  const clearGone = async (ignoreOwnPending = false) => {
+    const cleared = await deps.prisma.$transaction(async (tx) =>
+      tx.computer.updateMany({
+        where: ownClaim,
+        data: await lostComputerDiskUpdate(
+          tx,
+          computer,
+          ignoreOwnPending ? checkpointedAt : undefined,
+        ),
       }),
-    });
+    );
     if (cleared.count === 1) {
       await recordComputerRunEnd(deps.prisma, computer, "gone");
       await endTeachingWithLease(deps, computer.spaceId, computer.controlLeaseId);
@@ -579,7 +581,7 @@ export async function sleepComputerIfIdle(
       return;
     }
   } catch (error) {
-    if (isSandboxGoneError(error)) return clearGone();
+    if (isSandboxGoneError(error)) return clearGone(true);
     if (shuttingDown) return failed(error);
     if (isSandboxPausedError(error)) {
       checkpoint = "paused";
@@ -623,7 +625,7 @@ export async function sleepComputerIfIdle(
     await Promise.all([
       deps.prisma.computer.findUnique({
         where: { id: computerId },
-        select: { state: true, providerRef: true, updatedAt: true, homeBackupPendingAt: true },
+        select: { state: true, providerRef: true, updatedAt: true },
       }),
       runHold(),
       graceEndsAt(),
@@ -658,7 +660,7 @@ export async function sleepComputerIfIdle(
       deps.sandbox.stop(ref, ctx, discardUnsaved ? { discardUnsaved } : undefined),
     );
   } catch (error) {
-    if (isSandboxGoneError(error)) return clearGone(needsOriginalDisk({ ...computer, ...current }));
+    if (isSandboxGoneError(error)) return clearGone();
     return failed(error);
   }
   const stopMs = Math.round(performance.now() - stopStarted);

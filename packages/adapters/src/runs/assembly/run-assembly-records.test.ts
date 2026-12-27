@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { assemblyTiming } from "./assembly-timing.js";
-import { connectRun, isFreshChat, tracksRoutineItemsIn } from "./run-assembly-records.js";
+import {
+  compactedHistoryCursor,
+  connectRun,
+  isContiguousAfterCursor,
+  isFreshChat,
+  tracksRoutineItemsIn,
+} from "./run-assembly-records.js";
 
 type ConnectRunInput = Parameters<typeof connectRun>;
 
@@ -45,6 +51,42 @@ describe("connecting a run", () => {
       process.off("unhandledRejection", unhandled);
     }
   });
+
+  it("defers connector discovery across triggers unless a checkpoint needs direct tools", async () => {
+    const discoverTools = vi.fn(async (_ctx: { mcpDiscovery?: string }) => []);
+    const run = async (trigger: string, checkpointNeedsDirectTools = false) => {
+      await connectRun(
+        { executorDeps: {} } as unknown as ConnectRunInput[0],
+        {
+          deps: { events: { append: async () => undefined }, connector: { discoverTools } },
+          run: { spaceId: "space-1", userId: "user-1", trigger, routineId: null },
+          runId: "run-1",
+          fence: 1,
+          current: { startedAt: null },
+          computerLease: null,
+          lease: { valid: true },
+          abort: { controller: null },
+        } as unknown as ConnectRunInput[1],
+        {
+          records: {
+            bot: { id: "bot-1" },
+            thread: { id: "thread-1" },
+            configuredMemory: null,
+            storedConnections: [],
+            checkpointNeedsDirectTools,
+          } as unknown as ConnectRunInput[2]["records"],
+          timing: assemblyTiming(),
+        },
+      );
+      return discoverTools.mock.calls.at(-1)?.[0]?.mcpDiscovery;
+    };
+
+    expect(await run("bot_message")).toBe("deferred");
+    expect(await run("routine")).toBe("deferred");
+    expect(await run("webhook")).toBe("deferred");
+    expect(await run("bot_message", true)).toBe("resume");
+    expect(await run("routine", true)).toBe("resume");
+  });
 });
 
 describe("where a routine tracks items", () => {
@@ -83,4 +125,42 @@ it("only skips recovery reads for a never-started user run on its first lease", 
   expect(fresh({ checkpoint: "resume" })).toBe(false);
   expect(fresh({ status: "waiting_input" })).toBe(false);
   expect(fresh({ trigger: "routine" })).toBe(false);
+});
+
+describe("skipping already-compacted history rows", () => {
+  it("uses the compaction cursor only for normal threads with a valid summary", () => {
+    const compacted = {
+      externalConversationId: null,
+      historyCompactedUpToSeq: 149,
+      historyCompactionSummary: "Earlier summary",
+    };
+    expect(compactedHistoryCursor(compacted, { routine: false, groupTurn: false })).toBe(149);
+    expect(compactedHistoryCursor(compacted, { routine: true, groupTurn: false })).toBeUndefined();
+    expect(compactedHistoryCursor(compacted, { routine: false, groupTurn: true })).toBeUndefined();
+    expect(
+      compactedHistoryCursor(
+        { ...compacted, externalConversationId: "team-chat" },
+        { routine: false, groupTurn: false },
+      ),
+    ).toBeUndefined();
+    expect(
+      compactedHistoryCursor(
+        { ...compacted, historyCompactionSummary: "   " },
+        { routine: false, groupTurn: false },
+      ),
+    ).toBeUndefined();
+    expect(
+      compactedHistoryCursor(
+        { ...compacted, historyCompactedUpToSeq: null },
+        { routine: false, groupTurn: false },
+      ),
+    ).toBeUndefined();
+  });
+
+  it("verifies descending rows are contiguous immediately after the cursor", () => {
+    expect(isContiguousAfterCursor([], 149)).toBe(true);
+    expect(isContiguousAfterCursor([{ seq: 152 }, { seq: 151 }, { seq: 150 }], 149)).toBe(true);
+    expect(isContiguousAfterCursor([{ seq: 152 }, { seq: 151 }], 149)).toBe(false);
+    expect(isContiguousAfterCursor([{ seq: 153 }, { seq: 151 }, { seq: 150 }], 149)).toBe(false);
+  });
 });

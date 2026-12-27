@@ -1,6 +1,11 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 
-import { isModelRequiredSendError, normalizeRunError, runErrorOffersRetry } from "@krypton/core";
+import {
+  isModelRequiredSendError,
+  normalizeRunError,
+  runErrorOffersModelFallback,
+  runErrorOffersRetry,
+} from "@krypton/core";
 import { translateRunError } from "@krypton/i18n/run-error";
 import { Button, Disclosure } from "@krypton/ui-web";
 import { i18n } from "@lingui/core";
@@ -8,7 +13,13 @@ import { ph } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { FileIcon, RotateCw, X } from "lucide-react";
 import type { RefObject } from "react";
-import { useEffect, useId, useRef } from "react";
+import { Suspense, useEffect, useId, useRef } from "react";
+import { lazyComponent } from "../../../lib/platform/preload-recovery";
+import type { ModelFallbackTarget } from "./composer-model-picker";
+
+const ModelFallbackButton = lazyComponent(() =>
+  import("./composer-model-picker").then((module) => module.ModelFallbackButton),
+);
 
 export type ModelSignInRecovery = {
   name: string | null;
@@ -33,6 +44,10 @@ export type ComposerErrorProps = {
   runErrorId: string | null;
   /** The viewer's connection behind an expired sign-in, once known. */
   modelSignIn?: ModelSignInRecovery | null;
+  /** Bot target for one-click backup switch+retry when the composer model picker is on. */
+  modelFallback?: ModelFallbackTarget | null;
+  /** Opens the composer model picker directly, when shown in this chat. */
+  onSwitchModel?: () => void;
   onRunErrorPresented: (runId: string) => void;
   onOpenModels: () => void;
   onOpenConnections: () => void;
@@ -49,6 +64,8 @@ export function ComposerError({
   runError,
   runErrorId,
   modelSignIn,
+  modelFallback,
+  onSwitchModel,
   onRunErrorPresented,
   onOpenModels,
   onOpenConnections,
@@ -147,9 +164,18 @@ export function ComposerError({
     : signIn?.name
       ? t`Your ${ph({ name: signIn.name })} sign-in expired.`
       : null;
+  const canSwitchModelOnError = Boolean(
+    !sendError &&
+      normalizedRunError &&
+      onSwitchModel &&
+      runErrorOffersModelFallback(normalizedRunError),
+  );
   const recoveryAction =
     recovery === "model"
-      ? { label: t`Choose a model`, onClick: onOpenModels }
+      ? {
+          label: canSwitchModelOnError ? t`Switch model` : t`Choose a model`,
+          onClick: canSwitchModelOnError && onSwitchModel ? onSwitchModel : onOpenModels,
+        }
       : recovery === "connection"
         ? {
             label: normalizedRunError?.kind === "auth" ? t`Replace key` : t`Connect a model`,
@@ -159,7 +185,17 @@ export function ComposerError({
           ? signIn?.renewed
             ? null
             : { label: t`Sign in again`, onClick: signIn?.onSignIn ?? onOpenConnections }
-          : null;
+          : canSwitchModelOnError && onSwitchModel
+            ? { label: t`Switch model`, onClick: onSwitchModel }
+            : null;
+
+  const secondarySwitchAction =
+    canSwitchModelOnError &&
+    onSwitchModel &&
+    recoveryAction &&
+    recoveryAction.onClick !== onSwitchModel
+      ? { label: t`Switch model`, onClick: onSwitchModel }
+      : null;
 
   const expiring = !sendError && !runError ? modelSignIn?.expiring : null;
   const expiringSummary = expiring
@@ -172,11 +208,29 @@ export function ComposerError({
   const action = expiring
     ? { label: t`Sign in again`, onClick: expiring.onSignIn }
     : recoveryAction;
-  const warning = Boolean(expiring) || (Boolean(sendError) && imageConfirmation);
-  return sendError || runError || expiring ? (
+  const fallbackTarget = canSwitchModelOnError ? (modelFallback ?? null) : null;
+  const retryButton =
+    !sendError &&
+    normalizedRunError &&
+    (signIn?.renewed || runErrorOffersRetry(normalizedRunError)) &&
+    onRetryRun ? (
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        data-testid="composer-error-retry"
+        onClick={onRetryRun}
+      >
+        <RotateCw data-icon="inline-start" aria-hidden="true" />
+        {t`Try again`}
+      </Button>
+    ) : null;
+  const notice = Boolean(expiring);
+  const warning = notice || (Boolean(sendError) && imageConfirmation);
+  return sendError || runError || notice ? (
     <div
       ref={runErrorRef}
-      role={expiring ? "status" : "alert"}
+      role={notice ? "status" : "alert"}
       data-testid={expiring ? "composer-sign-in-expiring" : "composer-error"}
       className={`mb-3 flex items-center gap-2 rounded-[14px] border px-4 py-2 text-body-sm animate-in fade-in-0 slide-in-from-bottom-1 duration-150 motion-reduce:animate-none ${warning ? "border-warning/40 bg-warning/10 text-warning" : "border-destructive/40 bg-destructive/10 text-destructive"}`}
     >
@@ -228,6 +282,17 @@ export function ComposerError({
             </Button>
           </>
         ) : null}
+        {secondarySwitchAction ? (
+          <Button
+            type="button"
+            variant="link"
+            data-testid="composer-error-switch-model"
+            onClick={secondarySwitchAction.onClick}
+            className="ms-3 h-auto p-0 font-medium text-inherit underline underline-offset-2 hover:text-foreground"
+          >
+            {secondarySwitchAction.label}
+          </Button>
+        ) : null}
         {!sendError && runError ? (
           <Disclosure key={runError} className="mt-1" summary={t`Details`}>
             <pre className="mt-2 whitespace-pre-wrap break-words text-label">
@@ -236,26 +301,18 @@ export function ComposerError({
           </Disclosure>
         ) : null}
       </div>
-      {!sendError &&
-      normalizedRunError &&
-      (signIn?.renewed || runErrorOffersRetry(normalizedRunError)) &&
-      onRetryRun ? (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          data-testid="composer-error-retry"
-          onClick={onRetryRun}
-        >
-          <RotateCw data-icon="inline-start" aria-hidden="true" />
-          {t`Try again`}
-        </Button>
-      ) : null}
+      {fallbackTarget ? (
+        <Suspense fallback={retryButton}>
+          <ModelFallbackButton {...fallbackTarget} fallback={retryButton} />
+        </Suspense>
+      ) : (
+        retryButton
+      )}
       <Button
         type="button"
         variant="ghost"
         size="icon-xs"
-        aria-label={expiring ? t`Dismiss notice` : t`Dismiss error`}
+        aria-label={notice ? t`Dismiss notice` : t`Dismiss error`}
         data-testid={expiring ? "composer-sign-in-expiring-dismiss" : "composer-error-dismiss"}
         onClick={() => {
           if (expiring) {

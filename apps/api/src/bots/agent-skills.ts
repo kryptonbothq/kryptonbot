@@ -68,7 +68,7 @@ function asSource(value: string): AgentSkillSource {
   return "user";
 }
 
-export function mapAgentSkill(stored: AgentSkillRow, managedId?: string | null): AgentSkill {
+function mapAgentSkill(stored: AgentSkillRow, managedId?: string | null): AgentSkill {
   const row = kryptonRebrandSkill(stored); // Krypton fork hook: plugin text in our wording on read
   const source = asSource(row.source);
   return {

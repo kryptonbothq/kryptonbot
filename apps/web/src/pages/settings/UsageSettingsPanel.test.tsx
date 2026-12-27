@@ -1,10 +1,10 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 // @vitest-environment jsdom
 
-import { i18n } from "@lingui/core";
 import type { UsageBreakdown, UsageDateRange } from "@krypton/contracts";
 import { deferred, flush } from "@krypton/core/test-async";
 import type * as UiWeb from "@krypton/ui-web";
+import { i18n } from "@lingui/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { act } from "react";
@@ -623,6 +623,30 @@ it("keeps cached catalog names and unlisted labels after a failed refresh", asyn
     ).toEqual(["Known modelKnown provider", "Unlisted model"]);
     expect(await panel.options("Model")).toEqual(["All models", "Known model", "Unlisted model"]);
     expect(panel.container.textContent).not.toContain("Model name unavailable");
+  } finally {
+    await panel.unmount();
+  }
+});
+
+it("splits a model's usage rows by billing source", async () => {
+  const panel = await renderPanel([
+    { provider: "openai", id: "gpt-5.4", label: "GPT-5.4", providerName: "OpenAI" },
+  ]);
+  try {
+    breakdown.fetch.mockImplementation(async (input: Input) => ({
+      ...usageFor(input),
+      modelOptions: [{ provider: "openai", model: "gpt-5.4" }],
+      models: [
+        { provider: "openai", model: "gpt-5.4", billing: "subscription", ...point(4, 1200, 0) },
+        { provider: "openai", model: "gpt-5.4", billing: "credits", ...point(2, 600, 0.03) },
+      ],
+    }));
+    await panel.pick("7 days");
+    expect(
+      [...panel.container.querySelectorAll("tbody tr")].map(
+        (row) => row.querySelector("td")?.textContent,
+      ),
+    ).toEqual(["GPT-5.4OpenAISubscription", "GPT-5.4OpenAICredits"]);
   } finally {
     await panel.unmount();
   }

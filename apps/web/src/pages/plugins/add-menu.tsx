@@ -1,4 +1,3 @@
-import { Trans, useLingui } from "@lingui/react/macro";
 import type { McpSourcePreset } from "@krypton/contracts";
 import { addMenuPresets } from "@krypton/core";
 import {
@@ -9,6 +8,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@krypton/ui-web";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { Plus } from "lucide-react";
 import type { SourceKind } from "./source-form";
 
@@ -44,7 +44,7 @@ export function AddMenu({
         <DropdownMenuItem onClick={() => onSource("api")}>OpenAPI</DropdownMenuItem>
         <DropdownMenuItem onClick={() => onSource("graphql")}>GraphQL</DropdownMenuItem>
         {addMenuPresets(presets).map((preset) => (
-          <DropdownMenuItem key={preset.id} onClick={() => onSource("mcp", preset)}>
+          <DropdownMenuItem key={preset.id} onClick={() => onSource(preset.kind ?? "mcp", preset)}>
             {preset.name}
           </DropdownMenuItem>
         ))}

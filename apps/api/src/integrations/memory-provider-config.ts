@@ -33,7 +33,7 @@ import {
 import { getLogger } from "@krypton/logging";
 import { ORPCError } from "@orpc/server";
 
-export interface MemoryProviderConfigDeps {
+interface MemoryProviderConfigDeps {
   prisma: PrismaClient;
   env?: { mcpAllowPrivateEndpoint?: boolean };
   secrets: Pick<SecretStore, "put" | "load" | "delete">;

@@ -1,8 +1,8 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { Button, Divider, Menu, Toggle } from "@expo/ui/swift-ui";
 import { labelStyle, tint } from "@expo/ui/swift-ui/modifiers";
-import { useLingui } from "@lingui/react/macro";
 import { SNOOZE_PRESETS, snoozePresetTime } from "@krypton/core";
+import { useLingui } from "@lingui/react/macro";
 import { PlatformColor } from "react-native";
 import type { InboxRowAction } from "../../lib/inbox/inbox-swipe";
 import { INBOX_ROW_ACTIONS, inboxRowActions, SNOOZE_LABELS } from "../../lib/inbox/inbox-swipe";
@@ -19,7 +19,7 @@ export function ChatActionButton({
 }: {
   action: InboxRowAction;
   /** The chat's leading swipe action, filled blue as a swipe button. */
-  leading: InboxRowAction;
+  leading?: InboxRowAction;
   swipe?: boolean;
   onAction: (action: InboxRowAction) => void;
 }) {
@@ -45,7 +45,7 @@ export function ChatMenuItems({
   pinned,
   notifyOnFinish,
   sectionId,
-  sections,
+  sections = [],
   onAction,
   onOrganize,
   onEditSection,
@@ -59,7 +59,7 @@ export function ChatMenuItems({
     <ChatActionButton action={action} leading={leading} onAction={onAction} />
   );
   function moveTo(id: string | null) {
-    if (id !== (sectionId ?? null)) onOrganize({ sectionId: id });
+    if (id !== (sectionId ?? null)) onOrganize?.({ sectionId: id });
   }
   return (
     <>
@@ -68,7 +68,7 @@ export function ChatMenuItems({
       {onReorder ? (
         <Button label={t`Reorder`} systemImage="arrow.up.arrow.down" onPress={onReorder} />
       ) : null}
-      {notifyOnFinish === undefined ? null : (
+      {notifyOnFinish === undefined || !onOrganize ? null : (
         <Button
           // Krypton fork hook: replies only; "When it needs me" is its own switch.
           label={notifyOnFinish ? t`Silence replies` : t`Resume replies`}
@@ -89,30 +89,36 @@ export function ChatMenuItems({
           ))}
         </Menu>
       )}
-      <Menu label={t`Move to`} systemImage="folder">
-        {sections.map((section) => (
+      {onOrganize && onEditSection ? (
+        <Menu label={t`Move to`} systemImage="folder">
+          {sections.map((section) => (
+            <Toggle
+              key={section.id}
+              label={section.name}
+              isOn={sectionId === section.id}
+              onIsOnChange={() => moveTo(section.id)}
+            />
+          ))}
           <Toggle
-            key={section.id}
-            label={section.name}
-            isOn={sectionId === section.id}
-            onIsOnChange={() => moveTo(section.id)}
+            label={t`Unassigned`}
+            isOn={sectionId == null}
+            onIsOnChange={() => moveTo(null)}
           />
-        ))}
-        <Toggle label={t`Unassigned`} isOn={sectionId == null} onIsOnChange={() => moveTo(null)} />
-        <Divider />
-        <Button
-          label={t`New section`}
-          systemImage="folder.badge.plus"
-          onPress={() => onEditSection("create")}
-        />
-        {sections.some((section) => section.id === sectionId) ? (
+          <Divider />
           <Button
-            label={t`Rename section`}
-            systemImage="pencil"
-            onPress={() => onEditSection("rename")}
+            label={t`New section`}
+            systemImage="folder.badge.plus"
+            onPress={() => onEditSection("create")}
           />
-        ) : null}
-      </Menu>
+          {sections.some((section) => section.id === sectionId) ? (
+            <Button
+              label={t`Rename section`}
+              systemImage="pencil"
+              onPress={() => onEditSection("rename")}
+            />
+          ) : null}
+        </Menu>
+      ) : null}
       {button("archive")}
       {button("delete")}
     </>

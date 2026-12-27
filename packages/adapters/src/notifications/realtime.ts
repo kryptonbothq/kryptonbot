@@ -1,7 +1,7 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 import { randomUUID } from "node:crypto";
 import type { RealtimeFanout } from "@krypton/adapter-kit";
-import { DATABASE_KEEPALIVE } from "@krypton/db";
+import { DATABASE_KEEPALIVE, setServerKeepalive } from "@krypton/db";
 import { bestEffort, getLogger } from "@krypton/logging";
 import type { Notification } from "pg";
 import { Client } from "pg";
@@ -184,6 +184,7 @@ export class PostgresRealtimeFanout implements RealtimeFanout {
     candidate.on("end", disconnected);
     try {
       await candidate.connect();
+      await setServerKeepalive(candidate);
       await candidate.query(`LISTEN ${POSTGRES_CHANNEL}`);
       if (this.closed || this.subscribers.size === 0 || this.connectingClient !== candidate) {
         await this.disposeClient(candidate);

@@ -384,6 +384,7 @@ test("an email trigger claims the bot's address and saves who can start it", asy
   expect(await rpc(page, "bots/emailAddress", { botId })).toEqual({
     domain: "bots.krypton.test",
     address: `triage-${stamp}@bots.krypton.test`,
+    allowedRecipients: [],
   });
 
   if (!saved) throw new Error("The email routine was not saved");

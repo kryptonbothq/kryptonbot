@@ -21,7 +21,7 @@ const REPORT_TYPES = ["application/csp-report", "application/reports+json", "app
 const KEYWORD = /^[a-z][a-z-]*$/;
 const MAX_FIELD_LENGTH = 512;
 
-export interface CspViolation {
+interface CspViolation {
   directive: string;
   blocked: string;
   page: string;

@@ -1,5 +1,6 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace; command output cap.
 import { randomUUID } from "node:crypto";
+import { deadlineSignal, withAbort } from "@krypton/core";
 import { BoundedCommandOutput } from "@krypton/core/node/sandbox-command";
 import type Docker from "dockerode";
 import type { z } from "zod";
@@ -25,6 +26,8 @@ export const DEFAULT_READ_MAX_BYTES = (MAX_COMMAND_OUTPUT_BYTES / 4) * 3;
 // Each UTF-16 unit encodes to at most three UTF-8 bytes. Leave room for the marker and timeout note.
 const STREAM_OUTPUT_HALF_CHARS = Math.floor((1024 * 1024 - 128) / 6);
 
+const FILE_TIMEOUT_MS = 30_000;
+
 interface ContainerCommandOptions {
   /** Output allowance in bytes (stdout plus stderr). Default MAX_COMMAND_OUTPUT_BYTES. */
   maxOutputBytes?: number;
@@ -36,6 +39,8 @@ interface ContainerCommandOptions {
   signal?: AbortSignal;
   /** Written to stdin without closing it; requires `signal`, whose abort closes stdin. */
   stdin?: string;
+  /** File writes need EOF before the helper can finish. */
+  fileInput?: Buffer;
   /** Live output, including the timeout note. A pending callback holds the Docker reader. */
   onOutput?: (chunk: DockerStreamChunk) => void | Promise<void>;
 }
@@ -67,7 +72,8 @@ async function execContainerCommand(
   options: ContainerCommandOptions = {},
 ): Promise<ContainerCommandResult> {
   if (options.stdin !== undefined && !options.signal) throw new Error("stdin requires a signal");
-  options.signal?.throwIfAborted();
+  const { onOutput, signal } = options;
+  signal?.throwIfAborted();
   const timeoutMs = options.timeoutMs;
   const completionMarker = timeoutMs
     ? `/tmp/krypton-command-${randomUUID()}.completed-124`
@@ -78,6 +84,7 @@ async function execContainerCommand(
       : argv;
   const exec = await container.exec({
     Cmd: command,
+    abortSignal: signal,
     AttachStdout: true,
     AttachStderr: true,
     ...(options.signal ? { AttachStdin: true } : {}),
@@ -88,10 +95,8 @@ async function execContainerCommand(
       "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
     ],
   });
-  options.signal?.throwIfAborted();
-  const stream = await exec.start({ hijack: true, stdin: Boolean(options.signal) });
-  if (options.stdin !== undefined) stream.write(options.stdin);
-  const { onOutput } = options;
+  signal?.throwIfAborted();
+  const stream = await exec.start({ hijack: true, stdin: Boolean(signal), abortSignal: signal });
   // `signal` also closes stdin; `cancel` only stops reading (the caller went away).
   const stops = [options.signal, options.cancel].filter((s): s is AbortSignal => Boolean(s));
   const throwIfStopped = () => stops.find((stop) => stop.aborted)?.throwIfAborted();
@@ -107,7 +112,7 @@ async function execContainerCommand(
       total += bytes.length;
       if (total > maxOutputBytes) {
         stream.destroy();
-        throw new Error(`command output exceeded ${maxOutputBytes} bytes`);
+        throw new Error(`command output exceeded ${maxOutputBytes} bytes (exceeds the byte limit)`);
       }
       yield bytes;
     }
@@ -118,6 +123,8 @@ async function execContainerCommand(
       onAbort();
       throwIfStopped();
     }
+    if (options.fileInput !== undefined) stream.end(options.fileInput);
+    else if (options.stdin !== undefined) stream.write(options.stdin);
     if (onOutput) {
       const captured = {
         stdout: new BoundedCommandOutput(STREAM_OUTPUT_HALF_CHARS),
@@ -151,11 +158,12 @@ async function execContainerCommand(
   } finally {
     for (const stop of stops) stop.removeEventListener("abort", onAbort);
   }
-  const inspect = await exec.inspect();
+  const inspect = await exec.inspect({ abortSignal: signal });
+  signal?.throwIfAborted();
   const code = inspect.ExitCode ?? 0;
   const completedWithExit124 =
     code === 124 && completionMarker
-      ? await consumeCompletionMarker(container, completionMarker)
+      ? await consumeCompletionMarker(container, completionMarker, signal)
       : false;
   const timedOut = sandboxCommandTimedOut(code, completedWithExit124);
   if (timedOut) {
@@ -167,13 +175,16 @@ async function execContainerCommand(
   return { ...output, code };
 }
 
-async function consumeCompletionMarker(container: Docker.Container, marker: string) {
-  const result = await runContainerCommand(container, [
-    "sh",
-    "-c",
-    'if [ -f "$0" ]; then rm -f "$0"; exit 0; fi; exit 1',
-    marker,
-  ]);
+async function consumeCompletionMarker(
+  container: Docker.Container,
+  marker: string,
+  signal?: AbortSignal,
+) {
+  const result = await runContainerCommand(
+    container,
+    ["sh", "-c", 'if [ -f "$0" ]; then rm -f "$0"; exit 0; fi; exit 1', marker],
+    { signal },
+  );
   return result.code === 0;
 }
 
@@ -192,7 +203,8 @@ export async function applyContainerActions(
     "    if result.returncode: sys.exit(result.returncode)",
   ].join("\n");
   const result = await runContainerCommand(container, [
-    "python3",
+    "/usr/bin/python3",
+    "-I",
     "-c",
     script,
     JSON.stringify(containerActionSteps(actions, display, browserProfile)),
@@ -218,25 +230,28 @@ export async function observeContainer(container: Docker.Container, display = ":
   return parseObservation(result.stdout);
 }
 
+export function runFileHelper(
+  container: Docker.Container,
+  script: string,
+  args: string[],
+  signal: AbortSignal,
+  options: { fileInput?: Buffer; maxOutputBytes?: number } = {},
+) {
+  const deadline = deadlineSignal(FILE_TIMEOUT_MS + 2_000, signal);
+  const result = runContainerCommand(container, ["/usr/bin/python3", "-I", "-c", script, ...args], {
+    ...options,
+    timeoutMs: FILE_TIMEOUT_MS,
+    signal: deadline,
+  });
+  return withAbort(result, deadline);
+}
+
 export async function writeContainerFile(
   container: Docker.Container,
   target: string,
   content: Buffer,
+  signal: AbortSignal,
   executable = false,
-): Promise<void> {
-  try {
-    await writeFileInContainer(container, target, content, executable);
-  } catch (error) {
-    warnNearLimits(container);
-    throw error;
-  }
-}
-
-async function writeFileInContainer(
-  container: Docker.Container,
-  target: string,
-  content: Buffer,
-  executable: boolean,
 ): Promise<void> {
   const script = [
     "import os, sys",
@@ -245,8 +260,30 @@ async function writeFileInContainer(
     "with open(target, 'wb') as f: f.write(sys.stdin.buffer.read())",
     `os.chmod(target, ${executable ? "0o700" : "0o600"})`,
   ].join("\n");
-  const result = await runContainerStdin(container, ["python3", "-c", script, target], content);
+  const result = await runFileHelper(container, script, [target], signal, {
+    fileInput: content,
+    maxOutputBytes: 64 * 1024,
+  });
   if (result.code !== 0) throw new Error(result.stderr || result.stdout || "file write failed");
+}
+
+export function readContainerFile(
+  container: Docker.Container,
+  target: string,
+  limit: number,
+  signal: AbortSignal,
+) {
+  const script = [
+    "import base64, sys",
+    "target, limit = sys.argv[1], int(sys.argv[2])",
+    "with open(target, 'rb') as source:",
+    "  content = source.read(limit + 1)",
+    "if len(content) > limit: sys.exit(42)",
+    "sys.stdout.write(base64.b64encode(content).decode())",
+  ].join("\n");
+  return runFileHelper(container, script, [target, String(limit)], signal, {
+    maxOutputBytes: Math.ceil(limit / 3) * 4 + 1024 * 1024,
+  });
 }
 
 /**

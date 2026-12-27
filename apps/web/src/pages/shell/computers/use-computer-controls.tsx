@@ -1,5 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace; computer sleeping and waking states; a busy computer is shown, not an error.
-import { Trans, useLingui } from "@lingui/react/macro";
+
 import { useTimeout } from "@krypton/chat-ui/hooks";
 import type { Bot, ComputerReleaseReason, Me, Run, ThreadSnapshot } from "@krypton/contracts";
 import { COMPUTER_BUSY_ERROR, isComputerAllowanceUsed } from "@krypton/contracts";
@@ -10,8 +10,9 @@ import {
   isRetryableError,
   newClientId,
 } from "@krypton/core";
-import { Button } from "@krypton/ui-web"; // Krypton fork hook: Spinner moved to krypton-computer-sleep
 import { bestEffort } from "@krypton/logging/best-effort";
+import { Button } from "@krypton/ui-web"; // Krypton fork hook: Spinner moved to krypton-computer-sleep
+import { Trans, useLingui } from "@lingui/react/macro";
 import type { RefObject } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ComputerMaintenanceActions } from "../../../components/computers/ComputerMaintenanceActions";
@@ -31,8 +32,8 @@ import {
 } from "../../../lib/query/thread-events";
 import { errorText } from "../../../lib/query/user-error";
 import { useEventListener } from "../../../lib/use-event-listener";
-import type { Panel } from "../right-panel-state";
 import { useKryptonComputerBooting } from "../krypton-computer-sleep"; // Krypton fork hook
+import type { Panel } from "../right-panel-state";
 import { hasOpenDismissOverlay, isComposingKey } from "../shell-shortcuts";
 import type { ComputerState } from "./use-computer";
 
@@ -335,7 +336,11 @@ export function useComputerControls({
       event.repeat ||
       event.defaultPrevented ||
       isComposingKey(event) ||
-      hasOpenDismissOverlay(document)
+      hasOpenDismissOverlay(document) ||
+      // The chat's own Escape. A field it closed is already out of the page, so its path tells.
+      event
+        .composedPath()
+        .some((node) => node instanceof HTMLElement && node.dataset.besideComputer)
     ) {
       return;
     }
@@ -693,6 +698,20 @@ export function useComputerControls({
     };
   }
 
+  /** The full-screen computer for `bot`, apart from teaching, the open run and the chat beside it. */
+  function overlayProps(bot: Bot) {
+    return {
+      ...screenProps,
+      bot,
+      computerViewport: state.computerViewport,
+      hasControl,
+      onRelease: releaseComputer,
+      onTakeControl: () => void openComputer(bot.id, true),
+      onStart: () => void openComputer(bot.id),
+      onClose: () => setComputerOpen(false),
+    };
+  }
+
   return {
     computerBot,
     openComputer,
@@ -710,5 +729,6 @@ export function useComputerControls({
     computerBooting,
     screenProps,
     panelProps,
+    overlayProps,
   };
 }

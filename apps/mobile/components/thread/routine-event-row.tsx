@@ -1,12 +1,13 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { useLingui } from "@lingui/react/macro";
+
 import { botInboundUrl, isIdentityConfirmationRequired } from "@krypton/contracts";
 import { errorCode } from "@krypton/core";
 import { bestEffort } from "@krypton/logging/best-effort";
+import { useLingui } from "@lingui/react/macro";
 import * as Clipboard from "expo-clipboard";
 import { useIsFocused } from "expo-router";
 import { useRef } from "react";
-import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
+import { Alert, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { currentApiBase } from "../../lib/api/api";
 import { errorText } from "../../lib/api/user-error";
 import { mobileTokens } from "../../lib/appearance/appearance";
@@ -34,8 +35,14 @@ export function RoutineEventRows({
       {blocks.map((block, index) => (
         <View key={`${block.change}-${index}`} style={styles.row}>
           <Text style={styles.label}>{routineEventLabel(block)}</Text>
-          {block.webhook && botId ? (
-            <WebhookKeyButton botId={botId} title={block.name} color={styles.label.color} />
+          {(block.webhook || block.github) && botId ? (
+            <WebhookKeyButton
+              botId={botId}
+              title={block.name}
+              color={styles.label.color}
+              webhook={block.webhook === true}
+              github={block.github === true}
+            />
           ) : null}
         </View>
       ))}
@@ -65,10 +72,14 @@ export function WebhookKeyButton({
   botId,
   title,
   color,
+  webhook = true,
+  github = false,
 }: {
   botId: string;
   title: string;
   color: string;
+  webhook?: boolean;
+  github?: boolean;
 }) {
   const { t } = useLingui();
   const { withIdentityConfirmation, identityDialog } = useIdentityConfirmation();
@@ -78,12 +89,27 @@ export function WebhookKeyButton({
   const reveal = useSave({
     save: (_input, send) =>
       withIdentityConfirmation(() => send("bots/revealWebhookSecret", { botId })),
-    onSaved: ({ secret, url: publishedUrl }) => {
+    onSaved: ({ secret, url: publishedUrl, githubUrl: publishedGithubUrl }) => {
       if (!focused.current) return;
-      const url = publishedUrl ?? botInboundUrl(currentApiBase(), botId, "webhook");
+      const webhookUrl = publishedUrl ?? botInboundUrl(currentApiBase(), botId, "webhook");
+      const githubUrl = publishedGithubUrl ?? botInboundUrl(currentApiBase(), botId, "github");
       const copy = (text: string) =>
         void bestEffort("copy webhook", Clipboard.setStringAsync(text));
-      Alert.alert(title, `${url}\n\nAuthorization: Bearer ${secret}`, [
+      if (github && webhook) {
+        const actions = [
+          { text: t`Copy Git URL`, onPress: () => copy(githubUrl) },
+          { text: t`Copy URL`, onPress: () => copy(webhookUrl) },
+          { text: t`Copy key`, onPress: () => copy(secret) },
+          ...(Platform.OS === "android" ? [] : [{ text: t`Done`, style: "cancel" as const }]),
+        ];
+        Alert.alert(title, `${githubUrl}\n${webhookUrl}\n\n${secret}`, actions, {
+          cancelable: true,
+        });
+        return;
+      }
+      const url = github ? githubUrl : webhookUrl;
+      const body = github ? `${url}\n\n${secret}` : `${url}\n\nAuthorization: Bearer ${secret}`;
+      Alert.alert(title, body, [
         { text: t`Copy URL`, onPress: () => copy(url) },
         { text: t`Copy key`, onPress: () => copy(secret) },
         { text: t`Done`, style: "cancel" },

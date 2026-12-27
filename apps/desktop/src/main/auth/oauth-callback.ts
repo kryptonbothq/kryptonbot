@@ -1,7 +1,7 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 import type { KryptonDesktopOAuthCallback } from "@krypton/contracts";
 
-export type OAuthCallbackFromOptions = {
+type OAuthCallbackFromOptions = {
   /** SSO callbacks must reach the API, including a loopback API on a separate port. */
   frameName?: string;
   /** App renderer origins — their `/callback` routes must not be treated as paste-flow codes. */

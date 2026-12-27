@@ -124,6 +124,7 @@ const routineEventsSpec = {
     chat: {},
     email: { anyOf: [{ type: "string", enum: ["owner", "domain"] }, { type: "object" }] },
     event: {},
+    app: {},
   },
   additionalProperties: false,
 };
@@ -196,7 +197,7 @@ const scheduleCreateInputSchema = {
 };
 
 const SCHEDULE_CREATE_USE =
-  "Repeat with cron or every/unit, once with runAt, delayMinutes or delaySeconds. For a limited period use one routine with endAt. Events (on) alone or with repeats/watches: webhook or git true (user adds GitHub webhook with routine URL and key, no app needed), chat app name, email owner/domain, or event topic (string or {topic,where,contains}). Filter with {contains:[phrases],where:{field:[values]}} alongside app or senders.";
+  "Repeat: cron or every/unit; once: runAt, delayMinutes or delaySeconds; optional endAt. Events (on) alone or with repeats/watches: app {provider,app,event,accountId,config?} (discover connected app triggers with schedule_events), git: true (manual Git/GitHub webhook with routine URL and key), webhook: true, chat app, email owner/domain, or event topic. Filter: {contains:[phrases],where:{field:[values]}}.";
 
 function scheduleCreateTool(teammates: boolean): ConnectorTool {
   const routing = teammates
@@ -388,11 +389,16 @@ export const workTools: ConnectorTool[] = [
   {
     name: "schedule_events",
     description:
-      "Discover connected MCP events for a routine. Omit serverId to list sources; pass serverId to list events or serverId and event to read its full argument schema. Use the source ID and exact event name in watch.mcpEvent when creating or editing a routine.",
+      "Discover connected MCP events and push app triggers for a routine. Omit args to list MCP sources and connected app trigger accounts; pass serverId (and optional event) for MCP events, or provider/app (and optional event) for push app triggers and their configSchema to pass in on.app.",
     readOnly: true,
     inputSchema: {
       type: "object",
-      properties: { serverId: { type: "string" }, event: { type: "string" } },
+      properties: {
+        serverId: { type: "string" },
+        provider: { type: "string" },
+        app: { type: "string" },
+        event: { type: "string" },
+      },
     },
   },
   {

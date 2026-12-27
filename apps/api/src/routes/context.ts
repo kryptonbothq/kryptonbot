@@ -76,8 +76,8 @@ import {
   SpacePausedError,
   spacePaused,
 } from "@krypton/db";
-import { implement, ORPCError } from "@orpc/server";
 import { bestEffort } from "@krypton/logging";
+import { implement, ORPCError } from "@orpc/server";
 import { procedureSecurityEvent } from "../auth/security-audit.js";
 import { createAgentImportServices } from "../bots/agent-import-services.js";
 import { createAgentSkillsService } from "../bots/agent-skills.js";
@@ -100,7 +100,7 @@ import { deploymentModelAccess, meDto } from "./shared.js";
  * Space. A streamed result is read after the procedure returns, so each step of
  * its iterator re-enters the same scope.
  */
-export async function asTenant<T extends { output: unknown }>(
+async function asTenant<T extends { output: unknown }>(
   actor: Actor,
   next: () => T | PromiseLike<T>,
 ): Promise<T> {
@@ -777,14 +777,6 @@ export function createRouterContext(deps: RouterDeps) {
     return next();
   });
 
-  const collectionsEnabled = authed.use(async ({ context, next }) => {
-    if (deps.env?.deploymentLabs?.includes("collections")) return next();
-    if (!hasLab(await readUserLabs(context.actor, context.userLabs), "collections")) {
-      throw new ClientError("FORBIDDEN", "Collections is not enabled for this account");
-    }
-    return next();
-  });
-
   const mailEnabled = authed.use(async ({ context, next }) => {
     if (deps.env?.deploymentLabs?.includes("mail")) return next();
     if (!hasLab(await readUserLabs(context.actor, context.userLabs), "mail")) {
@@ -826,7 +818,6 @@ export function createRouterContext(deps: RouterDeps) {
     callsEnabled,
     boardEnabled,
     calendarEnabled,
-    collectionsEnabled,
     mailEnabled,
     ticketDeps,
   };

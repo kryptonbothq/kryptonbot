@@ -1,8 +1,9 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { useLingui } from "@lingui/react/macro";
+
 import type { McpSourcePreset } from "@krypton/contracts";
 import type { CatalogMcpServer } from "@krypton/core";
 import { addMenuPresets, customMcpServerInput, presetAuth } from "@krypton/core";
+import { useLingui } from "@lingui/react/macro";
 import type { QueryKey } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { errorText } from "../../lib/api/user-error";
@@ -137,7 +138,7 @@ export function useCustomSourceForm({
     ...addMenuPresets(sourcePresets).map((preset) => ({
       id: `preset:${preset.id}`,
       label: preset.name,
-      kind: "mcp" as const,
+      kind: preset.kind ?? ("mcp" as const),
       preset,
     })),
     { id: "github", label: t`From GitHub`, kind: "github" },

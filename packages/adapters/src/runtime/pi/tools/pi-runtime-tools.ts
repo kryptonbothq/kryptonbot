@@ -358,6 +358,7 @@ function toAgentTool(
           instructions: raw.instructions ? String(raw.instructions) : "",
           model_provider: String(raw.model_provider ?? ""),
           model_id: String(raw.model_id ?? ""),
+          ...(raw.thinking_level ? { thinking_level: String(raw.thinking_level) } : {}),
         };
       }
       if (tool.name === "spawn_bot") {
@@ -569,6 +570,7 @@ function toAgentTool(
                   args,
                   host.request.unavailableToolReasons,
                 );
+                host.findToolCalls = (host.findToolCalls ?? 0) + 1;
                 for (const hit of hits) {
                   if (!hit.connectorId) continue;
                   host.foundConnectorTools ??= new Map();
@@ -780,6 +782,8 @@ export interface ToolHost {
   hasNarrated?: () => boolean;
   /** Connector tools find_tool found this turn, by id, for use_tool to run. */
   foundConnectorTools?: Map<string, string>;
+  /** Read-only find_tool calls this turn; code_mode discounts them when checking if it ran first. */
+  findToolCalls?: number;
   /** The latest message_user call, which the next one waits for. */
   messageOrder?: Promise<void>;
   /** The runtime warns the model of a nearly spent budget itself, outside tool results. */

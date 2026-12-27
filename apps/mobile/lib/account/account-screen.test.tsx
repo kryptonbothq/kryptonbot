@@ -1185,6 +1185,7 @@ it.each([false, true])(
         "Bot templates",
         "Artifacts",
         "Pages shared with you",
+        "Lists",
       ];
       expect(titles).toEqual([
         "tester@example.test",

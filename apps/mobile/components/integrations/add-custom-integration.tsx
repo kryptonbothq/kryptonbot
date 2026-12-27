@@ -1,10 +1,10 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { MenuView } from "@expo/ui/community/menu";
-import { ph } from "@lingui/core/macro";
-import { useLingui } from "@lingui/react/macro";
 import type { McpSourcePreset } from "@krypton/contracts";
 import type { ConnectionOwnerChoice } from "@krypton/core";
 import { BUILD_A_PLUGIN_DOCS_URL } from "@krypton/core";
+import { ph } from "@lingui/core/macro";
+import { useLingui } from "@lingui/react/macro";
 import { Text, TextInput, View } from "react-native";
 import { selectedSpaceId } from "../../lib/api/api";
 import { native, useResolvedAppearance, useThemedStyles } from "../../lib/native/native";
@@ -236,7 +236,7 @@ export function AddCustomForm({
               onChange={(key) => setSourceAuth(key as SourceAuth)}
             />
           ) : null}
-          {sourceAuth === "header" ? (
+          {!sourcePreset && sourceAuth === "header" ? (
             <TextInput
               value={authHeader}
               onChangeText={setAuthHeader}
@@ -256,11 +256,13 @@ export function AddCustomForm({
               autoCapitalize="none"
               autoCorrect={false}
               placeholder={
-                sourcePreset?.credentialHelpUrl
-                  ? t`Personal access token`
-                  : sourceAuth === "header"
-                    ? t`API key`
-                    : t`Bearer token`
+                sourcePreset?.kind === "api"
+                  ? t`API key`
+                  : sourcePreset?.credentialHelpUrl
+                    ? t`Personal access token`
+                    : sourceAuth === "header"
+                      ? t`API key`
+                      : t`Bearer token`
               }
               placeholderTextColor={native.tertiaryLabel}
               style={styles.input}
@@ -269,7 +271,11 @@ export function AddCustomForm({
           {sourcePreset?.credentialHelpUrl ? (
             <NativeActionButton
               fill={false}
-              label={t`Create a personal access token`}
+              label={
+                sourcePreset.kind === "api"
+                  ? t`Get your API key`
+                  : t`Create a personal access token`
+              }
               prominence="secondary"
               onPress={() => {
                 const helpUrl = sourcePreset.credentialHelpUrl;

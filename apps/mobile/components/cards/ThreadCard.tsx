@@ -1,16 +1,18 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { mobileRadius } from "@krypton/ui-tokens";
 import type { ReactNode } from "react";
+import { useContext } from "react";
 import type { StyleProp, ViewProps, ViewStyle } from "react-native";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { threadCardWidth } from "../../lib/messages/message-presentation";
 import { native, useMobileTokens } from "../../lib/native/native";
+import { ThreadColumnLayoutContext } from "../../lib/thread/scroll/thread-column";
 
 type ThreadCardSizing = "thread" | "constrained" | "fill";
 type ThreadCardSurface = "fill" | "card";
 
 type ThreadCardProps = ViewProps & {
-  /** `"thread"` uses `threadCardWidth(windowWidth)`, `"constrained"` caps at 576pt, `"fill"` stretches to container width. */
+  /** `"thread"` uses `threadCardWidth(columnWidth)`, `"constrained"` caps at 576pt, `"fill"` stretches to container width. */
   sizing?: ThreadCardSizing;
   /** `"fill"` uses `native.fill`; `"card"` uses `tokens.card`. */
   surface?: ThreadCardSurface;
@@ -67,8 +69,12 @@ function ThreadSizedCard({
   ...props
 }: ViewProps & { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const { width: windowWidth } = useWindowDimensions();
+  const column = useContext(ThreadColumnLayoutContext);
   return (
-    <View {...props} style={[style, { width: threadCardWidth(windowWidth) }]}>
+    <View
+      {...props}
+      style={[style, { width: threadCardWidth(column?.columnWidth ?? windowWidth) }]}
+    >
       {children}
     </View>
   );

@@ -123,6 +123,7 @@ dbTests("model connection email", () => {
     };
   }
 
+  const PLAN_ALLOWANCE_MICROS = 5_000_000n;
   const sentTo = (id: string) =>
     email.sent.filter((message) => message.to === `${id}@example.test`);
   const claims = (id: string) => prisma.emailSend.count({ where: { userId: id } });
@@ -175,7 +176,7 @@ dbTests("model connection email", () => {
 
     const [message, ...extra] = sentTo(id);
     expect(extra).toHaveLength(0);
-    expect(await balance(id)).toBe(2_000_000n);
+    expect(await balance(id)).toBe(PLAN_ALLOWANCE_MICROS + 2_000_000n);
     expect(message!.subject).toBe("Test subject");
     expect(message!.text).toContain(`${WEB_ORIGIN}/app`);
     expect(message!.text).toContain(`${WEB_ORIGIN}/sign-in?next=%2Fonboarding%2Fmodel`);
@@ -210,7 +211,7 @@ dbTests("model connection email", () => {
     await send(job);
     expect(sentTo(id)).toHaveLength(0);
     expect(await claims(id)).toBe(0);
-    expect(await balance(id)).toBe(0n);
+    expect(await balance(id)).toBe(PLAN_ALLOWANCE_MICROS);
   });
 
   it("drops the job once a model is connected for the whole organization", async () => {
@@ -227,7 +228,7 @@ dbTests("model connection email", () => {
     });
     await send(job);
     expect(sentTo(id)).toHaveLength(0);
-    expect(await balance(id)).toBe(0n);
+    expect(await balance(id)).toBe(PLAN_ALLOWANCE_MICROS);
   });
 
   it.each(["canceled", "unpaid"] as const)("drops the job when the plan is %s", async (status) => {
@@ -237,7 +238,7 @@ dbTests("model connection email", () => {
     await send(job);
     expect(sentTo(id)).toHaveLength(0);
     expect(await claims(id)).toBe(0);
-    expect(await balance(id)).toBe(0n);
+    expect(await balance(id)).toBe(PLAN_ALLOWANCE_MICROS);
   });
 
   it("sends nothing, and grants nothing, to an owner who was given the credit before", async () => {
@@ -246,7 +247,7 @@ dbTests("model connection email", () => {
     await send(job);
     expect(sentTo(id)).toHaveLength(0);
     expect(await claims(id)).toBe(0);
-    expect(await balance(id)).toBe(0n);
+    expect(await balance(id)).toBe(PLAN_ALLOWANCE_MICROS);
   });
 
   it("drops the job for an organization that runs on hosted credits", async () => {
@@ -265,7 +266,7 @@ dbTests("model connection email", () => {
     await send(chose.job);
     await send(funded.job);
     expect([...sentTo(chose.id), ...sentTo(funded.id)]).toHaveLength(0);
-    expect(await balance(chose.id)).toBe(0n);
+    expect(await balance(chose.id)).toBe(PLAN_ALLOWANCE_MICROS);
     expect(await balance(funded.id)).toBe(1n);
   });
 
@@ -333,7 +334,7 @@ dbTests("model connection email", () => {
     await send(job);
     expect(sentTo(id)).toHaveLength(1);
     // The credit came with the first try; the mail that announces it followed after the gap.
-    expect(await balance(id)).toBe(2_000_000n);
+    expect(await balance(id)).toBe(PLAN_ALLOWANCE_MICROS + 2_000_000n);
   });
 
   it("lets only one of two different mails racing for the same person through", async () => {
@@ -451,6 +452,6 @@ dbTests("model connection email", () => {
     });
     await importSender(connectJob);
     expect(sentTo(id)).toHaveLength(0);
-    expect(await balance(id)).toBe(0n);
+    expect(await balance(id)).toBe(PLAN_ALLOWANCE_MICROS);
   });
 });

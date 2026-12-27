@@ -1,9 +1,10 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { t } from "@lingui/core/macro";
+
 import type { MeetingBot, MeetingDevice } from "@krypton/chat-ui/in-person-meeting";
 import { VOICE_LIVE_SAMPLE_RATE } from "@krypton/contracts/voice-live";
 import type { RecordingStore } from "@krypton/core";
 import { bytesToBase64, ClientError } from "@krypton/core";
+import { t } from "@lingui/core/macro";
 import { Directory, File, FileMode, Paths } from "expo-file-system";
 import { useSyncExternalStore } from "react";
 import { Platform } from "react-native";
@@ -27,6 +28,10 @@ type MeetingAudio = {
   addListener(
     event: "onMeetingBlock",
     listener: (block: { uri: string; index: number }) => void,
+  ): { remove(): void };
+  addListener(
+    event: "onMeetingLevel",
+    listener: (sample: { uri: string; level: number }) => void,
   ): { remove(): void };
   addListener(
     event: "onMeetingError",
@@ -104,7 +109,10 @@ function files(root: Directory): RecordingStore {
   };
 }
 
-export function mobileMeetingDevice(spaceId?: MeetingBot["spaceId"]): MeetingDevice {
+export function mobileMeetingDevice(
+  spaceId?: MeetingBot["spaceId"],
+  onLevel?: (level: number) => void,
+): MeetingDevice {
   const current = captureSessionScope();
   let root: Directory;
   return {
@@ -145,12 +153,18 @@ export function mobileMeetingDevice(spaceId?: MeetingBot["spaceId"]): MeetingDev
         if (event.uri === uri && !signal.aborted && currentForeground())
           recording.nativeBlock(event.index);
       });
+      const levels = onLevel
+        ? audio.addListener("onMeetingLevel", (event) => {
+            if (event.uri === uri && !signal.aborted && currentForeground()) onLevel(event.level);
+          })
+        : undefined;
       const errors = audio.addListener("onMeetingError", (event) => {
         if (event.uri === uri && !signal.aborted) interrupted();
       });
       const started = audio.startMeeting(uri, VOICE_LIVE_SAMPLE_RATE);
       recording.attachNative(async () => {
         blocks.remove();
+        levels?.remove();
         errors.remove();
         try {
           // Startup failures propagate through capture as microphone errors.

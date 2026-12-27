@@ -28,7 +28,7 @@ import type { Context } from "hono";
 export const WEBHOOK_MAX_BODY_BYTES = 64 * 1024;
 export const WEBHOOK_SECRET_KIND = "webhook";
 
-export type WebhookEvents = {
+type WebhookEvents = {
   sendUserMessage(input: {
     spaceId: string;
     threadId: string;
@@ -54,7 +54,7 @@ export type WebhookDeps = {
   jobs: Pick<JobPublisher, "enqueue">;
 };
 
-export type WebhookTarget = {
+type WebhookTarget = {
   bot: {
     id: string;
     spaceId: string;
@@ -66,7 +66,7 @@ export type WebhookTarget = {
   expected: string;
 };
 
-export type InboundTarget = {
+type InboundTarget = {
   bot: Pick<WebhookTarget["bot"], "id" | "spaceId" | "userId">;
   threadId: string;
   memberUserId?: string | null;
@@ -400,7 +400,9 @@ export async function deliverWebhookEvent(
                 ? "Inbound messaging event:"
                 : input.source === "email"
                   ? "Inbound email:"
-                  : "Inbound webhook payload:",
+                  : input.source === "app_trigger"
+                    ? "Inbound app event:"
+                    : "Inbound webhook payload:",
             input.prompt,
           ].join("\n")
         : input.prompt;

@@ -1,8 +1,8 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 import type { MessageBlock } from "@krypton/contracts";
+import { NO_RESPONSE } from "@krypton/contracts";
 
-/** Exact token a silent run must emit as its entire final assistant reply. */
-export const NO_RESPONSE = "NO_RESPONSE";
+export { NO_RESPONSE };
 
 function textBlocksOf(
   blocks: readonly MessageBlock[],

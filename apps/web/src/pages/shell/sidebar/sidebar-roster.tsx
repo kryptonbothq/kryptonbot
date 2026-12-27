@@ -1,7 +1,5 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
-import { i18n } from "@lingui/core";
-import { plural, t } from "@lingui/core/macro";
-import { Trans, useLingui } from "@lingui/react/macro";
+
 import type { Bot, BotSection, Group, Me, Space, ThreadSnapshot } from "@krypton/contracts";
 import { formatShortHistoryDate, inboxFilterPicker } from "@krypton/core";
 import type { RosterDropAction, RosterDropTarget } from "@krypton/core/bot-sections";
@@ -21,6 +19,9 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@krypton/ui-web";
+import { i18n } from "@lingui/core";
+import { plural, t } from "@lingui/core/macro";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { ChevronDown, CircleAlert, Globe, Pencil, Settings, Trash2 } from "lucide-react";
 import { useRef } from "react";
 import { IconTooltip } from "../../../components/IconTooltip";
@@ -38,9 +39,9 @@ import { useSpaceRpc } from "../../../lib/query/space-rpc";
 import type { ChatMenuState } from "../chat/chat-context-menu";
 import { ChatMenu } from "../chat/chat-context-menu";
 import { useRedrawAtMidnight } from "../chat/use-redraw-at-midnight";
+import { useRosterTouchDrag } from "../use-roster-touch-drag";
 import { SidebarSpace } from "./sidebar-space";
 import type { sidebarGroupsForSpaces } from "./space-sidebar";
-import { useRosterTouchDrag } from "../use-roster-touch-drag";
 import type { useSidebarView } from "./use-sidebar-view";
 
 export function SidebarRoster({
@@ -354,11 +355,14 @@ export function SidebarRoster({
                       ? t`Error`
                       : compactRosterStatusLabel(item.chat.status)
                     : null;
+                const accessibleStatusLabel = compactStatusLabel ?? workStatusLabel;
                 const previewLine =
-                  workStatusLabel ??
                   waitingStatusLabel ??
                   (item.kind === "bot"
-                    ? item.chat.preview || (item.chat.status !== "idle" ? item.chat.status : "")
+                    ? item.chat.preview ||
+                      compactRosterStatusLabel(item.chat.status) ||
+                      workStatusLabel ||
+                      ""
                     : item.chat.preview ||
                       item.chat.members.map((member) => member.name).join(", "));
                 const rosterLine = compact ? compactStatusLabel : previewLine;
@@ -418,7 +422,7 @@ export function SidebarRoster({
                       mini || tiles
                         ? [
                             item.chat.unread ? `roster-unread-${item.kind}-${item.chat.id}` : null,
-                            compactStatusLabel
+                            accessibleStatusLabel
                               ? `roster-status-${item.kind}-${item.chat.id}`
                               : null,
                           ]
@@ -542,12 +546,12 @@ export function SidebarRoster({
                             className="absolute -end-0.5 bottom-0 size-2 rounded-full bg-destructive ring-2 ring-sidebar"
                           />
                         ) : null}
-                        {compactStatusLabel ? (
+                        {accessibleStatusLabel ? (
                           <span
                             className="sr-only"
                             id={`roster-status-${item.kind}-${item.chat.id}`}
                           >
-                            {compactStatusLabel}
+                            {accessibleStatusLabel}
                           </span>
                         ) : null}
                         {item.chat.unread ? (
@@ -611,6 +615,9 @@ export function SidebarRoster({
                                 <Trans> (unread)</Trans>
                               </span>
                             ) : null}
+                            {workStatusLabel && (compact || previewLine !== workStatusLabel) ? (
+                              <span className="sr-only"> {workStatusLabel}</span>
+                            ) : null}
                           </div>
                           <div className="flex shrink-0 items-center gap-1.5">
                             {item.woke ? (
@@ -651,11 +658,9 @@ export function SidebarRoster({
                               className={`mt-0.5 flex items-center gap-1 text-label ${
                                 rowError
                                   ? "font-medium text-destructive"
-                                  : workStatusLabel
-                                    ? "font-semibold text-status-working"
-                                    : waitingStatusLabel
-                                      ? "font-semibold text-warning"
-                                      : "font-medium text-foreground/75"
+                                  : waitingStatusLabel
+                                    ? "font-semibold text-warning"
+                                    : "font-medium text-foreground/75"
                               }`}
                             >
                               {rowError ? <CircleAlert size={12} aria-hidden="true" /> : null}
@@ -665,17 +670,13 @@ export function SidebarRoster({
                         ) : (
                           <div
                             dir="auto"
-                            data-roster-preview={
-                              !workStatusLabel && !waitingStatusLabel ? "true" : undefined
-                            }
+                            data-roster-preview={!waitingStatusLabel ? "true" : undefined}
                             className={`mt-1 truncate text-label ${
-                              workStatusLabel
-                                ? "font-semibold text-status-working"
-                                : waitingStatusLabel
-                                  ? "font-semibold text-warning"
-                                  : item.chat.unread
-                                    ? "font-medium text-foreground/75"
-                                    : "text-muted-foreground"
+                              waitingStatusLabel
+                                ? "font-semibold text-warning"
+                                : item.chat.unread
+                                  ? "font-medium text-foreground/75"
+                                  : "text-muted-foreground"
                             }`}
                           >
                             {rosterLine}
@@ -730,11 +731,9 @@ export function SidebarRoster({
                                 className={`line-clamp-2 text-body-sm ${
                                   rowError
                                     ? "text-destructive"
-                                    : workStatusLabel
-                                      ? "font-medium text-status-working"
-                                      : compactStatusLabel
-                                        ? "font-medium text-foreground"
-                                        : "text-muted-foreground"
+                                    : compactStatusLabel
+                                      ? "font-medium text-foreground"
+                                      : "text-muted-foreground"
                                 }`}
                               >
                                 {compactStatusLabel ?? previewLine}

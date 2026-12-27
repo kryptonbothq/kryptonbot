@@ -2,6 +2,7 @@
 import {
   ROUTINE_EVENT_CONTAINS_MAX,
   ROUTINE_EVENT_PHRASE_MAX_LENGTH,
+  ROUTINE_EVENT_WHERE_MAX,
   RoutineWatchSchema,
 } from "@krypton/contracts";
 import type { PrismaClient } from "@krypton/db";
@@ -54,11 +55,41 @@ describe("toolEventsFromArg", () => {
       ok: true,
       on: { ...none, git: true, email: "domain" },
     });
+    expect(
+      toolEventsFromArg({
+        app: {
+          provider: "gmail",
+          app: "gmail",
+          event: "message.received",
+          accountId: "acc-1",
+          contains: ["invoice"],
+        },
+      }),
+    ).toEqual({
+      ok: true,
+      on: {
+        webhook: false,
+        git: false,
+        chat: null,
+        email: null,
+        filters: {},
+        appEvents: [
+          {
+            kind: "app",
+            provider: "gmail",
+            app: "gmail",
+            event: "message.received",
+            accountId: "acc-1",
+            contains: ["invoice"],
+          },
+        ],
+      },
+    });
   });
 
   it("refuses unknown fields and senders the editor does not offer", () => {
     expect(toolEventsFromArg({ cron: "0 9 * * *" })).toEqual({
-      error: "on takes webhook, git, chat, email or event, not cron.",
+      error: "on takes webhook, git, chat, email, event or app, not cron.",
     });
     expect(toolEventsFromArg({ email: "anyone" })).toEqual({
       error: 'on.email is "owner" or "domain".',
@@ -128,7 +159,7 @@ describe("canonicalToolEvents", () => {
       error: "on.email.where takes from, subject, reply, authenticated, attachments, not to.",
     });
     expect(canonicalToolEvents({ webhook: { where: ["status"] } })).toEqual({
-      error: expect.stringContaining("on.webhook.where is up to 5 fields"),
+      error: expect.stringContaining(`on.webhook.where is up to ${ROUTINE_EVENT_WHERE_MAX} fields`),
     });
   });
 
@@ -138,7 +169,7 @@ describe("canonicalToolEvents", () => {
       on: { webhook: { where: { constructor: ["x"] } } },
     });
     expect(canonicalToolEvents({ webhook: JSON.parse('{"where":{"__proto__":["x"]}}') })).toEqual({
-      error: expect.stringContaining("on.webhook.where is up to 5 fields"),
+      error: expect.stringContaining(`on.webhook.where is up to ${ROUTINE_EVENT_WHERE_MAX} fields`),
     });
   });
 

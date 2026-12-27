@@ -3,6 +3,7 @@ import { routineJobKey, routineWakeupJob } from "@krypton/adapter-kit";
 import { ROUTINE_NAME_MAX_LENGTH, TimeZoneSchema } from "@krypton/contracts";
 import { isOneShotRoutineCrons, nextCronDateAcross, offsetDateTime } from "@krypton/core";
 import { Prisma } from "@krypton/db";
+import { bestEffort } from "@krypton/logging";
 import { mcpEventToolError, validateMcpRoutineEvent } from "../../mcp/events/event-client.js";
 import {
   routineEndError,
@@ -344,7 +345,7 @@ export async function updateScheduleFromTool(
     ...timing,
     ...(watch ? { everyMinutes: watch.everyMinutes } : {}),
     ...(input.watch !== undefined ? { watch: { ...watch, ...events.eventFilters.watch } } : {}),
-    ...(eventsChanged || input.on !== undefined ? eventsResult(events) : {}),
+    ...(eventsChanged || input.on !== undefined ? eventsResult(events, { active }) : {}),
     // An unchanged prompt is not echoed; an edited one appears only in `changes`, before and after.
     changes: routineChanges(
       {
@@ -457,6 +458,15 @@ export async function updateScheduleFromTool(
           : "Schedule not found.",
     };
   }
+  if (
+    deps.appTriggers &&
+    (storedEvents.appSubscriptions?.length || events.appSubscriptions?.length)
+  ) {
+    await bestEffort(
+      "reconcile app triggers after schedule_update",
+      deps.appTriggers.reconcileForOwner(input.spaceId, existing.userId),
+    );
+  }
   await deps.events.publishSpaceChange?.(input.spaceId, "routines");
 
   try {
@@ -486,7 +496,11 @@ export async function updateScheduleFromTool(
       ...routineNoticeTarget(existing),
       change: routineEditChange(existing, saved),
       name: saved.name,
-      routine: { webhookEnabled: saved.webhookEnabled, active: saved.active },
+      routine: {
+        webhookEnabled: saved.webhookEnabled,
+        githubEnabled: saved.githubEnabled,
+        active: saved.active,
+      },
     });
   }
 
@@ -537,6 +551,12 @@ export async function cancelScheduleFromTool(
   // The scope is part of the delete, so the routine cannot change hands between the read and it.
   const { count } = await deps.prisma.routine.deleteMany({ where: { ...scope, id: existing.id } });
   if (count === 0) return { error: "Schedule not found." };
+  if (deps.appTriggers && storedRoutineEvents(existing).appSubscriptions?.length) {
+    await bestEffort(
+      "reconcile app triggers after schedule_cancel",
+      deps.appTriggers.reconcileForOwner(input.spaceId, existing.userId),
+    );
+  }
   await deps.events.publishSpaceChange?.(input.spaceId, "routines");
   await deps.jobs.cancel(routineJobKey(existing.id));
   await postRoutineNotice(deps, {

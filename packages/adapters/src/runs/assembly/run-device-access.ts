@@ -1,5 +1,6 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { APP_USAGE_TODAY, disabledBuiltinToolSet } from "@krypton/contracts";
+
+import { APP_USAGE_TODAY } from "@krypton/contracts";
 import { bestEffort, getLogger } from "@krypton/logging";
 import { USER_CLOUD_AGENT_KEY_PREFIX } from "../../cloud-agents/cloud-agent-factory.js";
 import { cloudAgentAccess } from "../../cloud-agents/cloud-agent-service.js";
@@ -7,6 +8,7 @@ import { grantedPhones } from "../../devices/registry/paired-phones.js";
 import { PHONE_APP_USAGE_TOOL } from "../../devices/tools/phone-app-usage.tool-definition.js";
 import { routineComputerFingerprint } from "../../routines/routine-owner-computer.js";
 import type { RunHold } from "../lifecycle/run-attempt.js";
+import { disabledRunTools } from "../tools/disabled-tools.js";
 import type { UserComputerState } from "../tools/run-tools-user-computer.js";
 import {
   hasScreenControl,
@@ -23,7 +25,7 @@ export async function loadDeviceAccess(
 ) {
   const { deps, run } = hold;
   const { bot, conversationRun, origin, sourceMessage, nonOwnerChatRun } = records;
-  const disabledBuiltinTools = disabledBuiltinToolSet(bot.disabledBuiltinTools);
+  const disabledBuiltinTools = disabledRunTools(bot.disabledBuiltinTools);
   const userComputerOwnerId = userComputerOwner({
     trigger: conversationRun.trigger,
     sourceRole: (origin?.sourceMessage ?? sourceMessage)?.role,

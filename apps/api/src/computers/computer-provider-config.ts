@@ -42,7 +42,7 @@ import { ORPCError } from "@orpc/server";
 import { requireAdmin } from "../auth/admins.js";
 import type { RouterDeps } from "../router.js";
 
-export interface ComputerProviderConfigDeps {
+interface ComputerProviderConfigDeps {
   prisma: PrismaClient;
   secrets: Pick<SecretStore, "put" | "load" | "delete" | "isRemote">;
   jobs: SecretCleanupDeps["jobs"];

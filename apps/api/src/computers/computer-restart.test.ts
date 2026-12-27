@@ -2,8 +2,6 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { onError } from "@orpc/server";
-import { RPCHandler } from "@orpc/server/fetch";
 import type { AdapterContext } from "@krypton/adapter-kit";
 import {
   EXECUTION_LEASE_MS,
@@ -14,6 +12,8 @@ import {
 } from "@krypton/adapters";
 import { RELEASED_CONTROL } from "@krypton/core";
 import type { PrismaClient } from "@krypton/db";
+import { onError } from "@orpc/server";
+import { RPCHandler } from "@orpc/server/fetch";
 import { afterEach, expect, it, vi } from "vitest";
 import type { RouterDeps } from "../router.js";
 import { createRouter } from "../router.js";
@@ -168,6 +168,7 @@ async function harness(
       createMany: vi.fn(async () => ({ count: 1 })),
     },
     run: { findFirst: vi.fn(async () => otherRun) },
+    $queryRaw: vi.fn(async () => []),
     $executeRaw: vi.fn(async () => 0),
     $transaction: vi.fn(async (fn: (tx: unknown) => unknown) => fn(prisma)),
   } as unknown as PrismaClient;

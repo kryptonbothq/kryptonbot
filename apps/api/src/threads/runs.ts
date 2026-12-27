@@ -20,6 +20,8 @@ import {
 } from "@krypton/core";
 import type { PrismaClient } from "@krypton/db";
 import {
+  businessVisibleSql,
+  businessVisibleWhere,
   chatMutedByDefault,
   memberVisibleWhere,
   Prisma,
@@ -150,9 +152,9 @@ export async function listSpaceRuns(
     where: {
       spaceId: actor.spaceId,
       bot: { archivedAt: null, AND: [visibleBotWhere(actor.userId, spaceOwner)] },
-      // Another member's private chat never shows up in anyone else's activity, nor a direct
-      // chat the bot's current mode hides.
-      thread: memberVisibleWhere(actor.userId),
+      // Another member's private or Business chat never shows up in anyone else's activity, nor a
+      // direct chat the bot's current mode hides.
+      thread: { ...memberVisibleWhere(actor.userId), ...businessVisibleWhere(actor.userId) },
       AND: [
         {
           OR: [
@@ -278,6 +280,7 @@ async function latestFinishedRunPerChat(
       WHERE r."spaceId" = ${actor.spaceId}
         AND b."archivedAt" IS NULL
         AND ${visibleBotSql(actor.userId, spaceOwner, "b")}
+        AND ${businessVisibleSql(actor.userId)}
         AND (
           t."groupId" IS NOT NULL
           OR (t."memberUserId" IS NULL AND b."conversationMode" <> 'private')

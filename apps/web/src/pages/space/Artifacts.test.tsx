@@ -1,8 +1,8 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 // @vitest-environment jsdom
 
-import { i18n } from "@lingui/core";
 import { deferred, flush } from "@krypton/core/test-async";
+import { i18n } from "@lingui/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ComponentProps, ReactNode } from "react";
 import { act } from "react";
@@ -839,6 +839,7 @@ it("closes an HTML artifact when Escape arrives from its focused sandboxed ifram
       ),
     );
     const iframe = page.container.querySelector<HTMLIFrameElement>('iframe[title="report.html"]')!;
+    expect(iframe.getAttribute("sandbox")).toBe("allow-scripts allow-modals");
     // Unfocused iframe escape is ignored.
     await act(async () =>
       window.dispatchEvent(

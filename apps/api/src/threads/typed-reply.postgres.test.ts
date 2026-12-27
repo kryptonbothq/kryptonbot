@@ -242,6 +242,40 @@ describe.skipIf(!enabled)("typed replies to waiting cards (PostgreSQL)", () => {
     expect(await system.message.count({ where: { threadId, role: "user" } })).toBe(2);
   });
 
+  // Krypton fork: joining work that has not started would leave the person behind the whole queue.
+  it.each(["bot", "group"] as const)(
+    "gives a person's %s message its own turn instead of joining a queued bot message",
+    async (kind) => {
+      const target = kind === "group" ? groupTarget : privateTarget();
+      const peerRun = async (data: { status: string; startedAt?: Date }) => {
+        const { spaceId, userId } = actor;
+        const scope = { spaceId, userId, botId, threadId: target.threadId };
+        const task = await system.task.create({
+          data: { ...scope, prompt: "Update", status: "queued" },
+        });
+        return system.run.create({
+          data: { ...scope, taskId: task.id, trigger: "bot_message", ...data },
+        });
+      };
+      const queued = await peerRun({ status: "queued" });
+      const own = await send(target, "Are you there?");
+      expect(own.runIds).not.toContain(queued.id);
+      expect(await system.run.findUniqueOrThrow({ where: { id: own.runId } })).toMatchObject({
+        trigger: "user",
+      });
+      expect(await system.steeringMessage.count({ where: { runId: queued.id } })).toBe(0);
+
+      // Work already under way still takes the message.
+      await system.run.updateMany({
+        where: { id: { in: [...own.runIds, queued.id] } },
+        data: { status: "completed" },
+      });
+      const working = await peerRun({ status: "running", startedAt: new Date() });
+      await peerRun({ status: "queued" });
+      expect((await send(target, "And now?")).runId).toBe(working.id);
+    },
+  );
+
   async function waitingCard(
     card: MessageBlock = question,
     targetThreadId = threadId,

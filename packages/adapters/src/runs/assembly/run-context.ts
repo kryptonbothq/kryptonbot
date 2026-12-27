@@ -36,7 +36,7 @@ import type {
   Task,
   Thread,
 } from "@krypton/db";
-import { dropRunTurnCheckpoint, saveRunTurnCheckpoint } from "@krypton/db";
+import { businessChatOfRun, dropRunTurnCheckpoint, saveRunTurnCheckpoint } from "@krypton/db";
 import { getLogger } from "@krypton/logging";
 import type {
   ApprovalPausedToolResult,
@@ -63,6 +63,7 @@ import { recordVaultItemUse } from "../../secrets/vault/vault-activity.js";
 import { partitionTools } from "../../tools/builtin-tool-bridge.js";
 import type { FleetRun } from "../../tools/fleet-tools.js";
 import type { ExecutorDeps } from "../executor/executor-deps.js";
+import type { RunHold } from "../lifecycle/run-attempt.js";
 import type { createRunWorkspaceCheckpoint } from "../lifecycle/run-lifecycle.js";
 import { PausedTurnToolsUnavailableError } from "../lifecycle/run-lifecycle.js";
 import { subagentMarksUnread } from "../lifecycle/run-notifications.js";
@@ -108,6 +109,8 @@ export interface RunComputerUseState {
   tool: string | undefined;
   /** Set once the computer started, so cleanup releases its screen. */
   screenRelease: ScreenRelease | undefined;
+  /** Makes the next tool claim the computer again after the run handed it over. */
+  releaseComputer?: () => void;
 }
 
 export interface ReplyState {
@@ -185,6 +188,8 @@ export interface ReplyState {
   redactor: ReturnType<typeof createStreamingRedactor>;
   /** The runtime's record of the turn as sent, stored with the final reply. */
   transcript?: string;
+  /** Verified visible-history prefix hint (digests only) for non-tool-replaying runs. */
+  visibleTurnCache?: string;
 }
 
 export interface ApprovalState {
@@ -346,19 +351,22 @@ export interface RunSource {
   ownerStartedRun: boolean;
   meetingChat: boolean;
   messagingChannelRun: boolean;
+  /** True when the run came from a shared messaging channel or a non-owner in team chat. */
+  nonOwnerMessagingRun?: boolean;
   channelId: string | undefined;
   historySearchBeforeSeq: number;
   /** See historyMyChatsAllowed; claimed outside steering still revokes it per call. */
   myChatsAllowed: boolean;
   conversationThreadId?: string;
   voiceCall: boolean;
-  callEndRun: boolean;
   callClientNonce: string | null;
   peerMessage: Awaited<ReturnType<typeof loadBotMessageContext>>;
   /** Whose own computer user_computer_shell may reach (see userComputerOwner). */
   userComputerOwner: string | undefined;
   /** A routine run its owner let use their computer: it may call only the tools it was offered. */
   ownerComputerRoutine: boolean;
+  /** True when this turn ran with deferred connector discovery (no direct connector tools). */
+  deferredDiscovery?: boolean;
 }
 
 export interface RunTools {
@@ -405,8 +413,6 @@ export interface RunContext {
   thread: Thread;
   /** The member this chat is private to (a background helper inherits it), or null when shared. */
   privateMemberUserId: string | null;
-  /** Whether this run may use lists; off until the owner turns the lab on. */
-  collectionsEnabled: boolean;
   task: Task;
   /** Provider context for this run's calls; aborting the run aborts its signal. */
   context: AdapterContext;
@@ -439,6 +445,9 @@ export interface RunContext {
   settleRunningHelpers: () => Promise<void>;
   stopHeartbeatAfterCompletion: () => void;
   pauseComputerLeaseRenewal: () => Promise<void>;
+  /** Runs one tool call, then hands the computer to a waiting person when no other call runs. */
+  runTool: RunHold["runTool"];
+  blockComputerHandover: RunHold["blockComputerHandover"];
 }
 
 export async function settleRunningHelpers(
@@ -645,6 +654,7 @@ export async function saveTurnCheckpoint(
   if (reply) saved.reply = reply;
   if (ctx.tools.routineItems) saved.routineItemsEnabled = true;
   if (ctx.state.routineItemNotes) saved.routineItemNotes = ctx.state.routineItemNotes;
+  if (ctx.source?.deferredDiscovery) saved.deferredDiscovery = true;
   const blob = ctx.state.locationSecrets
     ? serializeTurnCheckpoint(saved, ctx.state.locationSecrets)
     : JSON.stringify(saved);
@@ -744,7 +754,8 @@ export function restoreTurnCheckpointEffects(
         return undefined;
       available.add(computerMode === "main" ? "enter_computer_mode" : "leave_computer_mode");
     }
-    const missing = resumingTurnCheckpointCalls(saved).filter(
+    const resumingCalls = resumingTurnCheckpointCalls(saved);
+    const missing = resumingCalls.filter(
       (call) => !available.has(call.name) || offlineCalls?.has(call.id),
     );
     if (missing.length) {
@@ -818,6 +829,13 @@ export function restoreTurnCheckpointEffects(
 /** The group of the chat the run works for, which a helper's own thread does not carry. */
 export function conversationGroupId(ctx: Pick<RunContext, "fleetRun" | "thread">): string | null {
   return ctx.fleetRun ? ctx.fleetRun.groupId : ctx.thread.groupId;
+}
+
+/** The Business chat the run works for, looked up only where there can be one. */
+export async function conversationBusinessChat(ctx: Pick<RunContext, "deps" | "run" | "thread">) {
+  return ctx.thread.externalConversationId || ctx.thread.helperBotId
+    ? businessChatOfRun(ctx.deps.prisma, ctx.run.id)
+    : null;
 }
 
 /**

@@ -1,7 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import type { ListedObject, ObjectStorage } from "@krypton/adapter-kit";
 import { getLogger } from "@krypton/logging";
-import { blockOwners } from "./home-incremental.js";
+import { blockOwners, REVISION_ID } from "./home-incremental.js";
 import { HOMES_PREFIX } from "./home-object.js";
 import type { AgentHomeRecords } from "./home-records.js";
 
@@ -68,11 +68,7 @@ export async function sweepHomeObjects(
     const revision =
       owner === undefined
         ? name
-        : name === "blocks" &&
-            owner &&
-            /^rev-\d+-[a-f0-9]{32}$/.test(owner) &&
-            id &&
-            /^[a-f0-9-]{36}$/.test(id)
+        : name === "blocks" && owner && REVISION_ID.test(owner) && id && /^[a-f0-9-]{36}$/.test(id)
           ? `blocks/${owner}`
           : undefined;
     if (!revision) continue;

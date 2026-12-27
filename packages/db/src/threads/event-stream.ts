@@ -128,6 +128,14 @@ export function observeThreadChanges(
       }
     },
     subscribe: (topic, onMessage) => realtime.subscribe(topic, onMessage),
+    ...(realtime.changeCursor ? { changeCursor: () => realtime.changeCursor?.() } : {}),
+    ...(realtime.changesSince ? { changesSince: (cursor) => realtime.changesSince?.(cursor) } : {}),
+    ...(realtime.changeHistoryStats
+      ? { changeHistoryStats: () => realtime.changeHistoryStats!() }
+      : {}),
+    ...(realtime.watchConnection
+      ? { watchConnection: (listener) => realtime.watchConnection!(listener) }
+      : {}),
     close: () => realtime.close(),
   };
 }

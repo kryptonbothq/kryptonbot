@@ -9,7 +9,7 @@ import { FLEET_TOOL_NAMES } from "@krypton/contracts";
 import { DEV_SANDBOX_TOOL } from "../computers/dev-sandboxes/dev-sandbox.tool-definition.js";
 import { READ_MEETING_TRANSCRIPT } from "../meetings/meeting-chat.tool-definition.js";
 import { BUILTIN_AGENT_TOOL_NAMES } from "../runs/tools/run-tool-selection.js";
-import { bridgeToolDefinitions } from "./builtin.tool-definition.js";
+import { agentConnectionTools, bridgeToolDefinitions } from "./builtin.tool-definition.js";
 import { connectRemoteApp } from "./builtin-computer.tool-definition.js";
 import type { CatalogEntry } from "./lazy-tool-catalog.js";
 import {
@@ -30,12 +30,13 @@ const FIND_TOOL_LIMIT_PER_SOURCE = 3;
 /**
  * Built-in tools the model always sees with full schemas: everyday work, and every tool the
  * runtime answers itself. Other built-ins offered to a run are reached through find_tool and
- * use_tool, so the listed tools stay small and never change mid-run.
+ * use_tool, so the listed tools stay small and never change mid-run. The user's computer tools
+ * (user_computer_list and user_computer_shell) stay deferred too: some models read a listed tool
+ * whose name starts with user_ as a message recipient and write the call as text instead of calling
+ * the tool.
  */
 export const CORE_BUILTIN_TOOL_NAMES: ReadonlySet<string> = new Set([
   "shell",
-  "user_computer_list",
-  "user_computer_shell",
   "read_file",
   "write_file",
   "list_files",
@@ -48,22 +49,18 @@ export const CORE_BUILTIN_TOOL_NAMES: ReadonlySet<string> = new Set([
   "browser_navigate",
   "browser_snapshot",
   "browser_act",
+  "browser_run",
   "ask_user",
   "message_user",
   "request_takeover",
   "request_secret",
   "connect_app",
   "run_subagent",
-  "stop_subagent",
   "message_bot",
-  "message_group",
   "skill_read",
-  "update_bot",
-  "update_preferences",
   "remember",
   "save_memory",
   "recall_memory",
-  "schedule_create",
   "schedule_list",
   "task_catalog",
   "search_history",
@@ -81,10 +78,28 @@ export const CORE_BUILTIN_TOOL_NAMES: ReadonlySet<string> = new Set([
 
 const FLEET_NAMES: ReadonlySet<string> = new Set(FLEET_TOOL_NAMES);
 
+const AGENT_CONNECTION_TOOL_NAMES: ReadonlySet<string> = new Set(
+  agentConnectionTools.map((tool) => tool.name),
+);
+
+// Krypton fork: read when asked, since this module and the tool selection import each other.
+const isDeferrable = (name: string) =>
+  BUILTIN_AGENT_TOOL_NAMES.has(name) || AGENT_CONNECTION_TOOL_NAMES.has(name);
+
 const AREAS: Array<[area: string, matches: (name: string) => boolean]> = [
   ["secrets", (name) => name.includes("secret") || name.includes("credential")],
   ["approvals", (name) => name.includes("approval")],
-  ["bots", (name) => FLEET_NAMES.has(name) || name.endsWith("_bot") || name === "message_group"],
+  [
+    "bots",
+    (name) =>
+      FLEET_NAMES.has(name) ||
+      name.endsWith("_bot") ||
+      name.endsWith("_subagent") ||
+      name.endsWith("_agent") ||
+      name === "respond_agent_connection" ||
+      name === "message_group",
+  ],
+  ["settings", (name) => name === "update_preferences"],
   [
     "tasks",
     (name) =>
@@ -108,7 +123,7 @@ const AREAS: Array<[area: string, matches: (name: string) => boolean]> = [
 ];
 
 export function isDeferredTool(name: string): boolean {
-  return BUILTIN_AGENT_TOOL_NAMES.has(name) && !CORE_BUILTIN_TOOL_NAMES.has(name);
+  return isDeferrable(name) && !CORE_BUILTIN_TOOL_NAMES.has(name);
 }
 
 /** Splits a run's offered tools into the ones listed to the model and the deferred built-ins. */
@@ -127,14 +142,17 @@ export function partitionTools(tools: readonly ConnectorTool[]): {
       listed.push(connectRemoteApp);
       continue;
     }
-    if (isDeferredTool(tool.name) || (tool.deferred && BUILTIN_AGENT_TOOL_NAMES.has(tool.name)))
+    if (
+      tool.deferred !== false &&
+      (isDeferredTool(tool.name) || (tool.deferred && isDeferrable(tool.name)))
+    )
       deferred.push(tool);
     else listed.push(tool);
   }
   const canSearchPaid = listed.some((tool) => tool.name === "service_call");
   if (!deferred.length && !canSearchPaid) return { listed, deferred };
 
-  const bridge = bridgeTools(deferred, canSearchPaid);
+  const bridge = bridgeTools(canSearchPaid);
   const canUseFoundTool = deferred.length > 0 || listed.some((tool) => tool.route);
   return { listed: [...listed, ...(canUseFoundTool ? bridge : bridge.slice(0, 1))], deferred };
 }
@@ -156,11 +174,12 @@ function searchEntries(deferred: readonly ConnectorTool[]): CatalogEntry[] {
   );
 }
 
-function bridgeTools(deferred: readonly ConnectorTool[], paidServices: boolean) {
-  return bridgeToolDefinitions(
-    formatNameIndexText(groupedNames(searchEntries(deferred))),
-    paidServices,
-  );
+export function deferredToolsNameIndex(deferred: readonly ConnectorTool[]): string {
+  return formatNameIndexText(groupedNames(searchEntries(deferred)));
+}
+
+function bridgeTools(paidServices: boolean) {
+  return bridgeToolDefinitions("", paidServices);
 }
 
 /** Prototype-safe lookup for why a built-in tool was not offered to the run. */

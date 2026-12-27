@@ -45,9 +45,8 @@ export type ToolReview = {
   ownerWordsOnly: boolean;
 };
 
-/** Runs whose task is the product's own prompt: a new bot's intro, and the wrap-up after a call. */
-// compat-shim(after v0.41.0): "call_end".
-const PRODUCT_PROMPT_TRIGGERS = new Set(["created", "call_end"]);
+/** Runs whose task is the product's own prompt: a new bot's intro. */
+const PRODUCT_PROMPT_TRIGGERS = new Set(["created"]);
 
 /**
  * Run the configured reviewer (and its backups) on a call and store its verdict on the
@@ -72,8 +71,12 @@ export async function reviewToolCall(
     // Older helpers and deleted origins cannot establish authorization from their brief.
     if (delegated && !userTask.trim()) return { decision: "ask", reason: undefined };
     const botDescription = redactSecrets(`${bot.name}\n${bot.description}`, ctx.secrets);
-    // A webhook or meeting can carry someone else's instructions. Only the owner's words can authorize a call.
-    const outsideRun = run.trigger === "webhook" || containsMeetingTranscript(ctx.task.prompt);
+    // A run not started by the owner (webhooks, shared-channel speakers, tickets, other bots) or a
+    // meeting transcript can carry someone else's instructions. Only the owner's words can authorize a call.
+    const outsideRun =
+      run.trigger === "webhook" ||
+      containsMeetingTranscript(ctx.task.prompt) ||
+      (!delegated && !ctx.source.ownerStartedRun && !PRODUCT_PROMPT_TRIGGERS.has(run.trigger));
     const ownerWords = outsideRun ? await ctx.trust.loadOwnerWords() : "";
     if (outsideRun && !ownerWords.trim()) return { reason: undefined, decision: "ask" };
     // A new site, a write that outlives the run (a memory or skill save, a routine, the bot's own

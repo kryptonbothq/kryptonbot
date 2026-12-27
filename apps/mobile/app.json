@@ -111,6 +111,7 @@
       "./plugins/with-lan-cleartext",
       "./plugins/with-android-no-gwp-asan",
       "./plugins/with-android-r8",
+      "./plugins/with-android-gradle-perf",
       "./plugins/with-agent-notifications",
       "./plugins/with-app-intents",
       "./plugins/with-alternate-app-icons",

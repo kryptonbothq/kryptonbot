@@ -1,4 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
+import type { PrismaClient } from "@krypton/db";
 import { getLogger } from "@krypton/logging";
 import type { BetterAuthPlugin } from "better-auth";
 import { createAuthMiddleware } from "better-auth/api";
@@ -19,6 +20,11 @@ export function unprovenAddressRecord(userId: string) {
     value: "unproven",
     expiresAt: new Date("9999-12-31T00:00:00Z"),
   };
+}
+
+export async function addressUnproven(prisma: PrismaClient, userId: string) {
+  const where = { identifier: unprovenKey(userId) };
+  return Boolean(await prisma.verification.findFirst({ where, select: { id: true } }));
 }
 
 const missing = async () => null;

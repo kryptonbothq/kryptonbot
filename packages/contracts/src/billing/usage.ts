@@ -39,7 +39,15 @@ export const UsageLogSchema = z.object({
   runId: Id.nullable(),
   provider: z.string(),
   model: z.string(),
-  operationKind: z.enum(["answer", "setup", "retrieval", "subagent", "compaction", "image", "video"]),
+  operationKind: z.enum([
+    "answer",
+    "setup",
+    "retrieval",
+    "subagent",
+    "compaction",
+    "image",
+    "video",
+  ]),
   inputTokens: z.number().int().nullable(),
   outputTokens: z.number().int().nullable(),
   cacheReadTokens: z.number().int().nullable(),
@@ -138,9 +146,21 @@ export const UsageBreakdownInputSchema = z.object({
 });
 export type UsageBreakdownInput = z.infer<typeof UsageBreakdownInputSchema>;
 
+export const UsageBillingSourceSchema = z.enum([
+  "subscription",
+  "api_key",
+  "custom_endpoint",
+  "credits",
+  "organization",
+  "deployment",
+]);
+export type UsageBillingSource = z.infer<typeof UsageBillingSourceSchema>;
+
 export const UsageBreakdownModelSchema = UsageRowSchema.extend({
   provider: z.string(),
   model: z.string(),
+  /** Who paid for these calls; null/omitted for rows recorded before billing was tracked. */
+  billing: UsageBillingSourceSchema.nullable().optional(),
   /** Input read from the provider's cache, which `inputTokens` leaves out. */
   cachedTokens: z.number().nullable(),
 });

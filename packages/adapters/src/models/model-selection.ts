@@ -9,17 +9,16 @@ import {
   selectCompatibleModelCredential,
   usableModelId,
 } from "@krypton/contracts";
-import { MODEL_UNPRICED_FOR_CREDITS_ERROR } from "@krypton/core";
+import { BACKGROUND_HELPER_TRIGGER, MODEL_UNPRICED_FOR_CREDITS_ERROR } from "@krypton/core";
 import type { PrismaClient } from "@krypton/db";
 import {
   chooseModelCredential,
   enabledModelCredential,
   findModelCredential,
   findModelCredentialById,
-  GUEST_ROLE,
+  memberModelCredits,
   modelCredentialEnabled,
   modelCredentialPriorityOrder,
-  organizationForMember,
   personalModelIn,
 } from "@krypton/db";
 import {
@@ -1260,12 +1259,11 @@ export type ModelChoice = {
 };
 
 /**
- * The model a queued run will use. `modelPinned` is the choice captured when the
- * run was created. Model columns written later only record the attempt, so a
- * routine that follows its bot still follows the bot after a resume.
+ * The model a queued run will use: the choice `modelPinned` captured at creation, else the bot's,
+ * even once an attempt recorded its model. A helper keeps its own thinking level either way.
  */
 export function runModelChoice(
-  run: ModelChoice & { modelPinned?: boolean },
+  run: ModelChoice & { modelPinned?: boolean; trigger?: string | null },
   bot: ModelChoice,
 ): ModelChoice {
   if (run.modelPinned && run.modelProvider && usableModelId(run.modelId)) {
@@ -1278,7 +1276,8 @@ export function runModelChoice(
   return {
     modelProvider: bot.modelProvider,
     modelId: bot.modelId,
-    thinkingLevel: bot.thinkingLevel,
+    thinkingLevel:
+      (run.trigger === BACKGROUND_HELPER_TRIGGER ? run.thinkingLevel : null) ?? bot.thinkingLevel,
     ...(bot.modelCredentialId ? { modelCredentialId: bot.modelCredentialId } : {}),
   };
 }
@@ -1361,25 +1360,7 @@ export async function hasHostedModelCredits(
       : deployment.provider !== provider)
   )
     return false;
-  const space = await prisma.space.findFirst({
-    where: {
-      id: scope.spaceId,
-      organization: { members: { some: { userId: scope.userId, role: { not: GUEST_ROLE } } } },
-    },
-    select: {
-      organization: { select: { modelCredits: { select: { mode: true, balanceMicros: true } } } },
-    },
-  });
-  // A guest in someone's shared Space is paid for by their own organization.
-  const guestPayer = space ? null : await organizationForMember(prisma, scope);
-  const credits = space
-    ? space.organization.modelCredits
-    : guestPayer
-      ? await prisma.modelCreditAccount.findUnique({
-          where: { organizationId: guestPayer.organizationId },
-          select: { mode: true, balanceMicros: true },
-        })
-      : null;
+  const credits = await memberModelCredits(prisma, scope);
   if (!credits) return false;
   if (credits.mode !== "credits" && credits.balanceMicros <= 0n) return false;
   if (credits.mode === "credits") return true;

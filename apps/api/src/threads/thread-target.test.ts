@@ -6,6 +6,7 @@ import { callClientNonce } from "@krypton/core";
 import type * as MessageQuoteModule from "@krypton/core/message-quote";
 import { flush } from "@krypton/core/test-async";
 import type { PrismaClient } from "@krypton/db";
+import { businessVisibleWhere } from "@krypton/db";
 import { describe, expect, it, vi } from "vitest";
 import { cancelSupersededQueuedRuns, replayExistingSend } from "./send-receipt.js";
 import { latestWaitingRun, sendThreadMessage } from "./thread-dispatch.js";
@@ -1394,6 +1395,7 @@ describe("threadSnapshot", () => {
         ],
         memberBotIds: ["bot-a", "bot-b"],
       },
+      "user-1",
     );
 
     expect(snapshot.cursor).toBe(12);
@@ -1410,6 +1412,7 @@ describe("threadSnapshot", () => {
           { trigger: { notIn: ["tickets", "helper"] } },
           { status: { in: ["waiting_input", "waiting_takeover"] } },
         ],
+        thread: businessVisibleWhere("user-1"),
       },
       orderBy: { createdAt: "desc" },
       select: { botId: true, status: true },

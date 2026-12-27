@@ -1,7 +1,8 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { t } from "@lingui/core/macro";
+
 import type { ThreadMessage } from "@krypton/contracts";
 import { toolNameFromLabel } from "@krypton/core";
+import { t } from "@lingui/core/macro";
 
 /** Calls are recorded when they start. Name the last step without claiming it succeeded. */
 export function workingFallback(
@@ -23,6 +24,7 @@ export function workingFallback(
     case "browser_navigate":
     case "browser_snapshot":
     case "browser_act":
+    case "browser_run":
       return t`Last step · Web browsing`;
     case "read_file":
     case "write_file":

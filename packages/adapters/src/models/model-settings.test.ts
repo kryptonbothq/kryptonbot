@@ -99,9 +99,16 @@ describe("stored model settings", () => {
       apiKey: "fake-old-api-key",
       headers: { "x-private": "fake-private-value" },
       reasoning: true,
-      enabledModelIds: ["kept", "removed"],
+      enabledModelIds: ["kept", "protocol-only", "removed"],
       models: {
-        kept: { images: true, reasoning: false, contextWindow: 32000, maxTokens: 2000 },
+        "protocol-only": { apiProtocol: "responses" },
+        kept: {
+          apiProtocol: "anthropic-messages",
+          images: true,
+          reasoning: false,
+          contextWindow: 32000,
+          maxTokens: 2000,
+        },
         removed: { images: false },
       },
     });
@@ -111,6 +118,7 @@ describe("stored model settings", () => {
           provider: "openai-compatible",
           baseUrl: "https://models.example.test/new",
           modelId: "kept",
+          enabledModelIds: ["protocol-only"],
         },
         previous,
       ),
@@ -144,7 +152,7 @@ describe("stored model settings", () => {
           }),
         ),
         "served",
-        { images: true },
+        { images: true, apiProtocol: "responses" },
       ),
     );
     const saved = parseModelSecret(
@@ -157,7 +165,10 @@ describe("stored model settings", () => {
         endpoint,
       ),
     );
-    expect(saved).toMatchObject({ reasoning: true, models: { served: { images: true } } });
+    expect(saved).toMatchObject({
+      reasoning: true,
+      models: { served: { images: true, apiProtocol: "responses" } },
+    });
   });
 });
 

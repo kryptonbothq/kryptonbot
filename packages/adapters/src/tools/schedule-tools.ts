@@ -17,6 +17,7 @@ import {
 } from "@krypton/core";
 import type { Prisma, PrismaClient, ThreadEvents } from "@krypton/db";
 import { assertCanChangeBot, IsolationError, runAsSystem } from "@krypton/db";
+import { bestEffort } from "@krypton/logging";
 import type { McpEventClient } from "../mcp/events/event-client.js";
 import { mcpEventToolError, validateMcpRoutineEvent } from "../mcp/events/event-client.js";
 import { newRoutineEnd, routineEndInZone } from "../routines/routine-end.js";
@@ -72,18 +73,6 @@ export const SCHEDULE_TOOL_NAMES = new Set([
   "schedule_cancel",
 ]);
 
-/** Routine runs may create, list, or cancel routines, but may not update them. */
-export const ROUTINE_RUN_HIDDEN_TOOLS: ReadonlySet<string> = new Set(["schedule_update"]);
-
-export function filterBuiltinToolsForRun<T extends { name: string }>(
-  tools: T[],
-  runTrigger: string,
-): T[] {
-  return runTrigger === "routine"
-    ? tools.filter((tool) => !ROUTINE_RUN_HIDDEN_TOOLS.has(tool.name))
-    : tools;
-}
-
 /** Keep cross-bot messaging thread-specific while exposing schedules in DMs and groups. */
 export function filterBuiltinToolsForThread<T extends { name: string }>(
   tools: T[],
@@ -114,6 +103,11 @@ export interface ScheduleToolDeps {
   jobs: JobPublisher;
   /** Where this server receives mail, if it does; an email trigger needs it. */
   inboundEmailDomain?: string;
+  /** External app push triggers for validating and reconciling `on.app` routines. */
+  appTriggers?: {
+    getProvider(id: string): unknown;
+    reconcileForOwner(spaceId: string, userId: string): Promise<void>;
+  };
   /** Holds the bot's webhook key, made when a routine first needs one. */
   secretStore?: Pick<SecretStore, "put" | "delete" | "isRemote">;
   analytics?: ProductAnalytics;
@@ -365,12 +359,22 @@ export async function createScheduleFromTool(deps: ScheduleToolDeps, input: Sche
     row,
     input.firstBotEarly ? "first_bot" : "bot",
   );
+  if (events.appSubscriptions?.length && deps.appTriggers) {
+    await bestEffort(
+      "reconcile app triggers after schedule_create",
+      deps.appTriggers.reconcileForOwner(input.spaceId, input.userId),
+    );
+  }
   await deps.events.publishSpaceChange?.(input.spaceId, "routines");
   await postRoutineNotice(deps, {
     ...routineNoticeTarget(row),
     change: "created",
     name: row.name,
-    routine: { webhookEnabled: row.webhookEnabled, active: row.active },
+    routine: {
+      webhookEnabled: row.webhookEnabled,
+      githubEnabled: row.githubEnabled,
+      active: row.active,
+    },
   });
 
   return {
@@ -556,12 +560,22 @@ async function createWatchFromTool(
     row,
     input.firstBotEarly ? "first_bot" : "bot",
   );
+  if (input.events.appSubscriptions?.length && deps.appTriggers) {
+    await bestEffort(
+      "reconcile app triggers after watch schedule_create",
+      deps.appTriggers.reconcileForOwner(input.spaceId, input.userId),
+    );
+  }
   await deps.events.publishSpaceChange?.(input.spaceId, "routines");
   await postRoutineNotice(deps, {
     ...routineNoticeTarget(row),
     change: "created",
     name: row.name,
-    routine: { webhookEnabled: row.webhookEnabled, active: row.active },
+    routine: {
+      webhookEnabled: row.webhookEnabled,
+      githubEnabled: row.githubEnabled,
+      active: row.active,
+    },
   });
   return {
     ok: true as const,

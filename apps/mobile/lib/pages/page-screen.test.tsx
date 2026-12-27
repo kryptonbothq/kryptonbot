@@ -79,6 +79,7 @@ vi.mock("react-native", () => ({
   Platform: { OS: "android" },
   ScrollView: ({ children }: { children?: ReactNode }) => createElement("div", {}, children),
   Text: ({ children }: { children?: ReactNode }) => createElement("p", {}, children),
+  useWindowDimensions: () => ({ fontScale: 1, width: 390, height: 844 }),
   View: ({ children, ...props }: { children?: ReactNode } & Record<string, unknown>) => {
     if (props.onTouchStart) host.touch = props as typeof host.touch;
     return createElement("div", {}, children);
@@ -599,7 +600,11 @@ it("opens the selected quote only after a tap and keeps it out of navigation par
     await act(async () => root.render(createElement(PageScreen)));
     const comment = () =>
       host.message?.(
-        JSON.stringify({ type: "krypton-page:comment", text: "Launch window", section: "Timeline" }),
+        JSON.stringify({
+          type: "krypton-page:comment",
+          text: "Launch window",
+          section: "Timeline",
+        }),
         () => {},
       );
     await act(async () => comment());
@@ -765,7 +770,11 @@ it("discovers the Page headings even when Comments opens before the viewer loads
     expect(host.message).toBeTypeOf("function");
     await act(async () =>
       host.message?.(
-        JSON.stringify({ type: "krypton-page:sections", sections: ["Timeline"], anchors: [anchor] }),
+        JSON.stringify({
+          type: "krypton-page:sections",
+          sections: ["Timeline"],
+          anchors: [anchor],
+        }),
         () => undefined,
       ),
     );

@@ -1,7 +1,12 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import type { BillingSubscriptionSnapshot, ProductAnalytics } from "@krypton/adapter-kit";
 import type { BillingAccount, PrismaClient } from "@krypton/db";
-import { grantModelCredit, modelCreditGrantId, organizationOwnerId } from "@krypton/db";
+import {
+  ensureUnifiedPlanAllowance,
+  grantModelCredit,
+  modelCreditGrantId,
+  organizationOwnerId,
+} from "@krypton/db";
 import { getLogger } from "@krypton/logging";
 import { subscriptionStarted } from "./byok-terms.js";
 
@@ -23,6 +28,9 @@ export async function activateByokPlan(
   const trial =
     live.status === "trialing" && !live.creditAmountCents && managedModelsAvailable !== false;
   const started = subscriptionStarted(previous, live);
+  if (live.status === "active" && !live.creditAmountCents && managedModelsAvailable !== false) {
+    await ensureUnifiedPlanAllowance(prisma, organizationId);
+  }
   if (!started && !trial) return;
   // A repeated sync can repair an interrupted activation or an old checkout that
   // cleared funding. Leave a later credit purchase or pending checkout alone.

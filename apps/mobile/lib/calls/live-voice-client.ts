@@ -8,6 +8,7 @@ import { AiConsentBlocked, LiveVoiceLink, voiceTiming } from "@krypton/core";
 import { bestEffort } from "@krypton/logging/best-effort";
 import { t } from "@lingui/core/macro";
 import type { ApiRequestContext } from "../api/api";
+import { serverHeaders } from "../api/server-headers";
 import { reportMobileError } from "../platform/monitoring";
 import { liveTurnTiming } from "./live-turn-timing";
 import { AWAY_NOTES_HZ, BACK_NOTES_HZ, cueAudio } from "./live-voice-cues";
@@ -401,6 +402,7 @@ export function startMobileLiveVoiceSession(
 
     const spaceId = host.requestContext.headers["x-krypton-space-id"];
     const headers: Record<string, string> = {
+      ...serverHeaders(host.requestContext.apiBase),
       origin: "krypton://",
       ...host.requestContext.headers,
     };

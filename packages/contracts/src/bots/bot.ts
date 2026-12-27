@@ -105,10 +105,7 @@ export const BotSchema = z.object({
   avatarSet: BotAvatarSetSchema.optional(),
   avatarSetPinned: z.boolean().optional(),
   defaultAvatarSet: BotAvatarSetSchema.optional(),
-  /**
-   * The viewer's own setting, the inverse of `muted`; installed apps still read it.
-   * compat-shim(after v0.41.0)
-   */
+  /** The viewer's own setting, the inverse of `muted`; installed apps still read it. */
   notifyOnFinish: z.boolean(),
   /** Krypton fork hook: alerts when the bot waits on its owner. Absent from older servers (on). */
   notifyOnNeeds: z.boolean().optional(),

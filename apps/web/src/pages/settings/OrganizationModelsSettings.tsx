@@ -1,10 +1,12 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { useLingui } from "@lingui/react/macro";
-import type { OrganizationModelConnectInput } from "@krypton/contracts";
+
+import type { ModelApiProtocol, OrganizationModelConnectInput } from "@krypton/contracts";
 import {
+  MODEL_API_PROTOCOLS,
   OPENAI_COMPATIBLE_PROVIDER_ID,
   ORGANIZATION_MODEL_API_KEY_MIN_LENGTH,
 } from "@krypton/contracts";
+import { compatibleServerUrlInput } from "@krypton/core";
 import { organizationProviderChoices } from "@krypton/i18n/model-provider";
 import {
   Button,
@@ -19,6 +21,7 @@ import {
   Input,
   OptionSelect,
 } from "@krypton/ui-web";
+import { useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { MoreHorizontal, Plus } from "lucide-react";
 import { useId, useState } from "react";
@@ -45,6 +48,8 @@ export function OrganizationModelsSettings({ onBack }: { onBack: () => void }) {
   const [removing, setRemoving] = useState<{ id: string; label: string } | null>(null);
   const [adding, setAdding] = useState(false);
   const [provider, setProvider] = useState<string | null>(null);
+  const [apiProtocol, setApiProtocol] = useState<ModelApiProtocol>("chat-completions");
+  const compatible = provider === OPENAI_COMPATIBLE_PROVIDER_ID;
   const save = useSave({
     save: async (change: Change, rpc) => {
       const actions = rpc.models.organizationConnections;
@@ -110,6 +115,7 @@ export function OrganizationModelsSettings({ onBack }: { onBack: () => void }) {
                 disabled={save.pending || !read.data || !catalog.data}
                 onClick={() => {
                   save.reset();
+                  setApiProtocol("chat-completions");
                   setAdding(true);
                 }}
                 className="flex w-full items-center gap-2 rounded-xl px-3 py-3 text-start text-body text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
@@ -128,6 +134,7 @@ export function OrganizationModelsSettings({ onBack }: { onBack: () => void }) {
               event.preventDefault();
               if (!provider) return;
               const data = new FormData(event.currentTarget);
+              const baseUrl = String(data.get("baseUrl") ?? "");
               save.run({
                 kind: "create",
                 input: {
@@ -135,7 +142,10 @@ export function OrganizationModelsSettings({ onBack }: { onBack: () => void }) {
                   modelId: String(data.get("modelId")),
                   label: String(data.get("label")),
                   apiKey: String(data.get("apiKey")),
-                  baseUrl: String(data.get("baseUrl") ?? "") || undefined,
+                  baseUrl: compatible
+                    ? compatibleServerUrlInput(baseUrl, baseUrl, apiProtocol)
+                    : undefined,
+                  apiProtocol: compatible ? apiProtocol : undefined,
                 },
               });
             }}
@@ -146,15 +156,34 @@ export function OrganizationModelsSettings({ onBack }: { onBack: () => void }) {
                 <OptionSelect
                   id={`${field}-provider`}
                   value={provider}
-                  onValueChange={setProvider}
+                  disabled={save.pending}
+                  onValueChange={(next) => {
+                    setProvider(next);
+                    if (next !== provider) setApiProtocol("chat-completions");
+                  }}
                   options={providers.map((item) => ({ value: item.id, label: item.name }))}
                 />
               </Field>
-              {provider === OPENAI_COMPATIBLE_PROVIDER_ID ? (
-                <Field>
-                  <FieldLabel htmlFor={`${field}-url`}>{t`Base URL`}</FieldLabel>
-                  <Input id={`${field}-url`} name="baseUrl" type="url" required />
-                </Field>
+              {compatible ? (
+                <>
+                  <Field>
+                    <FieldLabel htmlFor={`${field}-protocol`}>{t`Protocol`}</FieldLabel>
+                    <OptionSelect<ModelApiProtocol>
+                      id={`${field}-protocol`}
+                      value={apiProtocol}
+                      disabled={save.pending}
+                      onValueChange={setApiProtocol}
+                      options={MODEL_API_PROTOCOLS.map(({ key, title }) => ({
+                        value: key,
+                        label: title,
+                      }))}
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor={`${field}-url`}>{t`Base URL`}</FieldLabel>
+                    <Input id={`${field}-url`} name="baseUrl" type="url" required />
+                  </Field>
+                </>
               ) : null}
               <Field>
                 <FieldLabel htmlFor={`${field}-model`}>{t`Model ID`}</FieldLabel>
@@ -167,6 +196,7 @@ export function OrganizationModelsSettings({ onBack }: { onBack: () => void }) {
               <Field>
                 <FieldLabel htmlFor={`${field}-key`}>{t`API key`}</FieldLabel>
                 <Input
+                  key={provider}
                   id={`${field}-key`}
                   name="apiKey"
                   aria-describedby={`${field}-key-advice`}

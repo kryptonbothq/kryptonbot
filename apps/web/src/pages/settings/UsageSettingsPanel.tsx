@@ -1,5 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { Trans, useLingui } from "@lingui/react/macro";
+
 import type { UsageBreakdownBot, UsageDateRange } from "@krypton/contracts";
 import { OPENAI_COMPATIBLE_PROVIDER_ID } from "@krypton/contracts";
 import {
@@ -11,7 +11,7 @@ import {
   usageModelKey,
   usageModelLabels,
 } from "@krypton/core/usage-model-labels";
-import { customUsageNote } from "@krypton/i18n/billing";
+import { customUsageNote, usageBillingLabel } from "@krypton/i18n/billing";
 import {
   Field,
   FieldLabel,
@@ -32,9 +32,11 @@ import {
   TableHeader,
   TableRow,
 } from "@krypton/ui-web/components/ui/table";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { RefObject } from "react";
 import { useEffect, useMemo, useState } from "react";
+import { useBilling } from "../../components/billing/SubscriptionGate";
 import { useOwnSpaces } from "../../components/integrations/space-availability";
 import { Notice } from "../../components/Notice";
 import { SettingsCard } from "../../components/settings/SettingsRows";
@@ -42,6 +44,9 @@ import { useSpaceQueries } from "../../lib/query/query";
 
 export function UsageSettingsPanel({ panelRef }: { panelRef?: RefObject<HTMLDivElement | null> }) {
   const { t, i18n } = useLingui();
+  const { status: billingStatus } = useBilling();
+  // Krypton plans show what usage costs in dollars, so only a unified plan, which it never sells, hides it.
+  const hideCost = Boolean(billingStatus?.unifiedPlan);
   const queries = useSpaceQueries();
   const [range, setRange] = useState<UsageDateRange>("30d");
   // Usage is the account's; a Space is picked only to break it down.
@@ -216,11 +221,11 @@ export function UsageSettingsPanel({ panelRef }: { panelRef?: RefObject<HTMLDivE
         </Field>
       </div>
 
-      <dl className="grid grid-cols-3 gap-3">
+      <dl className={`grid gap-3 ${hideCost ? "grid-cols-2" : "grid-cols-3"}`}>
         {[
           { label: t`Runs`, value: number(totals?.runs) },
           { label: t`Tokens`, value: figure(totals, "totalTokens") },
-          { label: t`Cost`, value: figure(totals, "costUsd") },
+          ...(hideCost ? [] : [{ label: t`Cost`, value: figure(totals, "costUsd") }]),
         ].map((stat) => (
           <SettingsCard key={stat.label} className="py-3">
             <dt className="text-body-sm text-muted-foreground">{stat.label}</dt>
@@ -244,7 +249,9 @@ export function UsageSettingsPanel({ panelRef }: { panelRef?: RefObject<HTMLDivE
           </SectionHeading>
           <div data-testid="usage-bars" className="flex h-24 items-end gap-1">
             {usageHistoryBars(overTime).map((point) => {
-              const label = t`${dayLabel(point.date)}: ${figure(point, "totalTokens")} tokens, ${figure(point, "costUsd")}`;
+              const label = hideCost
+                ? t`${dayLabel(point.date)}: ${figure(point, "totalTokens")} tokens`
+                : t`${dayLabel(point.date)}: ${figure(point, "totalTokens")} tokens, ${figure(point, "costUsd")}`;
               return (
                 <Tooltip key={point.date}>
                   <TooltipTrigger
@@ -252,7 +259,7 @@ export function UsageSettingsPanel({ panelRef }: { panelRef?: RefObject<HTMLDivE
                     className="flex h-full min-w-0 flex-1 items-end rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
                   >
                     <span
-                      className={`w-full rounded-sm ${point.unknownTokens ? "bg-muted" : "bg-foreground/70"}`}
+                      className={`w-full rounded-sm ${point.unknownTokens ? "bg-muted" : "bg-link"}`}
                       style={{ height: `${point.barHeight}%` }}
                     />
                   </TooltipTrigger>
@@ -305,24 +312,36 @@ export function UsageSettingsPanel({ panelRef }: { panelRef?: RefObject<HTMLDivE
                 <TableHead className="text-right text-muted-foreground">
                   <Trans>Output</Trans>
                 </TableHead>
-                <TableHead className="text-right text-muted-foreground">
-                  <Trans>Cost</Trans>
-                </TableHead>
+                {hideCost ? null : (
+                  <TableHead className="text-right text-muted-foreground">
+                    <Trans>Cost</Trans>
+                  </TableHead>
+                )}
               </TableRow>
             </TableHeader>
             <TableBody>
               {models.map((row) => {
                 const display = modelLabels.byKey.get(usageModelKey(row));
                 const { modelLabel, providerLabel } = modelLabels.labelsFor(row);
+                const providerName = display ? display.providerLabel : providerLabel;
+                const billingLabel = usageBillingLabel(row.billing);
                 return (
-                  <TableRow key={`${row.provider}:${row.model}`} className="hover:bg-transparent">
+                  <TableRow
+                    key={`${row.provider}:${row.model}:${row.billing ?? ""}`}
+                    className="hover:bg-transparent"
+                  >
                     <TableCell>
                       <div className="text-foreground">{display?.label ?? modelLabel}</div>
-                      {(display ? display.providerLabel : providerLabel) && (
-                        <div className="text-label text-muted-foreground">
-                          {display ? display.providerLabel : providerLabel}
+                      {providerName || billingLabel ? (
+                        <div className="flex flex-wrap items-center gap-x-2 text-label text-muted-foreground">
+                          {providerName ? <span>{providerName}</span> : null}
+                          {billingLabel ? (
+                            <span className="rounded bg-muted px-1.5 py-0.5 text-caption text-muted-foreground">
+                              {billingLabel}
+                            </span>
+                          ) : null}
                         </div>
-                      )}
+                      ) : null}
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
                       {number(row.modelCalls)}
@@ -336,9 +355,11 @@ export function UsageSettingsPanel({ panelRef }: { panelRef?: RefObject<HTMLDivE
                     <TableCell className="text-right tabular-nums">
                       {figure(row, "outputTokens")}
                     </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {figure(row, "costUsd")}
-                    </TableCell>
+                    {hideCost ? null : (
+                      <TableCell className="text-right tabular-nums">
+                        {figure(row, "costUsd")}
+                      </TableCell>
+                    )}
                   </TableRow>
                 );
               })}
@@ -371,9 +392,11 @@ export function UsageSettingsPanel({ panelRef }: { panelRef?: RefObject<HTMLDivE
                 <TableHead className="text-right text-muted-foreground">
                   <Trans>Tokens</Trans>
                 </TableHead>
-                <TableHead className="text-right text-muted-foreground">
-                  <Trans>Cost</Trans>
-                </TableHead>
+                {hideCost ? null : (
+                  <TableHead className="text-right text-muted-foreground">
+                    <Trans>Cost</Trans>
+                  </TableHead>
+                )}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -391,9 +414,11 @@ export function UsageSettingsPanel({ panelRef }: { panelRef?: RefObject<HTMLDivE
                   <TableCell className="text-right tabular-nums">
                     {figure(row, "totalTokens")}
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {figure(row, "costUsd")}
-                  </TableCell>
+                  {hideCost ? null : (
+                    <TableCell className="text-right tabular-nums">
+                      {figure(row, "costUsd")}
+                    </TableCell>
+                  )}
                 </TableRow>
               ))}
             </TableBody>

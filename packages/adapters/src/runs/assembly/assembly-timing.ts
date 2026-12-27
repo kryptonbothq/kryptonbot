@@ -6,6 +6,7 @@ type ParallelTask =
   | ContextTask
   | "connect"
   | "history"
+  | "model_start"
   | "capability_resolution"
   | "prompt_build"
   | "fallbacks"

@@ -92,6 +92,10 @@ export function lazyRunComputer(start: () => Promise<ComputerRef>, onFailure?: (
       );
       return started;
     },
+    /** The run gave its computer up; the next use waits for it again. `ready` stays for saves. */
+    release(): void {
+      if (ready && !failed) started = undefined;
+    },
     /** The computer if a tool already started it. */
     get ready(): ComputerRef | undefined {
       return ready;

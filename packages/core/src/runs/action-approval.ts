@@ -21,6 +21,7 @@ const APPROVAL_EXEMPT_TOOLS = new Set([
   "browser_navigate",
   "browser_snapshot",
   "browser_act",
+  "browser_run",
   "list_files",
   "user_computer_list",
   "read_file",
@@ -371,7 +372,7 @@ export function toolAllowsStandingApproval(toolName: string): boolean {
 
 /**
  * A run the owner started: their own message in the app or a chat app they linked, a follow-up
- * they wrote, the close of their call, or a routine, whose prompt they wrote. A chat-app message
+ * they wrote or a routine, whose prompt they wrote. A chat-app message
  * from anyone else (`otherPersonChat`), bot messages, spawns, tickets and webhooks are not, nor is
  * anything new.
  */
@@ -382,8 +383,7 @@ export function isOwnerStartedRun(
 ): boolean {
   if (trigger === "follow_up") return followUpFromUser;
   if (trigger === "messaging") return !otherPersonChat;
-  // compat-shim(after v0.41.0): "call_end".
-  return trigger === "user" || trigger === "call_end" || trigger === "routine";
+  return trigger === "user" || trigger === "routine";
 }
 
 /**
@@ -545,8 +545,8 @@ export function lastingWriteKind(input: {
   return undefined;
 }
 
-/** Page actions that put text or files the bot chose into the page. */
-const PAGE_TYPING_KINDS = new Set(["fill", "type", "upload"]);
+/** Page actions that put text or files the bot chose into the page. A key press can paste. */
+const PAGE_TYPING_KINDS = new Set(["fill", "type", "upload", "press"]);
 
 function actionsOf(args: Record<string, unknown>): Record<string, unknown>[] {
   return Array.isArray(args.actions)
@@ -582,6 +582,8 @@ function whatCouldSend(
 ): "page" | "other" | undefined {
   switch (toolName) {
     case "shell":
+    // A script has the whole of Python, so it can reach anything a shell command can.
+    case "browser_run":
       return "other";
     case "sandbox":
       return args.action === "exec" ? "other" : undefined;

@@ -10,6 +10,12 @@ import type { ConfigContext, ExpoConfig } from "expo/config";
 const APP_RETURN_PATH = "/api/v1/krypton/app-return/integrations";
 
 const RELEASE_PROFILES = new Set(["production", "preview", "android-apk", "diagnostic"]);
+const IOS_EXTENSION_PLUGINS = new Set([
+  "./plugins/with-apple-watch",
+  "./plugins/with-app-intents",
+  "./plugins/with-share-extension",
+  "./plugins/with-agent-notifications",
+]);
 const BUNDLE_ID = /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
 const APPLE_TEAM_ID = /^[A-Z0-9]{10}$/;
 const EXPO_PROJECT_ID = /^[A-Za-z0-9-]+$/;
@@ -23,6 +29,15 @@ export default ({ config, projectRoot }: ConfigContext): ExpoConfig => {
 
   let result = config as ExpoConfig;
   const rpId = passkeyRpId(defaultApiUrl);
+
+  // Local dev opt-in: skip Watch, Widget, Share, and Notification extensions to speed up
+  // `expo prebuild` and `expo run:ios` when iterating on the main iOS app.
+  if (env("KRYPTON_IOS_MINIMAL") === "1") {
+    if (releaseContext) {
+      throw new Error(`KRYPTON_IOS_MINIMAL=1 cannot be used in ${releaseContext}.`);
+    }
+    result = stripIosExtensions(result);
+  }
 
   // Self-signed iOS builds use their own bundle id and team. Config plugins derive extension ids
   // from ios.bundleIdentifier, and EAS appExtensions and the share extension's app group follow.
@@ -407,4 +422,49 @@ function assertDeviceApiUrl(rawApiUrl: string | undefined, releaseContext: strin
       "EXPO_PUBLIC_API_URL must not target localhost or a loopback address for physical-device builds.",
     );
   }
+}
+
+/** Strips iOS app extensions and Watch targets for faster local dev builds (`KRYPTON_IOS_MINIMAL=1`). */
+function stripIosExtensions(config: ExpoConfig): ExpoConfig {
+  const plugins: ExpoConfig["plugins"] = config.plugins
+    ?.filter((plugin) => {
+      const name = Array.isArray(plugin) ? plugin[0] : plugin;
+      return typeof name !== "string" || !IOS_EXTENSION_PLUGINS.has(name);
+    })
+    .map((plugin) =>
+      Array.isArray(plugin) && plugin[0] === "expo-sharing"
+        ? ([plugin[0], { ...plugin[1], ios: { ...plugin[1]?.ios, enabled: false } }] as [
+            string,
+            Record<string, unknown>,
+          ])
+        : plugin,
+    );
+
+  const eas = asRecord(config.extra?.eas);
+  const build = asRecord(eas?.build);
+  const experimental = asRecord(build?.experimental);
+  const ios = asRecord(experimental?.ios);
+  let extra = config.extra;
+  if (eas && build && experimental && ios && "appExtensions" in ios) {
+    const { appExtensions: _removed, ...restIos } = ios;
+    extra = {
+      ...config.extra,
+      eas: {
+        ...eas,
+        build: {
+          ...build,
+          experimental: {
+            ...experimental,
+            ios: restIos,
+          },
+        },
+      },
+    };
+  }
+
+  return {
+    ...config,
+    ...(plugins ? { plugins } : {}),
+    ...(extra !== undefined ? { extra } : {}),
+  };
 }

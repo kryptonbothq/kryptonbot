@@ -7,7 +7,7 @@ export function rosterHasUndismissedRunError(
   return Boolean(runErrorId && !dismissedRunErrorIds.has(runErrorId));
 }
 
-/** Short sidebar label while a bot is queued, starting, or running. Null keeps the message preview. */
+/** Short accessible status label while a bot is queued, starting, or running. */
 export function rosterWorkStatusLabel(status: string): string | null {
   switch (status) {
     case "queued":
@@ -35,9 +35,5 @@ export function rosterWaitingStatusLabel(status: string): string | null {
 
 /** Compact rows keep actionable status visible in place of the message preview. */
 export function compactRosterStatusLabel(status: string): string | null {
-  return (
-    rosterWorkStatusLabel(status) ??
-    rosterWaitingStatusLabel(status) ??
-    (status === "failed" ? t`Error` : null)
-  );
+  return rosterWaitingStatusLabel(status) ?? (status === "failed" ? t`Error` : null);
 }

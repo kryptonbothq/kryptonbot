@@ -14,7 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@krypton/ui-web";
 import { Trans, useLingui } from "@lingui/react/macro";
-import { Clock, Eye, GitBranch, Globe, Mail, MessageSquare, Plus, Radio } from "lucide-react";
+import { Clock, Eye, GitBranch, Globe, Mail, MessageSquare, Plug, Plus, Radio } from "lucide-react";
 import { cronFreqLabel } from "../../../lib/routines/cron";
 import type { RoutineDraftState } from "../../../lib/routines/routine-draft";
 import { emptyWatchDraft } from "../../../lib/routines/routine-draft";
@@ -26,6 +26,8 @@ export function AddTriggerMenu({
   fieldId,
   messageProviders,
   emailAvailable,
+  appTriggersAvailable,
+  onAddAppTrigger,
   webhookConfigured,
   onEnsureWebhook,
 }: {
@@ -36,6 +38,9 @@ export function AddTriggerMenu({
   messageProviders: string[];
   /** Whether this server receives email for the bot. */
   emailAvailable: boolean;
+  /** Whether at least one external app trigger provider is configured. */
+  appTriggersAvailable?: boolean;
+  onAddAppTrigger?: () => void;
   webhookConfigured: boolean;
   onEnsureWebhook: () => Promise<void>;
 }) {
@@ -152,6 +157,13 @@ export function AddTriggerMenu({
           <Radio />
           <Trans>Space event</Trans>
         </DropdownMenuItem>
+
+        {appTriggersAvailable && onAddAppTrigger ? (
+          <DropdownMenuItem onClick={onAddAppTrigger}>
+            <Plug />
+            <Trans>App event</Trans>
+          </DropdownMenuItem>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   );

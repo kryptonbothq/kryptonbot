@@ -1,7 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import type { AgentContextStrategy, ComputerRef } from "@krypton/adapter-kit";
 import type { RunStatus } from "@krypton/contracts";
-import { BACKGROUND_HELPER_TRIGGER, isTerminal } from "@krypton/core";
+import { BACKGROUND_HELPER_TRIGGER, isTerminal, PERSON_RUN_TRIGGERS } from "@krypton/core";
 import {
   accountDeactivated,
   appendEventInTransaction,
@@ -18,14 +18,17 @@ import {
   THREAD_LOCK_TRANSACTION_OPTIONS,
 } from "@krypton/db";
 import { bestEffort, enrichLogContext, getLogger } from "@krypton/logging";
+import { cancelComputerRunWork } from "../../computers/computer-idle.js";
 import type { ComputerExecutionLease } from "../../computers/computer-lifecycle.js";
 import {
   acquireComputerExecutionLease,
   acquireDedicatedScreenLeaseFence,
   ComputerBusyError,
   EXECUTION_LEASE_MS,
+  handOverComputerLease,
   releaseComputerExecutionLease,
   renewComputerExecutionLease,
+  shouldHandOverComputer,
 } from "../../computers/computer-lifecycle.js";
 import { runComputerTarget } from "../../computers/member-computers.js";
 import { sandboxAllowanceUsedUp } from "../../computers/sandbox/sandbox-allowance.js";
@@ -48,6 +51,9 @@ import { joinWaitingPeerUpdates } from "./peer-update-batch.js";
 import { claimRun, finishRunAttempt, renewRunLease, requeueComputerRun } from "./run-lifecycle.js";
 
 const RUN_HEARTBEAT_MS = 60_000;
+
+const isPersonRun = (trigger: string) =>
+  (PERSON_RUN_TRIGGERS as readonly string[]).includes(trigger);
 
 /** What createRunExecutor builds once; every run it continues shares these. */
 export interface RunExecutorServices extends Omit<RunProviders, "cloudAgent" | "media"> {
@@ -213,7 +219,16 @@ type ClaimedRun = NonNullable<Awaited<ReturnType<typeof claimRun>>> & {
 /** Undefined when the run went back to waiting for its computer, or a newer claim owns it. */
 async function startClaimedAttempt(
   deps: ExecutorDeps,
-  { run, runId, workerId, fence, current, takeover }: ClaimedRun,
+  {
+    run,
+    runId,
+    workerId,
+    fence,
+    current,
+    takeover,
+    stampedStartedAt,
+    computerSwitching,
+  }: ClaimedRun,
 ) {
   const { resumeCheckpoint, heldForTakeover, takeoverResume } = takeover;
   // Only takeover resumes need the computer before model work starts.
@@ -221,12 +236,18 @@ async function startClaimedAttempt(
   const [leaseTarget] = await Promise.all([
     needsComputerNow
       ? runComputerTarget(deps.prisma, run)
-      : deps.prisma.bot
-          .findUniqueOrThrow({
-            where: { id: run.botId },
-            select: { computerSwitching: true },
-          })
-          .then(({ computerSwitching }) => ({ computerSwitching, computerId: null, scope: null })),
+      : computerSwitching !== undefined
+        ? Promise.resolve({ computerSwitching, computerId: null, scope: null })
+        : deps.prisma.bot
+            .findUniqueOrThrow({
+              where: { id: run.botId },
+              select: { computerSwitching: true },
+            })
+            .then(({ computerSwitching: switching }) => ({
+              computerSwitching: switching,
+              computerId: null,
+              scope: null,
+            })),
     deps.events.publishSpaceChange?.(run.spaceId, "runs"),
   ]);
   if (!leaseTarget.computerId && needsComputerNow) throw new Error("Bot has no computer");
@@ -304,7 +325,7 @@ async function startClaimedAttempt(
   }
   let attempt: { id: string };
   // Resumed attempts keep the first start, so lateness reflects when the run began.
-  const executionStartedAt = current.startedAt ?? new Date();
+  const executionStartedAt = current.startedAt ?? stampedStartedAt ?? new Date();
   // Classified with the first start, so a retry, resume or later schedule edit keeps it.
   let firstLateSince: Date | undefined;
   if (!current.startedAt && run.trigger === "routine" && run.routineId && run.clientNonce) {
@@ -319,17 +340,19 @@ async function startClaimedAttempt(
     }
   }
   try {
-    // Ordinary turns start now and claim their computer when a tool first needs it.
-    const executionStarted = await deps.prisma.run.updateMany({
-      where: { id: runId, status: "running", leaseOwner: workerId, leaseFence: fence },
-      data: { startedAt: executionStartedAt, lateSince: firstLateSince },
-    });
-    if (executionStarted.count !== 1) {
-      await bestEffort(
-        "release computer execution lease",
-        releaseComputerExecutionLease(deps.prisma, computerLease),
-      );
-      return;
+    // Ordinary first-turn user chats already stamped startedAt atomically inside claimRun.
+    if (!stampedStartedAt || firstLateSince !== undefined || computerLease !== null) {
+      const executionStarted = await deps.prisma.run.updateMany({
+        where: { id: runId, status: "running", leaseOwner: workerId, leaseFence: fence },
+        data: { startedAt: executionStartedAt, lateSince: firstLateSince },
+      });
+      if (executionStarted.count !== 1) {
+        await bestEffort(
+          "release computer execution lease",
+          releaseComputerExecutionLease(deps.prisma, computerLease),
+        );
+        return;
+      }
     }
     getLogger().info("run.execution_started", {
       ...(run.createdAt ? runTimingFields({ ...run, startedAt: executionStartedAt }) : {}),
@@ -364,6 +387,14 @@ export interface RunHold extends RunClaim {
   stopHeartbeatAfterCompletion: () => void;
   /** Stops renewing the computer's lease and waits out any renewal already started. */
   pauseComputerLeaseRenewal: () => Promise<void>;
+  /** Runs one tool call, then hands the computer to a waiting person when no other call runs. */
+  runTool: <T>(call: () => Promise<T>) => Promise<T>;
+  /** Keeps the computer from now on, once a handover already under way has finished. */
+  blockComputerHandover: () => Promise<void>;
+  /** The computer this attempt last handed over, where commands it started may still run. */
+  handedOver:
+    | (NonNullable<RunComputerUseState["screenRelease"]> & { computerId: string })
+    | undefined;
   /** Every value redacted from what the run shows or stores. Grows during setup and the turn. */
   secrets: string[];
   /** Replaced when a takeover is released while the turn is being assembled. */
@@ -424,7 +455,7 @@ export function holdRun(baseDeps: ExecutorDeps, claim: RunClaim): RunHold {
   let computerRenewalPaused = false;
   let computerRenewals = Promise.resolve();
   const renewComputerLease = () => {
-    if (computerRenewalPaused) return true;
+    if (computerRenewalPaused || handingOver) return true;
     const renewal = renewComputerExecutionLease(deps.prisma, hold.computerLease);
     // Renewals overlap when the database is slow, so wait for the earlier ones too.
     computerRenewals = Promise.allSettled([computerRenewals, renewal]).then(() => undefined);
@@ -433,6 +464,62 @@ export function holdRun(baseDeps: ExecutorDeps, claim: RunClaim): RunHold {
   const pauseComputerLeaseRenewal = () => {
     computerRenewalPaused = true;
     return computerRenewals;
+  };
+
+  // Krypton fork: a ticket or routine can use the computer for an hour. Between its tool calls it
+  // gives the computer to a run a person waits on, and takes it back at its next computer tool.
+  let handingOver = false;
+  let handoverBlocked = false;
+  const mayHandOver = () => lease.valid && !lease.completed && !handoverBlocked;
+  const handOverComputer = async () => {
+    const held = hold.computerLease;
+    if (!held || !mayHandOver() || hold.takeover.heldForTakeover || isPersonRun(run.trigger))
+      return;
+    if (!(await shouldHandOverComputer(deps.prisma, held)) || !mayHandOver()) return;
+    handingOver = true;
+    try {
+      // A renewal answered after the release would read as a lost lease and stop the run.
+      await computerRenewals;
+      const screen = computerUse.screenRelease;
+      if (screen) {
+        hold.handedOver = { ...screen, computerId: held.computerId };
+        // Warm, so the pages this run has open are still there when it takes the computer back.
+        await deps.sandbox
+          .releaseScreen?.(screen.computer, { ...screen.context, keepScreenWarm: true })
+          .then(() => {
+            screen.context.browserEgressActive = false;
+          })
+          .catch(() => undefined);
+      }
+      computerUse.screenRelease = undefined;
+      computerUse.releaseComputer?.();
+      // Forgotten first: if the reply is lost, the run must ask again and not assume it still holds it.
+      hold.computerLease = null;
+      await handOverComputerLease(deps.prisma, held, { workerId, fence });
+      getLogger().info("computer.handed_over", { "run.id": runId, trigger: run.trigger });
+    } finally {
+      handingOver = false;
+    }
+  };
+  let toolCalls = 0;
+  let handover = Promise.resolve<unknown>(undefined);
+  const offerComputer = () => {
+    handover = handover.then(() => bestEffort("hand over computer", handOverComputer()));
+    return handover;
+  };
+  const runTool: RunHold["runTool"] = async (call) => {
+    // Asked before the call too, for a person who arrived while the model was thinking.
+    if (toolCalls++ === 0) offerComputer();
+    try {
+      await handover;
+      return await call();
+    } finally {
+      if (--toolCalls === 0) await offerComputer();
+    }
+  };
+  const blockComputerHandover = async () => {
+    handoverBlocked = true;
+    await handover;
   };
 
   const heartbeat = setInterval(() => {
@@ -488,10 +575,13 @@ export function holdRun(baseDeps: ExecutorDeps, claim: RunClaim): RunHold {
     heartbeat,
     stopHeartbeatAfterCompletion,
     pauseComputerLeaseRenewal,
+    runTool,
+    blockComputerHandover,
     secrets: runSecrets,
     abort,
     detachShutdown: undefined,
     dispatchHandedOff: false,
+    handedOver: undefined,
   };
   return hold;
 }
@@ -526,9 +616,26 @@ export async function releaseRunHold(hold: RunHold, endRunConnectorState: (runId
     deps,
     run,
     { id: attempt.id, workerId, fence },
-    { lease, computerUse, computerLease },
+    { lease, computerUse, computerLease, heldForTakeover: hold.takeover.heldForTakeover },
     { endRunConnectorState, settleHelpers },
   );
+  await bestEffort("stop work left on a handed over computer", stopHandedOverWork(hold));
+}
+
+/**
+ * Krypton fork: Stop finds a run's commands through its computer lease. A run that handed the
+ * computer over may hold none, so its own worker ends what it left running there. This kills only
+ * this run's processes and never touches the screen, which another run may be using.
+ */
+async function stopHandedOverWork({ deps, runId, handedOver }: RunHold): Promise<void> {
+  if (!handedOver) return;
+  const run = await deps.prisma.run.findUnique({ where: { id: runId }, select: { status: true } });
+  if (run?.status !== "cancelled") return;
+  await cancelComputerRunWork(deps.sandbox, handedOver.computer, handedOver.computerId, runId, {
+    ...handedOver.context,
+    cancelRunWork: true,
+    signal: AbortSignal.timeout(20_000),
+  });
 }
 
 /**

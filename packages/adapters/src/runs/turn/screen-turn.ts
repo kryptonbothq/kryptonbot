@@ -5,7 +5,7 @@ const SCREEN_POLL_MS = 1_000;
 export const PERSON_HAS_CONTROL =
   "A person has control of the screen, so this was not performed. File and shell tools still work.";
 export const PERSON_HANDED_BACK =
-  "A person used the screen and handed it back, so this was not performed. Take a fresh screenshot before continuing.";
+  "Someone else used the screen and handed it back, so this was not performed. Take a fresh screenshot before continuing.";
 
 /** What one attempt knows about people using its screen between its own actions. */
 export interface ScreenTurn {
@@ -13,6 +13,15 @@ export interface ScreenTurn {
   controlFence: number | undefined;
   /** A person used the screen since this attempt last saw it. */
   mustLook: boolean;
+}
+
+/**
+ * Krypton fork: another run used the bot's browser and screen meanwhile, so nothing this run saw
+ * there still holds: it looks again before acting, and approvals no longer trust the page address.
+ */
+export function forgetScreen(state: { screen: { turn: ScreenTurn }; pageUrlUncertain?: boolean }) {
+  state.screen.turn.mustLook = true;
+  state.pageUrlUncertain = true;
 }
 
 export interface ScreenControl {

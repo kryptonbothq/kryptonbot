@@ -1,11 +1,21 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { useLingui } from "@lingui/react/macro";
+
 import type { Bot, ThinkingLevel } from "@krypton/contracts";
-import { botModelKey, botModelPick, botModelState } from "@krypton/core";
+import { botModelKey, botModelPick, botModelState, fallbackModelOffer } from "@krypton/core";
 import { localizeModelEntry } from "@krypton/i18n/model-provider";
 import { thinkingLevelLabel } from "@krypton/i18n/thinking-level";
-import { Command, CommandGroup, CommandItem, CommandList, Kbd, toast } from "@krypton/ui-web";
+import {
+  Button,
+  Command,
+  CommandGroup,
+  CommandItem,
+  CommandList,
+  Kbd,
+  toast,
+} from "@krypton/ui-web";
+import { useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import { useEffect, useRef } from "react";
 import { useSave, useSpaceQueries } from "../../../lib/query/query";
 import { errorText } from "../../../lib/query/user-error";
@@ -209,5 +219,65 @@ export function ComposerModelPicker({
           : undefined
       }
     />
+  );
+}
+
+export type ModelFallbackTarget = {
+  bot: Bot;
+  onBotSaved: (bot: Bot) => void;
+  onRetryRun: () => void;
+};
+
+/**
+ * Offered when a user chat run fails with the composer model picker on.
+ * Switches the bot to the first usable configured backup model and retries in one click,
+ * or renders `fallback` (such as "Try again") when no usable backup is configured.
+ */
+export function ModelFallbackButton({
+  bot,
+  onBotSaved,
+  onRetryRun,
+  fallback = null,
+}: ModelFallbackTarget & { fallback?: ReactNode }) {
+  const { t } = useLingui();
+  const queries = useSpaceQueries();
+  const backups = useQuery(queries.models.backups.queryOptions()).data;
+  const credentials = useQuery(queries.models.credentials.queryOptions()).data;
+  const catalog = useQuery(queries.models.list.queryOptions()).data;
+  const me = useQuery(queries.me.queryOptions()).data;
+  const switchAndRetry = useSave({
+    save: (key: string, client) => client.bots.update({ botId: bot.id, ...botModelPick(key) }),
+    stale: [queries.bots.list.key()],
+    onSaved: (updated) => {
+      onBotSaved(updated);
+      onRetryRun();
+    },
+    onFailed: (error: Error) => toast.error(errorText(error, t`Could not switch model`)),
+  });
+
+  const offer =
+    backups && credentials && catalog && me
+      ? fallbackModelOffer({
+          backups,
+          credentials,
+          catalog: catalog.map(localizeModelEntry),
+          me,
+          modelKey: botModelKey(bot),
+        })
+      : null;
+
+  if (!offer) return fallback;
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      disabled={switchAndRetry.pending}
+      data-testid="composer-error-use-fallback"
+      onClick={() => switchAndRetry.run(offer.key)}
+      className="shrink-0"
+    >
+      {t`Use ${offer.label}`}
+    </Button>
   );
 }

@@ -9,6 +9,7 @@ export function useVoiceDraft(credential?: VoiceCredential) {
   const [speechModel, setSpeechModel] = useState(credential?.speechModel ?? "");
   const [baseUrl, setBaseUrl] = useState(credential?.endpoint ?? "");
   const [ttsModel, setTtsModel] = useState(credential?.ttsModel ?? "");
+  const [transcriptionEnabled, setTranscriptionEnabled] = useState(credential?.transcribe ?? true);
   const [transcriptionVocabulary, setTranscriptionVocabulary] = useState<string>();
   const [sttModel, setSttModel] = useState(credential?.sttModel ?? "");
   const [sttBaseUrl, setSttBaseUrl] = useState(credential?.sttEndpoint ?? "");
@@ -18,6 +19,7 @@ export function useVoiceDraft(credential?: VoiceCredential) {
     speechModel,
     baseUrl,
     ttsModel,
+    transcriptionEnabled,
     sttModel,
     transcriptionVocabulary,
     sttBaseUrl,
@@ -31,6 +33,8 @@ export function useVoiceDraft(credential?: VoiceCredential) {
     if (!edited.current.has("speechModel")) setSpeechModel(cred?.speechModel ?? "");
     if (!edited.current.has("baseUrl")) setBaseUrl(cred?.endpoint ?? "");
     if (!edited.current.has("ttsModel")) setTtsModel(cred?.ttsModel ?? "");
+    if (!edited.current.has("transcriptionEnabled"))
+      setTranscriptionEnabled(cred?.transcribe ?? true);
     if (!edited.current.has("sttModel")) setSttModel(cred?.sttModel ?? "");
     if (!edited.current.has("transcriptionVocabulary")) setTranscriptionVocabulary(undefined);
     if (!edited.current.has("sttBaseUrl")) setSttBaseUrl(cred?.sttEndpoint ?? "");
@@ -52,6 +56,7 @@ export function useVoiceDraft(credential?: VoiceCredential) {
     setSpeechModel,
     setBaseUrl,
     setTtsModel,
+    setTranscriptionEnabled,
     setSttModel,
     setSttBaseUrl,
     setSttApiKey,

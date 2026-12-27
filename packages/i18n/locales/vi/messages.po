@@ -20688,7 +20688,6 @@ msgstr "Connect Chrome extension"
 msgid "Paste this secret code in the Krypton Browser Sync extension in Chrome. Nothing is uploaded until you choose sites in Chrome. Synced sessions are available only on your personal Krypton computers."
 msgstr "Paste this secret code in the Krypton Browser Sync extension in Chrome. Nothing is uploaded until you choose sites in Chrome. Synced sessions are available only on your personal Krypton computers."
 
-
 #: apps/mobile/app/paywall.tsx
 msgid "{price} in AI credits each month"
 msgstr "{price} tín dụng AI mỗi tháng"
@@ -21085,3 +21084,280 @@ msgstr "Mũ len"
 #: packages/i18n/src/meeting.ts
 msgid "Saving…"
 msgstr "Đang lưu…"
+
+
+#: apps/mobile/components/inbox/account-inboxes.tsx
+msgid "Account actions for {name}"
+msgstr "Thao tác tài khoản cho {name}"
+
+#: apps/web/src/pages/routines/routine-editor/add-trigger-menu.tsx
+#: apps/web/src/pages/routines/routine-editor/app-trigger-card.tsx
+msgid "App event"
+msgstr "Sự kiện ứng dụng"
+
+#: apps/mobile/components/vault/credential-provider-sheets.tsx
+#: apps/web/src/components/credential-providers/CredentialProvidersSection.tsx
+msgid "Bots will no longer be able to use logins from this vault. Remember to revoke the token in your password manager."
+msgstr "Các trợ lý sẽ không thể dùng thông tin đăng nhập từ vault này nữa. Hãy nhớ thu hồi token trong trình quản lý mật khẩu của bạn."
+
+#: apps/mobile/components/vault/credential-provider-sheets.tsx
+#: apps/web/src/components/credential-providers/CredentialProvidersSection.tsx
+msgid "Choose a collection"
+msgstr "Chọn một bộ sưu tập"
+
+#: apps/web/src/pages/routines/routine-editor/app-trigger-card.tsx
+msgid "Choose account"
+msgstr "Chọn tài khoản"
+
+#: apps/web/src/pages/routines/routine-editor/app-trigger-card.tsx
+msgid "Choose event"
+msgstr "Chọn sự kiện"
+
+#: apps/mobile/components/inbox/account-inboxes.tsx
+msgid "Collapse"
+msgstr "Thu gọn"
+
+#: apps/mobile/components/vault/credential-provider-sheets.tsx
+#: apps/web/src/components/credential-providers/CredentialProvidersSection.tsx
+msgid "Collection"
+msgstr "Bộ sưu tập"
+
+#: apps/web/src/lib/routines/routine-draft.ts
+msgid "Connect an account and choose an app event before saving."
+msgstr "Hãy kết nối tài khoản và chọn một sự kiện ứng dụng trước khi lưu."
+
+#: apps/web/src/lib/routines/routine-draft.ts
+msgid "Each app event can only be added once."
+msgstr "Mỗi sự kiện ứng dụng chỉ có thể được thêm một lần."
+
+#: apps/mobile/components/models/media-model-settings.tsx
+#: apps/web/src/pages/model-settings/media-model-settings.tsx
+msgid "Enter image model ID…"
+msgstr "Nhập ID mô hình ảnh…"
+
+#: apps/web/src/pages/routines/routine-editor/app-trigger-card.tsx
+msgid "Event name"
+msgstr "Tên sự kiện"
+
+#. placeholder {0}: image.connection.connectionLabel
+#: apps/mobile/components/models/media-model-settings.tsx
+#: apps/web/src/pages/model-settings/media-model-settings.tsx
+msgid "Model ID for {0}"
+msgstr "ID mô hình cho {0}"
+
+#: apps/web/src/pages/routines/routine-editor/app-trigger-card.tsx
+msgid "No app accounts connected yet."
+msgstr "Chưa có tài khoản ứng dụng nào được kết nối."
+
+#: apps/mobile/components/vault/credential-provider-sheets.tsx
+#: apps/web/src/components/credential-providers/CredentialProvidersSection.tsx
+msgid "No bots available"
+msgstr "Không có trợ lý nào"
+
+#: apps/mobile/components/vault/credential-provider-sheets.tsx
+#: apps/web/src/components/credential-providers/CredentialProvidersSection.tsx
+msgid "No collections available"
+msgstr "Không có bộ sưu tập nào"
+
+#: apps/mobile/components/vault/credential-provider-sheets.tsx
+#: apps/web/src/components/credential-providers/CredentialProvidersSection.tsx
+msgid "Paste a read-only token scoped to a single vault. Bots can sign in with any login in that vault."
+msgstr "Dán một token chỉ đọc được giới hạn trong một vault. Các trợ lý có thể đăng nhập bằng bất kỳ thông tin đăng nhập nào trong vault đó."
+
+#: apps/mobile/app/(settings)/voice.tsx
+#: apps/web/src/pages/settings/VoiceSettingsOverlay.tsx
+msgid "Reconnect to apply"
+msgstr "Kết nối lại để áp dụng"
+
+#: apps/web/src/pages/routines/routine-editor/app-trigger-card.tsx
+msgid "Remove app event"
+msgstr "Xoá sự kiện ứng dụng"
+
+#: apps/mobile/components/models/compatible-endpoint-form.tsx
+#: apps/web/src/pages/model-settings/compatible-model-fields.tsx
+msgid "Send a stable session ID per chat"
+msgstr "Gửi ID phiên ổn định cho mỗi hội thoại"
+
+#: apps/mobile/components/vault/credential-provider-sheets.tsx
+#: apps/web/src/components/credential-providers/CredentialProvidersSection.tsx
+msgid "Service account token"
+msgstr "Token tài khoản dịch vụ"
+
+#: apps/mobile/components/vault/credential-provider-sheets.tsx
+#: apps/web/src/components/credential-providers/CredentialProvidersSection.tsx
+msgid "Share logins"
+msgstr "Chia sẻ đăng nhập"
+
+#: apps/web/src/components/models/ProviderSettingsForm.tsx
+msgid "Store chat messages for batched memory extraction."
+msgstr "Lưu tin nhắn hội thoại để trích xuất bộ nhớ theo lô."
+
+#. js-lingui-explicit-id
+#: packages/i18n/src/run-error.ts
+msgid "This model is temporarily unavailable. Try again after {time}."
+msgstr "Mô hình này tạm thời không khả dụng. Thử lại sau {time}."
+
+#: apps/mobile/app/(settings)/voice.tsx
+#: apps/web/src/pages/settings/VoiceSettingsOverlay.tsx
+msgid "Transcribe audio"
+msgstr "Phiên âm âm thanh"
+
+#: apps/web/src/components/models/ProviderSettingsForm.tsx
+msgid "Use Sessions"
+msgstr "Dùng phiên"
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "{multiple}× AI usage"
+msgstr "{multiple}× AI usage"
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "{0, plural, one {{1} credit} other {{2} credits}}"
+msgstr "{0, plural, one {{1} credit} other {{2} credits}}"
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "Subscription"
+msgstr "Subscription"
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "Custom endpoint"
+msgstr "Custom endpoint"
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "Standard computer"
+msgstr "Standard computer"
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "Large computer"
+msgstr "Large computer"
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "XL computer"
+msgstr "XL computer"
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "event"
+msgstr "event"
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "workflow"
+msgstr "workflow"
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "trigger"
+msgstr "trigger"
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "Copy Git URL"
+msgstr "Copy Git URL"
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "Private chat with {name}"
+msgstr "Private chat with {name}"
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "Shared chat with {name}"
+msgstr "Shared chat with {name}"
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "Not sent to chat"
+msgstr "Not sent to chat"
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "Get permission to record and transcribe. Saved locally."
+msgstr "Get permission to record and transcribe. Saved locally."
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "New recording"
+msgstr "New recording"
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "Copy cell"
+msgstr "Copy cell"
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "Get your API key"
+msgstr "Get your API key"
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "In-person recording is unavailable."
+msgstr "In-person recording is unavailable."
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "Hide chat"
+msgstr "Hide chat"
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "Show chat"
+msgstr "Show chat"
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "You're out of this month's included AI usage."
+msgstr "You're out of this month's included AI usage."
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "You're out of Krypton credits."
+msgstr "You're out of Krypton credits."
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "Could not switch model"
+msgstr "Could not switch model"
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "Lists in sidebar"
+msgstr "Lists in sidebar"
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "{0}: {1} tokens"
+msgstr "{0}: {1} tokens"
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "More apps…"
+msgstr "More apps…"
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "Choose an app"
+msgstr "Choose an app"
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "Loading events…"
+msgstr "Loading events…"
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "Computer erased"
+msgstr "Computer erased"
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "Computer erased, but the screen could not refresh. Reconnect to try again."
+msgstr "Computer erased, but the screen could not refresh. Reconnect to try again."
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "Erase computer?"
+msgstr "Erase computer?"
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "This permanently deletes everything on this computer, including website sign-ins, for every bot that uses it. Chats stay."
+msgstr "This permanently deletes everything on this computer, including website sign-ins, for every bot that uses it. Chats stay."
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "Could not erase computer"
+msgstr "Could not erase computer"
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "Erasing…"
+msgstr "Erasing…"
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "Erase"
+msgstr "Erase"
+
+#: apps/web/src/lib/i18n-leaked-ids.test.ts
+msgid "Erase computer"
+msgstr "Erase computer"
+
+#: apps/web/src/pages/krypton-admin/PlanCard.tsx
+msgid "Sync failed"
+msgstr "Đồng bộ thất bại"
+
+#: apps/web/src/pages/krypton-admin/AppCapsPanel.tsx
+msgid "App"
+msgstr "Ứng dụng"

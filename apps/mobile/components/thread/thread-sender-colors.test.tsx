@@ -1,12 +1,13 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 import {
   botNameColor,
+  chatUserBubbleColors,
   continuedSenderMessageIds,
   personColors,
   resolvePersonaColorDef,
   shouldShowBotSenderName,
 } from "@krypton/core";
-import { botColors, darkTokens } from "@krypton/ui-tokens";
+import { botColors, darkTokens, lightTokens } from "@krypton/ui-tokens";
 import type { ComponentProps } from "react";
 import { createContext } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -16,9 +17,14 @@ import type { MobileBot, MobileSnapshot } from "../../lib/api/mobile-types";
 // Krypton fork: the price chart card reads the focused state from the router.
 vi.mock("expo-router", () => ({ useIsFocused: () => true }));
 vi.mock("react-native-webview", () => ({ WebView: () => null }));
+const appearanceState = vi.hoisted(() => ({ scheme: "dark" as "dark" | "light" }));
+
 vi.mock("react-native", () => ({
   Alert: { alert: vi.fn() },
-  Appearance: { getColorScheme: () => "dark", addChangeListener: () => ({ remove() {} }) },
+  Appearance: {
+    getColorScheme: () => appearanceState.scheme,
+    addChangeListener: () => ({ remove() {} }),
+  },
   Linking: { openURL: vi.fn() },
   Platform: { OS: "ios", select: (options: { ios?: unknown }) => options.ios },
   Pressable: "button",
@@ -39,7 +45,10 @@ vi.mock("react-native-reanimated", () => ({
 vi.mock("../../lib/notifications/live-notifications", () => ({ resumeLiveNotifications: vi.fn() }));
 vi.mock("../../lib/api/network-cache", () => ({ clearNetworkCache: vi.fn() }));
 vi.mock("../../lib/artifacts/artifact-open", () => ({ openMobileArtifact: vi.fn() }));
-vi.mock("../../lib/native/native", () => ({ native: {}, useResolvedAppearance: () => "dark" }));
+vi.mock("../../lib/native/native", () => ({
+  native: {},
+  useResolvedAppearance: () => appearanceState.scheme,
+}));
 
 vi.mock("@krypton/chat-ui/native", () => ({
   MarkdownLongPressContext: createContext(undefined),
@@ -275,5 +284,43 @@ it.each(["text", "image"] as const)(
     expect(mine).not.toContain(`background-color:${personColors("ana", darkTokens).bubble}`);
     // An inline image of one's own carries no bubble at all.
     if (kind === "text") expect(mine).toContain(`background-color:${darkTokens.chatUser}`);
+  },
+);
+
+it.each([
+  ["dark", darkTokens],
+  ["light", lightTokens],
+] as const)(
+  "colors outgoing bubbles for custom photo and stock avatars in %s mode while keeping explicit white neutral",
+  (scheme, tokens) => {
+    appearanceState.scheme = scheme;
+    try {
+      const renderOutgoing = (avatarValue: string) =>
+        renderToStaticMarkup(
+          <Bubble
+            botId="bot-custom"
+            userBubble={chatUserBubbleColors(avatarValue, "bot-custom")}
+            message={{
+              id: "msg-out",
+              role: "user",
+              blocks: [{ kind: "text", text: "Hello" }],
+            }}
+          />,
+        );
+
+      const photoBubble = chatUserBubbleColors("data:image/png;base64,AAAA", "bot-custom");
+      expect(photoBubble).toBeDefined();
+      const photoHtml = renderOutgoing("data:image/png;base64,AAAA");
+      expect(photoHtml).toContain(`background-color:${photoBubble!.background}`);
+      expect(photoHtml).not.toContain(`background-color:${tokens.chatUser}`);
+
+      const stockBubble = chatUserBubbleColors("#FF781C", "bot-custom");
+      expect(stockBubble).toBeDefined();
+      expect(renderOutgoing("#FF781C")).toContain(`background-color:${stockBubble!.background}`);
+
+      expect(renderOutgoing("#FFFFFF")).toContain(`background-color:${tokens.chatUser}`);
+    } finally {
+      appearanceState.scheme = "dark";
+    }
   },
 );

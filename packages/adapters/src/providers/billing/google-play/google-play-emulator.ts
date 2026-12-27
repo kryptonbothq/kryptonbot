@@ -1,6 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import type { KeyObject } from "node:crypto";
 import { createSign, generateKeyPairSync, verify } from "node:crypto";
+import type { StorePlanGeneration } from "@krypton/contracts";
 import { GOOGLE_PLAY_OWN_KEY } from "@krypton/contracts";
 import type { GooglePlayBillingConfig } from "./google-play-billing.js";
 
@@ -49,14 +50,23 @@ export class GooglePlayEmulator {
   /** A purchase the app launched with `accountId`, unacknowledged as Play leaves it. */
   buy(
     token: string,
-    input: { accountId?: string; interval?: "month" | "year"; trial?: boolean } = {},
+    input: {
+      accountId?: string;
+      interval?: "month" | "year";
+      trial?: boolean;
+      plan?: StorePlanGeneration;
+    } = {},
   ) {
     const startTime = new Date(this.now()).toISOString();
+    const basePlans =
+      input.plan === "unified"
+        ? GOOGLE_PLAY_OWN_KEY.unifiedBasePlans
+        : GOOGLE_PLAY_OWN_KEY.basePlans;
     this.subscriptions.set(token, {
       subscriptionState: "SUBSCRIPTION_STATE_ACTIVE",
       accountId: input.accountId,
       acknowledged: false,
-      basePlanId: GOOGLE_PLAY_OWN_KEY.basePlans[input.interval ?? "month"],
+      basePlanId: basePlans[input.interval ?? "month"],
       startTime,
       servicePeriodStartTime: startTime,
       expiryTime: new Date(this.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),

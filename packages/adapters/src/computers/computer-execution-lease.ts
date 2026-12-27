@@ -5,6 +5,8 @@ import {
   ACTIVE_RUN_STATUSES,
   abortableDelay,
   anySignal,
+  BACKGROUND_HELPER_TRIGGER,
+  BACKGROUND_RUN_TRIGGERS,
   ClientError,
   computerUsingRuns,
   isRetryableError,
@@ -13,12 +15,13 @@ import {
   WakeLatch,
 } from "@krypton/core";
 import { parseScreenLeaseId, screenLeaseId } from "@krypton/core/node/screen-lease";
-import type { Prisma, PrismaClient } from "@krypton/db";
+import type { PrismaClient } from "@krypton/db";
 import {
   computerLeaseTopic,
   computerServesBot,
   expireComputerExecutionLeases,
   isUniqueViolation,
+  Prisma,
   runsOnComputer,
   withTransactionRetry,
 } from "@krypton/db";
@@ -130,6 +133,7 @@ export async function hasLiveForeignRunLease(
   prisma: PrismaClient,
   computer: Parameters<typeof runsOnComputer>[0],
   exceptRunId?: string,
+  now = new Date(),
   claimRunId?: string | null,
 ): Promise<boolean> {
   // Krypton fork: a booting claim that names its run is held by that run alone, not by runs
@@ -139,7 +143,7 @@ export async function hasLiveForeignRunLease(
     where: {
       ...computerReplacementRuns(),
       AND: [runsOnComputer(computer)],
-      leaseExpiresAt: { gt: new Date() },
+      leaseExpiresAt: { gt: now },
       ...(claimRunId ? { id: claimRunId } : exceptRunId ? { id: { not: exceptRunId } } : {}),
     },
     select: { id: true },
@@ -273,50 +277,83 @@ export async function acquireDedicatedScreenLeaseFence(
   );
 }
 
+/** Runs nobody in the chat waits on directly: ticket work and background helpers. */
+const UNWAITED_TRIGGERS = [...BACKGROUND_RUN_TRIGGERS, BACKGROUND_HELPER_TRIGGER];
+
+/** Krypton fork: a person waits on this run, as its sender or with a message held behind its turn. */
+function personAwaits(run: Prisma.Sql): Prisma.Sql {
+  return Prisma.sql`(
+    ${run}.trigger = ANY(${[...PERSON_RUN_TRIGGERS]})
+    OR (
+      ${run}.trigger <> ALL(${UNWAITED_TRIGGERS})
+      AND NOT EXISTS (
+        SELECT 1 FROM routines alongside
+        WHERE alongside.id = ${run}."routineId" AND alongside."inChat" = false)
+      AND EXISTS (
+        SELECT 1 FROM steering_messages held
+        JOIN messages waiting_message ON waiting_message.id = held."messageId"
+        WHERE held."botId" = ${run}."botId"
+          AND (held."runId" IS NULL OR held."runId" = ${run}.id)
+          AND COALESCE(held."originTrigger", '') NOT IN ('routine', 'webhook')
+          AND waiting_message."threadId" = ${run}."threadId")))`;
+}
+
+/**
+ * Whether the run must leave the bot's computer to another run that waits for it with a person
+ * behind it. A run a person waits on never does, so two of them cannot keep yielding to each other.
+ */
+function yieldsToPerson(
+  input: { computerId: string; botId: string; runId: string },
+  now: Date,
+): Prisma.Sql {
+  return Prisma.sql`(
+    NOT ${personAwaits(Prisma.sql`runs`)}
+    AND EXISTS (
+      SELECT 1 FROM runs waiting
+      WHERE waiting."botId" = ${input.botId}
+        AND waiting.id <> ${input.runId}
+        AND waiting.status = 'running'
+        AND waiting."computerUseStartedAt" IS NOT NULL
+        AND waiting."leaseExpiresAt" > ${now}
+        AND ${personAwaits(Prisma.sql`waiting`)}
+        AND EXISTS (
+          SELECT 1 FROM bots b
+          JOIN threads t ON t.id = waiting."threadId"
+          LEFT JOIN messages sm ON sm.id = waiting."sourceMessageId" AND t."helperBotId" IS NOT NULL
+          LEFT JOIN threads st ON st.id = sm."threadId"
+          LEFT JOIN computers m ON m.scope = 'member' AND m."memberBotId" = b.id
+            AND m."userId" = COALESCE(t."memberUserId", st."memberUserId")
+          WHERE b.id = waiting."botId"
+            AND CASE
+              WHEN b."conversationMode" = 'private'
+                AND COALESCE(t."memberUserId", st."memberUserId") IS NOT NULL
+              THEN m.id = ${input.computerId}
+              ELSE b."computerId" = ${input.computerId}
+            END)
+        AND NOT EXISTS (
+          SELECT 1 FROM computer_execution_leases
+          WHERE "computerId" = ${input.computerId}
+            AND "botId" = ${input.botId}
+            AND "runId" = waiting.id)))`;
+}
+
 async function lockOwnedRun(
   tx: Prisma.TransactionClient,
   input: { computerId: string; runId: string; botId: string; workerId: string; runFence: number },
 ): Promise<void> {
   const now = new Date();
-  const people = [...PERSON_RUN_TRIGGERS];
   // Background work leaves a free computer to a person's run waiting for that same computer, but
-  // keeps one it holds. A marked person run that the lease row names already had its turn.
+  // keeps one it holds until handOverComputerLease gives it up between tool calls. A marked run
+  // that the lease row names already had its turn.
   const currentRun = await tx.$queryRaw<Array<{ yieldsToPerson?: boolean }>>`
     SELECT (
-      trigger <> ALL(${people})
-      AND NOT EXISTS (
+      NOT EXISTS (
         SELECT 1 FROM computer_execution_leases
         WHERE "computerId" = ${input.computerId}
           AND "botId" = ${input.botId}
           AND "runId" = ${input.runId}
           AND "expiresAt" > ${now})
-      AND EXISTS (
-        SELECT 1 FROM runs waiting
-        WHERE waiting."botId" = ${input.botId}
-          AND waiting.id <> ${input.runId}
-          AND waiting.status = 'running'
-          AND waiting.trigger = ANY(${people})
-          AND waiting."computerUseStartedAt" IS NOT NULL
-          AND waiting."leaseExpiresAt" > ${now}
-          AND EXISTS (
-            SELECT 1 FROM bots b
-            JOIN threads t ON t.id = waiting."threadId"
-            LEFT JOIN messages sm ON sm.id = waiting."sourceMessageId" AND t."helperBotId" IS NOT NULL
-            LEFT JOIN threads st ON st.id = sm."threadId"
-            LEFT JOIN computers m ON m.scope = 'member' AND m."memberBotId" = b.id
-              AND m."userId" = COALESCE(t."memberUserId", st."memberUserId")
-            WHERE b.id = waiting."botId"
-              AND CASE
-                WHEN b."conversationMode" = 'private'
-                  AND COALESCE(t."memberUserId", st."memberUserId") IS NOT NULL
-                THEN m.id = ${input.computerId}
-                ELSE b."computerId" = ${input.computerId}
-              END)
-          AND NOT EXISTS (
-            SELECT 1 FROM computer_execution_leases
-            WHERE "computerId" = ${input.computerId}
-              AND "botId" = ${input.botId}
-              AND "runId" = waiting.id))
+      AND ${yieldsToPerson(input, now)}
     ) AS "yieldsToPerson"
     FROM runs
     WHERE id = ${input.runId}
@@ -327,6 +364,35 @@ async function lockOwnedRun(
       AND "leaseExpiresAt" > ${now}
     FOR UPDATE SKIP LOCKED`;
   if (currentRun.length !== 1 || currentRun[0]?.yieldsToPerson) throw new ComputerBusyError();
+}
+
+/** Krypton fork: whether the run holding this lease should hand it over between its tools. */
+export async function shouldHandOverComputer(
+  prisma: PrismaClient,
+  lease: ComputerExecutionLease,
+): Promise<boolean> {
+  const [row] = await prisma.$queryRaw<Array<{ yields: boolean }>>`
+    SELECT ${yieldsToPerson(lease, new Date())} AS yields FROM runs WHERE id = ${lease.runId}`;
+  return row?.yields ?? false;
+}
+
+/** Gives the computer up mid-run. The run waits for it again at its next computer tool. */
+export async function handOverComputerLease(
+  prisma: PrismaClient,
+  lease: ComputerExecutionLease,
+  attempt: { workerId: string; fence: number },
+): Promise<void> {
+  // The run no longer uses or waits for the computer, so nothing may count it as doing so.
+  await prisma.run.updateMany({
+    where: {
+      id: lease.runId,
+      status: "running",
+      leaseOwner: attempt.workerId,
+      leaseFence: attempt.fence,
+    },
+    data: { computerUseStartedAt: null },
+  });
+  await releaseComputerExecutionLease(prisma, lease);
 }
 
 export async function acquireComputerExecutionLease(
@@ -493,12 +559,12 @@ async function waitForComputerLease(
     async () => {
       signal.throwIfAborted();
       try {
-        // A person's run marks its wait, which the bot's background runs yield to.
+        // A run that a person may wait on marks its wait, which the bot's background runs yield to.
         if (!marked) {
           await prisma.run.updateMany({
             where: {
               id: input.runId,
-              trigger: { in: [...PERSON_RUN_TRIGGERS] },
+              trigger: { notIn: UNWAITED_TRIGGERS },
               status: "running",
               leaseOwner: input.workerId,
               leaseFence: input.runFence,
@@ -590,6 +656,55 @@ export async function releaseComputerExecutionLease(
     runId: lease.runId,
     fence: lease.fence,
   });
+}
+
+const SUSPEND_WAIT_MS = 500;
+
+/**
+ * The row once a live suspend has finished or turned back, or null when its claim is abandoned
+ * first. Writes that leave the claim in place, such as recording a save's revision or renewing
+ * control, also move updatedAt, so only a state change ends the wait.
+ */
+export async function waitForSuspendToSettle(
+  prisma: PrismaClient,
+  suspending: { id: string; updatedAt: Date },
+  context: AdapterContext,
+) {
+  return pollUntil(
+    async () => {
+      const current = await prisma.computer.findUniqueOrThrow({ where: { id: suspending.id } });
+      return current.state === "suspending" ? undefined : current;
+    },
+    {
+      intervalMs: SUSPEND_WAIT_MS,
+      timeoutMs: suspending.updatedAt.getTime() + BOOT_CLAIM_STALE_MS - Date.now(),
+      signal: context.signal,
+      onTimeout: () => null,
+    },
+  );
+}
+
+export async function withBootClaimRenewal<T>(
+  renew: () => Promise<boolean>,
+  claimUpdatedAt: () => Date,
+  signal: AbortSignal,
+  onLost: () => Error,
+  work: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  if (Date.now() - claimUpdatedAt().getTime() > BOOT_CLAIM_STALE_MS / 2 && !(await renew()))
+    throw onLost();
+  const finished = new AbortController();
+  const lost = new AbortController();
+  const renewing = keepBootClaim(renew, finished.signal, lost);
+  let result: T;
+  try {
+    result = await work(anySignal([signal, lost.signal]));
+  } finally {
+    finished.abort();
+    await renewing;
+  }
+  lost.signal.throwIfAborted();
+  return result;
 }
 
 export async function keepBootClaim(

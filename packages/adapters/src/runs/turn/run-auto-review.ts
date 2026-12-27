@@ -156,6 +156,7 @@ export async function autoReviewCheckerProvider(
       onUsage,
       runtime: deps.runtime,
       checker,
+      connectionId: judgeKey.connectionId,
       apiKey: judgeKey.oauth ? undefined : judgeKey.apiKey,
       callObserver,
       billing: judgeKey.billing,

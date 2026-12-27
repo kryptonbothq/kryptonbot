@@ -2,7 +2,7 @@
 
 import { useProviderLoginDraft } from "@krypton/chat-ui/settings";
 import type { BotSecretMetadata, ProviderLogin, SettingsScope } from "@krypton/contracts";
-import { neverAnswered } from "@krypton/contracts";
+import { neverAnswered, providerLoginSources } from "@krypton/contracts";
 import { siteHost } from "@krypton/core";
 import {
   Button,
@@ -32,26 +32,30 @@ function useProviderLabel() {
 }
 
 /** Vault → New: a login from each paired provider, after the typed Login. */
-export function ProviderLoginMenuItems({ onPick }: { onPick: (connectionId: string) => void }) {
+export function ProviderLoginMenuItems({
+  onPick,
+  scope,
+}: {
+  scope: SettingsScope;
+  onPick: (connectionId: string) => void;
+}) {
   const { t } = useLingui();
   const status = useCredentialProviders().data;
   if (!status?.available) return null;
-  return status.connections
-    .filter((connection) => connection.allowed && connection.paired)
-    .map((connection) => {
-      const label = connection.label;
-      return (
-        <DropdownMenuItem
-          key={connection.id}
-          data-testid="vault-new-provider-login"
-          data-connection={connection.id}
-          onClick={() => onPick(connection.id)}
-        >
-          <VaultTile kind="login" title="" className="size-5 rounded-none bg-transparent" />
-          {t`Login from ${label}`}
-        </DropdownMenuItem>
-      );
-    });
+  return providerLoginSources(status.connections, scope).map((connection) => {
+    const label = connection.label;
+    return (
+      <DropdownMenuItem
+        key={connection.id}
+        data-testid="vault-new-provider-login"
+        data-connection={connection.id}
+        onClick={() => onPick(connection.id)}
+      >
+        <VaultTile kind="login" title="" className="size-5 rounded-none bg-transparent" />
+        {t`Login from ${label}`}
+      </DropdownMenuItem>
+    );
+  });
 }
 
 /** The line under a provider login in the vault list that says where it fills from. */

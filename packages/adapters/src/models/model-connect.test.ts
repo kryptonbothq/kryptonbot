@@ -6,6 +6,7 @@ import {
 } from "@krypton/contracts";
 import {
   canUseCompatibleModelAsDefault,
+  modelSettingsForm,
   modelSettingsThinkingLevels,
   modelThinkingLevels,
 } from "@krypton/core";
@@ -480,6 +481,21 @@ describe("modelCredentialDto", () => {
       "low",
       "high",
     ]);
+  });
+
+  it("offers Pi's adaptive efforts when switching a model to Messages", () => {
+    const id = "claude-opus-5-5";
+    const dto = modelCredentialDto(
+      { id: "c", label: "Server", provider: "openai-compatible", defaultModel: id },
+      serializeModelSecret({
+        kind: "openai_compatible",
+        baseUrl: "https://models.example.test/v1",
+        listedModels: { [id]: { thinkingLevels: ["low", "high"] } },
+      }),
+    );
+    const draft = modelSettingsForm(dto, undefined, id, { apiProtocol: "anthropic-messages" });
+    expect(draft.thinkingLevels).toContain("max");
+    expect(draft.thinkingLevels).not.toContain("minimal");
   });
 
   it("retains only omitted enabled names on a partial refresh of the same connection", () => {

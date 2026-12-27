@@ -116,6 +116,7 @@ export async function pauseForTakeover(ctx: RunContext, event: RuntimeEvent<"tak
   const { reply } = ctx.state;
   if (!(await renewRunLease(deps, runId, workerId, fence))) return;
   // The user takes over the computer's screen, so it must be up before the run waits.
+  await ctx.blockComputerHandover();
   await ctx.computer.get("takeover");
   const safeReason = redactSecrets(event.reason, ctx.secrets);
   // Publish pending narration as tagged mid-turn progress so reconciliation

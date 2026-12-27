@@ -2,7 +2,7 @@
 import type { TransactionalEmailProvider } from "@krypton/adapter-kit";
 import { EmailRecipientRejectedError } from "@krypton/adapter-kit";
 import type { RemoteDiskAgentHomeStore } from "@krypton/adapters";
-import { sandboxKindsWhere } from "@krypton/adapters";
+import { EMPTY_SAVED_HOME, sandboxKindsWhere } from "@krypton/adapters";
 import type { HomeDeletionReason } from "@krypton/auth";
 import { emailLocale, homeDeletionEmail } from "@krypton/auth";
 import type { PrismaClient } from "@krypton/db";
@@ -482,17 +482,7 @@ async function removeHome(deps: HomeRetentionDeps, computerId: string, signal: A
       return undefined;
     await tx.computer.update({
       where: { id: computerId },
-      data: {
-        homeStorageId: null,
-        homeStorageKey: null,
-        homeStorageRevision: null,
-        homeInventory: Prisma.DbNull,
-        homeDiskProvider: null,
-        homeDiskId: null,
-        homeDiskMountTokenId: null,
-        homeRevision: "empty",
-        homeRevisionAt: null,
-      },
+      data: EMPTY_SAVED_HOME,
     });
     await tx.computerHomeVersion.deleteMany({ where: { computerId } });
     await tx.homeDeletionNotice.delete({ where: { computerId } });

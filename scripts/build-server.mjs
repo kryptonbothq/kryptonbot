@@ -16,7 +16,14 @@ import { promptSourceVersion } from "../packages/core/src/node/prompt-source-ver
 import { buildChartRuntime, buildPageRuntime } from "../packages/page-kit/src/runtime-build.ts";
 
 const builtins = new Set(builtinModules);
-const [pageRuntime, chartRuntime] = await Promise.all([buildPageRuntime(), buildChartRuntime()]);
+const repoRoot = fileURLToPath(new URL("../", import.meta.url));
+const promptVersion = promptSourceVersion(repoRoot);
+const isCli = Boolean(process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href);
+const cliArgs = isCli ? process.argv.slice(2) : [];
+const skipViewerRuntimes = isCli && cliArgs.includes("--no-viewer-runtimes");
+const [pageRuntime, chartRuntime] = skipViewerRuntimes
+  ? [null, null]
+  : await Promise.all([buildPageRuntime(), buildChartRuntime()]);
 
 /** esbuild options for bundling `entry` into `outfile`, shared with the lazy-vendor check. */
 export function serverBuildOptions(entry, outfile) {
@@ -31,11 +38,9 @@ export function serverBuildOptions(entry, outfile) {
     // Stack traces need only the mappings; embedded sources would sit in every process's heap.
     sourcesContent: false,
     define: {
-      __KRYPTON_PROMPT_SOURCE_VERSION__: JSON.stringify(
-        promptSourceVersion(fileURLToPath(new URL("../", import.meta.url))),
-      ),
-      __KRYPTON_PAGE_RUNTIME__: JSON.stringify(pageRuntime),
-      __KRYPTON_CHART_RUNTIME__: JSON.stringify(chartRuntime),
+      __KRYPTON_PROMPT_SOURCE_VERSION__: JSON.stringify(promptVersion),
+      ...(pageRuntime !== null ? { __KRYPTON_PAGE_RUNTIME__: JSON.stringify(pageRuntime) } : {}),
+      ...(chartRuntime !== null ? { __KRYPTON_CHART_RUNTIME__: JSON.stringify(chartRuntime) } : {}),
     },
     // No "module" condition: resolve externals the way Node will.
     conditions: ["node"],
@@ -67,9 +72,12 @@ export function serverBuildOptions(entry, outfile) {
   };
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  for (const entry of process.argv.slice(2)) {
-    const outfile = path.resolve("dist", path.relative("src", entry).replace(/\.ts$/, ".js"));
-    await build(serverBuildOptions(entry, outfile));
-  }
+if (isCli) {
+  const entries = cliArgs.filter((arg) => arg !== "--no-viewer-runtimes");
+  await Promise.all(
+    entries.map((entry) => {
+      const outfile = path.resolve("dist", path.relative("src", entry).replace(/\.ts$/, ".js"));
+      return build(serverBuildOptions(entry, outfile));
+    }),
+  );
 }

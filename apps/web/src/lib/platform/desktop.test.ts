@@ -50,13 +50,16 @@ describe("window chrome", () => {
     expect(windowChromeKind(desktop("darwin"), { visible: true })).toBe("darwin");
   });
 
+  it.each(["win32", "linux"])(
+    "leaves the native %s frame to Electron when advertised",
+    (platform) => {
+      expect(windowChromeKind({ ...desktop(platform), nativeWindowFrame: true })).toBe("none");
+    },
+  );
+
   it("keeps in-app window-control buttons for older frameless Windows and Linux builds", () => {
     expect(windowChromeKind(desktop("win32"), undefined)).toBe("controls");
     expect(windowChromeKind(desktop("linux"), { visible: false })).toBe("controls");
-  });
-
-  it("leaves the native Windows frame to Electron when advertised", () => {
-    expect(windowChromeKind({ ...desktop("win32"), nativeWindowFrame: true })).toBe("none");
   });
 });
 

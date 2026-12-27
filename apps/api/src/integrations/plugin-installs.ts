@@ -34,16 +34,16 @@ import {
   spaceAvailability,
   withMcpApprovalTransaction,
 } from "@krypton/db";
-import { ORPCError } from "@orpc/server";
 import { getLogger } from "@krypton/logging";
+import { ORPCError } from "@orpc/server";
 import { assertNotInOrganization } from "./mcp-servers.js";
 
-export type PluginInstallOAuthInspection = {
+type PluginInstallOAuthInspection = {
   oauthClientRequired: boolean;
   authorizationServer: string | null;
 };
 
-export type PluginInstallDeps = {
+type PluginInstallDeps = {
   prisma: PrismaClient;
   secrets: SecretStore;
   fetcher?: PluginRepoFetcher;

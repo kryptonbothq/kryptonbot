@@ -211,20 +211,14 @@
   0%,
   100% {
     transform: scale(1);
-    filter: brightness(1);
   }
   50% {
     transform: scale(1.07);
-    filter: brightness(1.12);
   }
 }
 
 .krypton-bot-avatar-picture {
   box-shadow: 0 2px 5px rgb(0 0 0 / 0.5);
-}
-
-.krypton-bot-avatar-ring-working {
-  filter: drop-shadow(0 0 4px var(--status-working));
 }
 
 .krypton-bot-avatar[data-working="true"] .krypton-bot-avatar-picture {
