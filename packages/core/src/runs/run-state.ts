@@ -1,13 +1,22 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 import type { RunStatus, RunTrigger, ThreadMessage } from "@krypton/contracts";
 
+export const LIVE_HELPER_PREFIX = "subagent:";
+export const HELPER_LABELS = {
+  running: "Running",
+  stopped: "Stopped",
+  failed: "Failed",
+  done: "Completed",
+} as const;
+
 /** Only persisted running cards identify independent background helpers. */
 export function isRunningHelperCard(
   message: Pick<ThreadMessage, "id" | "blocks"> | null | undefined,
 ) {
   return (
     !!message &&
-    !message.id.startsWith("subagent:") &&
+    !message.id.startsWith(LIVE_HELPER_PREFIX) &&
+    !message.id.startsWith("progress:") &&
     message.blocks.some((block) => block.kind === "subagent" && block.status === "running")
   );
 }
@@ -246,28 +255,26 @@ export function messageSteersRun(
 }
 
 /**
+ * Krypton fork: turns in the chat that a person's message never waits for. They cannot read it (see
+ * NON_CONVERSATIONAL_RUN_TRIGGERS) and can work for an hour, so the person gets a turn beside them.
+ * The creation intro is not one: it is short, and a second turn would overlap it.
+ */
+export const PERSON_PASSES_RUN_TRIGGERS = [
+  "routine",
+  "webhook",
+  "bot_message",
+] as const satisfies readonly RunTrigger[];
+
+export function personPassesRun(run: { trigger?: string | null }): boolean {
+  return PERSON_PASSES_RUN_TRIGGERS.some((trigger) => trigger === run.trigger);
+}
+
+/**
  * A takeover wait holds only a conversational message it can take as steering. Any other
  * message passes it and gets its own run; the dispatcher then ends a wait the user has not
  * acted on so that run can start. `steerable` is false for messages that would not steer this run
  * (see `messageSteersRun`).
  */
-/**
- * Krypton fork: a routine or another bot's message that has not started its turn. A person's message
- * joining it would wait behind everything ahead of it, so it joins only work under way, or starts
- * its own turn, which goes first.
- */
-export function waitsForFirstTurn(run: {
-  status: string;
-  trigger?: string | null;
-  startedAt: Date | null;
-}): boolean {
-  return (
-    run.status === "queued" &&
-    !run.startedAt &&
-    CHAT_WAITING_RUN_TRIGGERS.some((trigger) => trigger === run.trigger)
-  );
-}
-
 export function messageBypassesTakeoverWait(
   run: { status?: string; trigger?: string | null },
   steerable = true,

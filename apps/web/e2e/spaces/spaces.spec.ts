@@ -1,5 +1,8 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
+
+import type { SpaceNavigation } from "@krypton/contracts";
 import { expect, test } from "@playwright/test";
+
 import {
   captureScreenshot,
   completeOnboarding,
@@ -50,6 +53,13 @@ test("a new space starts empty, is renamed in its settings, and is deleted with 
     {},
   );
   const typo = spaces.find((space) => space.name === "Typo space")!;
+  const navigation = await page.request.post("/rpc/spaces/list", {
+    headers: { "x-krypton-space-id": typo.id },
+    data: { json: {} },
+  });
+  const { json } = (await navigation.json()) as { json: SpaceNavigation };
+  expect(json.current.id).toBe(typo.id);
+  expect(json.spaces.find((space) => space.isDefault)?.bots[0]?.isPrimary).toBe(true);
   const scout = await page.request.post("/rpc/bots/create", {
     headers: { "x-krypton-space-id": typo.id },
     data: { json: { name: "Scout", description: "", notifyOnFinish: true, computerMode: "team" } },
@@ -149,9 +159,9 @@ test("deleting the last bot in a space stays in the app after first use", {
   const stamp = Date.now();
   await signup(page, `spaces-empty-${stamp}@krypton.test`, "password12", "Space Owner");
   await completeOnboarding(page);
-  const [chief] = await rpc<Array<{ id: string }>>(page, "bots/list", {});
-  expect(chief).toBeTruthy();
-  await rpc(page, "bots/archive", { botId: chief!.id });
+  const [firstBot] = await rpc<Array<{ id: string }>>(page, "bots/list", {});
+  expect(firstBot).toBeTruthy();
+  await rpc(page, "bots/archive", { botId: firstBot!.id });
   await page.reload();
   await expect(page).not.toHaveURL(/\/onboarding/);
 
@@ -209,9 +219,9 @@ test("deleting the last bot in a space stays in the app after first use", {
 test("deleting every bot leaves an empty space instead of a new Chief", async ({ page }) => {
   await signup(page, `spaces-cleared-${Date.now()}@krypton.test`, "password12", "Space Owner");
   await completeOnboarding(page);
-  const [chief] = await rpc<Array<{ id: string }>>(page, "bots/list", {});
-  expect(chief).toBeTruthy();
-  await rpc(page, "bots/remove", { botId: chief!.id });
+  const [firstBot] = await rpc<Array<{ id: string }>>(page, "bots/list", {});
+  expect(firstBot).toBeTruthy();
+  await rpc(page, "bots/remove", { botId: firstBot!.id });
   await page.goto("/app");
   await expect(
     page.locator("main").getByRole("button", { name: "New bot", exact: true }),
@@ -228,8 +238,8 @@ test("collapsing a Space hides every section and chat in its sidebar group", asy
 }, testInfo) => {
   await signup(page, `spaces-collapse-${Date.now()}@krypton.test`, "password12", "Space Owner");
   await completeOnboarding(page);
-  const [chief] = await rpc<Array<{ id: string }>>(page, "bots/list", {});
-  await rpc(page, "botSections/create", { botId: chief!.id, name: "Projects" });
+  const [firstBot] = await rpc<Array<{ id: string }>>(page, "bots/list", {});
+  await rpc(page, "botSections/create", { botId: firstBot!.id, name: "Projects" });
   await rpc(page, "bots/create", { name: "Scout", computerMode: "team" });
   await rpc(page, "spaces/create", { name: "Support" });
   const { spaces } = await rpc<{ spaces: Array<{ id: string; name: string; isDefault: boolean }> }>(

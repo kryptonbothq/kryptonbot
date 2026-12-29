@@ -60,6 +60,7 @@ function windowStub(options: { visible?: boolean; minimized?: boolean } = {}) {
     isMinimized: () => minimized,
     show: vi.fn(),
     focus: vi.fn(),
+    setAlwaysOnTop: vi.fn(), // the Windows foreground flip
     webContents: { send: vi.fn() },
   };
 }

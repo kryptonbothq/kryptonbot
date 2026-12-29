@@ -3,6 +3,7 @@ import { ConnectionSetupError } from "@krypton/contracts";
 import { describe, expect, it } from "vitest";
 import { ANTIGRAVITY_CLI_PROVIDER_ID } from "../providers/agent-cli/antigravity/provider-id.js";
 import { KIMI_CODE_CLI_PROVIDER_ID } from "../providers/agent-cli/kimi-code/provider-id.js";
+import { MISTRAL_VIBE_CLI_PROVIDER_ID } from "../providers/agent-cli/mistral-vibe/provider-id.js";
 import { OPENCODE_CLI_PROVIDER_ID } from "../providers/agent-cli/opencode/provider-id.js";
 import { CLAUDE_CODE_PROVIDER_ID } from "../providers/cli-model/claude-code/provider-id.js";
 import { piBuiltinModels } from "../runtime/pi/models/pi-builtin-models.js";
@@ -29,6 +30,7 @@ const outsideCatalog: readonly string[] = [
   OPENCODE_CLI_PROVIDER_ID,
   ANTIGRAVITY_CLI_PROVIDER_ID,
   KIMI_CODE_CLI_PROVIDER_ID,
+  MISTRAL_VIBE_CLI_PROVIDER_ID,
   LOCAL_PROVIDER_ID,
 ];
 

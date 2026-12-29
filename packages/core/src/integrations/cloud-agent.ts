@@ -1,6 +1,17 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 import type { MessageBlock } from "@krypton/contracts";
 
+export const CLOUD_STATUS: Record<
+  Extract<MessageBlock, { kind: "cloud_agent" }>["status"],
+  string
+> = {
+  running: "running",
+  finished: "finished",
+  cancelled: "cancelled",
+  expired: "expired",
+  failed: "failed",
+};
+
 export function cloudAgentHttpsUrl(value: string | null | undefined): string | undefined {
   if (!value) return undefined;
   try {

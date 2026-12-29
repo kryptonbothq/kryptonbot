@@ -5,7 +5,7 @@ import { MEETING_CALENDAR_RETURN_PARAM } from "@krypton/contracts";
 import { meetingDestination, shownBotThreadId } from "@krypton/core";
 import { BotAvatar, Button, cn, GroupAvatar } from "@krypton/ui-web";
 import { useLingui } from "@lingui/react/macro";
-import { Gift, Menu, Monitor, Video } from "lucide-react";
+import { ArrowLeft, Gift, Menu, Monitor, Video } from "lucide-react";
 import type { ReactNode } from "react";
 import { Suspense, useEffect, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
@@ -32,6 +32,7 @@ export function ChatHeader({
   activeSnapshot,
   panelOpen,
   computerOpen,
+  onBack,
   onOpenNavigation,
   onTogglePanel,
   onToggleComputer,
@@ -44,6 +45,7 @@ export function ChatHeader({
   panelOpen: boolean;
   /** Krypton fork hook: the sidebar is open on its Computer tab. */
   computerOpen: boolean;
+  onBack?: () => void;
   onOpenNavigation: () => void;
   onTogglePanel: () => void;
   /** Krypton fork hook: open or close the sidebar on the Computer tab. */
@@ -67,11 +69,15 @@ export function ChatHeader({
           variant="floating"
           size="icon-lg"
           data-navigation-trigger=""
-          aria-label={t`Open navigation`}
-          onClick={onOpenNavigation}
-          className="app-no-drag md:hidden"
+          aria-label={onBack ? t`Back` : t`Open navigation`}
+          onClick={onBack ?? onOpenNavigation}
+          className={onBack ? "app-no-drag" : "app-no-drag md:hidden"}
         >
-          <Menu strokeWidth={1.75} className="size-4" />
+          {onBack ? (
+            <ArrowLeft className="size-4" />
+          ) : (
+            <Menu strokeWidth={1.75} className="size-4" />
+          )}
         </Button>
       </div>
       {/* With no bot or group the chip has nothing to open, so it is left out. */}
@@ -92,6 +98,7 @@ export function ChatHeader({
           ) : active ? (
             <AvatarDownloadMenu name={active.name}>
               <BotAvatar
+                isPrimary={active.isPrimary}
                 avatarSet={active.avatarSet}
                 color={active.color}
                 identity={active.id}
@@ -107,6 +114,9 @@ export function ChatHeader({
                 : active?.name}
             </span>
           </span>
+          {onBack ? (
+            <span className="shrink-0 text-label text-muted-foreground">{t`Thread`}</span>
+          ) : null}
         </Button>
       ) : (
         <div />

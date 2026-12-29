@@ -1,11 +1,12 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
-import { expect, test } from "@playwright/test";
+
 import type { ThreadSnapshot } from "@krypton/contracts";
+import { expect, test } from "@playwright/test";
 import {
   activeBotId,
   captureScreenshot,
   completeOnboarding,
-  createNamedBot,
+  createSpaceBot,
   rpc,
   signup,
 } from "../helpers/helpers";
@@ -68,8 +69,8 @@ test("one group sign-in resolves both bots' requests", async ({ page }, testInfo
   await page.setViewportSize({ width: 1280, height: 900 });
   await signup(page, `group-connect-${Date.now()}@krypton.test`, "password12", "Sample");
   await completeOnboarding(page);
-  const firstBotId = activeBotId(page);
-  const peerId = await createNamedBot(page, "Assistant");
+  const firstBotId = await createSpaceBot(page, "Planner");
+  const peerId = await createSpaceBot(page, "Assistant");
   const group = await rpc<{ id: string }>(page, "groups/create", {
     name: "Team",
     botIds: [firstBotId, peerId],

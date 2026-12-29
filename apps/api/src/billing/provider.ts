@@ -2,6 +2,7 @@
 import type { BillingProvider } from "@krypton/adapter-kit";
 import { BillingEmulator, configuredBillingProviders } from "@krypton/adapters";
 import { isLocalhostOrLoopbackIp } from "@krypton/contracts";
+import { requireBillingConfiguration } from "@krypton/db";
 import type { AppEnv } from "../env.js";
 
 function localBillingProvider(env: AppEnv) {
@@ -14,5 +15,7 @@ function localBillingProvider(env: AppEnv) {
 
 export function billingProviders(env: AppEnv, billingOverride?: BillingProvider) {
   const { stores, web } = configuredBillingProviders(env);
-  return { stores, billingProvider: billingOverride ?? web ?? localBillingProvider(env) };
+  const billingProvider = billingOverride ?? web ?? localBillingProvider(env);
+  requireBillingConfiguration(Boolean(billingProvider || stores.length));
+  return { stores, billingProvider };
 }

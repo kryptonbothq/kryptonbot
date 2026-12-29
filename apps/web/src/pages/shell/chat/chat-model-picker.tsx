@@ -55,6 +55,7 @@ export function ChatModelPicker({
   hint,
   keyShortcuts,
   searchable = false,
+  recommended,
 }: {
   id?: string;
   choices: readonly ChatModelChoice[];
@@ -86,6 +87,8 @@ export function ChatModelPicker({
   keyShortcuts?: string;
   /** Krypton fork: always offer the search box (the composer popover). */
   searchable?: boolean;
+  /** Choices listed first under Recommended, in this order, until a search narrows the list. */
+  recommended?: readonly string[];
 }) {
   const { t } = useLingui();
   const imagesHintId = useId();
@@ -126,6 +129,9 @@ export function ChatModelPicker({
       ),
     [visible, value, expanded],
   );
+  const recommendedChoices = query.trim()
+    ? []
+    : (recommended ?? []).flatMap((key) => choices.find((choice) => choice.key === key) ?? []);
   const visibleConnectProviders = useMemo(
     () => visible.flatMap((row) => (row.connect ? [row.choice] : [])),
     [visible],
@@ -237,6 +243,24 @@ export function ChatModelPicker({
               <CommandEmpty>
                 <Trans>No matching models</Trans>
               </CommandEmpty>
+              {recommendedChoices.length ? (
+                <CommandGroup heading={t`Recommended`}>
+                  {recommendedChoices.map((choice) => (
+                    <CommandItem
+                      key={choice.key}
+                      value={`recommended:${choice.key}`}
+                      data-checked={choice.key === value}
+                      onSelect={() => {
+                        onChange(choice.key);
+                        openChange(false);
+                      }}
+                    >
+                      <ModelMarkIcon mark={modelMark(choice)} className="size-3.5 shrink-0" />
+                      <span className="min-w-0 flex-1 wrap-anywhere">{choice.label}</span>
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              ) : null}
               {sections.map((section) => (
                 <CommandGroup
                   key={section.key}

@@ -282,6 +282,12 @@ export interface KryptonDesktop {
     /** Relying parties this build is associated with for system passkeys (macOS); others fail. */
     rpIds: () => Promise<string[]>;
   };
+  previewReply?: (
+    threadId: string,
+    body: string,
+    kind: "message" | "completion",
+    sound: boolean,
+  ) => Promise<boolean>;
   pointAsk?: KryptonDesktopPointAsk;
   pointAskSettings?: {
     onSetup?: (listener: () => void) => () => void;

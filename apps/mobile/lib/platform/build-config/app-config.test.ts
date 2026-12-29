@@ -118,7 +118,11 @@ describe("mobile app config", () => {
             experimental: {
               ios: {
                 appExtensions: [
-                  { targetName: "KryptonWidgets", bundleIdentifier: `${bundle}.widgets` },
+                  {
+                    targetName: "KryptonWidgets",
+                    bundleIdentifier: `${bundle}.widgets`,
+                    entitlements: { "com.apple.security.application-groups": [`group.${bundle}`] },
+                  },
                   {
                     targetName: "KryptonWatch",
                     bundleIdentifier: `${bundle}.watchkitapp`,
@@ -354,6 +358,18 @@ describe("mobile app config", () => {
     });
   });
 
+  it("carries no upstream update-signing certificate into over-the-air updates", () => {
+    const linked: ExpoConfig = {
+      ...config,
+      extra: { ...config.extra, eas: { projectId: "linked-project" } },
+      updates: { url: "https://u.expo.dev/linked-project" },
+    };
+
+    expect(appConfig(context(linked)).updates).toEqual({
+      url: "https://u.expo.dev/linked-project",
+    });
+  });
+
   it("drops upstream owner when KRYPTON_EXPO_PROJECT_ID is set without KRYPTON_EXPO_OWNER", () => {
     vi.stubEnv("KRYPTON_EXPO_PROJECT_ID", "own-project");
     const upstream: ExpoConfig = {
@@ -531,22 +547,24 @@ describe("mobile app config", () => {
     it("allows Release iOS Simulator and Debug builds without a remote HTTPS API URL", () => {
       vi.stubEnv("EAS_BUILD_PROFILE", undefined);
       vi.stubEnv("GOOGLE_SERVICES_JSON", undefined);
+      // Krypton adds the legal notices to extra; nothing else changes.
+      const withNotices = { ...config, extra: { ...config.extra, legalNotices } };
 
       // Unsigned iOS Simulator CI builds Release with no API URL.
       vi.stubEnv("CONFIGURATION", "Release");
       vi.stubEnv("PLATFORM_NAME", "iphonesimulator");
       vi.stubEnv("EXPO_PUBLIC_API_URL", undefined);
-      expect(appConfig(context(config))).toBe(config);
+      expect(appConfig(context(config))).toEqual(withNotices);
 
       // Local Release simulator benchmarks target a loopback HTTP API.
       vi.stubEnv("EXPO_PUBLIC_API_URL", "http://127.0.0.1:3120");
-      expect(appConfig(context(config))).toBe(config);
+      expect(appConfig(context(config))).toEqual(withNotices);
 
       // Debug builds on physical devices remain open for local development.
       vi.stubEnv("CONFIGURATION", "Debug");
       vi.stubEnv("PLATFORM_NAME", "iphoneos");
       vi.stubEnv("EXPO_PUBLIC_API_URL", undefined);
-      expect(appConfig(context(config))).toBe(config);
+      expect(appConfig(context(config))).toEqual(withNotices);
     });
 
     it("strips iOS extensions for local dev when KRYPTON_IOS_MINIMAL=1 and rejects it on release builds", () => {

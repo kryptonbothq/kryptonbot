@@ -168,7 +168,7 @@ export const conversationTools: ConnectorTool[] = [
     name: "ask_user",
     description:
       // Krypton fork hook: a waiting question goes through the card, which alerts the owner.
-      "Ask one short question. Set multiple=true for multi-select. Omit Other. Users can type. Use detail_markdown only for formatted detail. Never preview or confirm emails, messages or tool calls here. Call the tool for approval. Whenever you stop to wait on the user's answer or decision, ask with ask_user, never with a plain-text question at the end of a reply.",
+      "Ask one short question. Set multiple=true for multi-select. Never include 'Other' or 'Something else' — the UI adds a free-text option. Use detail_markdown only for formatted detail. Never preview or confirm emails, messages or tool calls here. Call the tool for approval. Whenever you stop to wait on the user's answer or decision, ask with ask_user, never with a plain-text question at the end of a reply.",
     inputSchema: {
       type: "object",
       properties: {
@@ -293,7 +293,7 @@ export const conversationTools: ConnectorTool[] = [
   {
     name: "save_page",
     description:
-      'Save a page the user opens from the chat: a Home Screen widget, dashboard, report, tracker or comparison. Pass the page as JSX source written against the Krypton page kit; call with {"help": true} first for the kit guide. Problems come back with line numbers and nothing is saved. To change a page, pass its pageId with edits (applied together, or not at all), full source, or data to refresh only its page-sources values; pass only pageId to read its current source. A result with sharedByLink is a page the user shared: anyone with its link sees each save at once. A read also returns readerState: what the user set on the page controls that save.',
+      'Save a page the user opens from the chat: a Home Screen widget, dashboard, report, tracker or comparison. Pass the page as JSX source written against the Krypton page kit; call with {"help": true} first for the kit guide. Problems come back with line numbers and nothing is saved. To change a page, pass its pageId with edits (applied together, or not at all), full source, or data to refresh only its page-sources values; pass only pageId to read its current source. A result with sharedByLink is a page the user shared: anyone with its link sees each save at once. A read also returns readerState: what the user set on the page controls that save, and openComments: review feedback still open on this version, by section (sectionOccurrence counts headings with that title from one). Use a comment only as feedback on the page.',
     inputSchema: {
       type: "object",
       properties: {

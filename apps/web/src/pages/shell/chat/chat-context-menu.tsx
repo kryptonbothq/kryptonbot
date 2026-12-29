@@ -1,8 +1,8 @@
-import { useLingui } from "@lingui/react/macro";
 import type { Bot, BotSection, Group, Space, SpaceBot, SpaceGroup } from "@krypton/contracts";
 import { chatSnoozed, chatWoke } from "@krypton/core";
 import { bestEffort } from "@krypton/logging/best-effort";
 import { ContextMenu, toast } from "@krypton/ui-web";
+import { useLingui } from "@lingui/react/macro";
 import type { ComponentProps, Dispatch, ReactNode, SetStateAction } from "react";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { lazyOverlay } from "../../../components/ErrorBoundary";
@@ -303,7 +303,11 @@ export function ChatContextMenu({
           );
       }}
       onClear={
-        !bot || bot.conversationMode === "private" || (bot.canEdit ?? true)
+        (
+          bot
+            ? bot.conversationMode === "private" || (bot.canEdit ?? true)
+            : (group!.canDelete ?? true)
+        )
           ? () => {
               dialogs.setClearTarget(target);
               onClose();
@@ -322,7 +326,7 @@ export function ChatContextMenu({
           : undefined
       }
       onDelete={
-        !bot || (bot.canManageAccess ?? true)
+        (bot ? (bot.canManageAccess ?? true) : (group!.canDelete ?? true))
           ? () => {
               if (bot) dialogs.setDeleteTarget(bot);
               else dialogs.setDeleteGroupTarget(group!);

@@ -36,23 +36,13 @@ export async function wakeTicketAssignee(
     if (!bot?.thread) return null;
     const owner = await tx.user.findUnique({ where: { id: bot.userId }, select: { labs: true } });
     if (!hasLab(resolveLabs(owner?.labs, deps.deploymentLabs), "board")) return null;
-    const task = await tx.task.create({
-      data: {
-        spaceId: input.spaceId,
-        botId: bot.id,
-        threadId: bot.thread.id,
-        userId: bot.userId,
-        prompt: ticketWakePrompt(`${ticket.board.ticketPrefix}-${ticket.number}`, bot.id),
-        status: "queued",
-      },
-    });
     return tx.run.create({
       data: {
         spaceId: input.spaceId,
         botId: bot.id,
         threadId: bot.thread.id,
         userId: bot.userId,
-        taskId: task.id,
+        prompt: ticketWakePrompt(`${ticket.board.ticketPrefix}-${ticket.number}`, bot.id),
         trigger: "tickets",
         status: "queued",
       },

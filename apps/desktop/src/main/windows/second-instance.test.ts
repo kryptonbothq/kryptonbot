@@ -306,4 +306,34 @@ describe("desktop deep-link events", () => {
     app.emit("open-url", { preventDefault: vi.fn() }, "krypton://app/bot-1");
     expect(onSsoLink).not.toHaveBeenCalled();
   });
+
+  it("schedules a single relaunch with stripped one-shot args when a second launch arrives mid-quit, except during an update install", () => {
+    const relaunch = vi.fn();
+    const app = Object.assign(new EventEmitter(), { relaunch }) as unknown as EventEmitter &
+      Pick<App, "on" | "relaunch">;
+    const reopen = vi.fn();
+    registerDeepLinkHandlers(app, {
+      initialArgv: ["Krypton.exe", "--point-ask", "krypton://app/old-bot"],
+      isOpening: () => false,
+      reopen,
+      onClosedPageServer: vi.fn(),
+      onSsoLink: vi.fn(),
+    });
+    desktop.quitting = true;
+    desktop.installingUpdate = true;
+    try {
+      app.emit("second-instance", {}, ["Krypton.exe"]);
+      expect(relaunch).not.toHaveBeenCalled();
+
+      desktop.installingUpdate = false;
+      app.emit("second-instance", {}, ["Krypton.exe", "krypton://app/new-bot"]);
+      app.emit("second-instance", {}, ["Krypton.exe"]);
+      expect(relaunch).toHaveBeenCalledOnce();
+      expect(relaunch).toHaveBeenCalledWith({ args: ["krypton://app/new-bot"] });
+      expect(reopen).not.toHaveBeenCalled();
+    } finally {
+      desktop.quitting = false;
+      desktop.installingUpdate = false;
+    }
+  });
 });

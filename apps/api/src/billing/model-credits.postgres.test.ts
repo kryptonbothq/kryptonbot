@@ -1,11 +1,17 @@
 import { BillingPaymentNotCompletedError } from "@krypton/adapter-kit";
 import { BillingEmulator } from "@krypton/adapters";
 import type { Actor } from "@krypton/contracts";
-import { BYOK_TIERS } from "@krypton/contracts";
 import type { PrismaClient } from "@krypton/db";
-import { asSystem, billingAccountForOrganization, createDb } from "@krypton/db";
+import {
+  asSystem,
+  billingAccountForOrganization,
+  billingConfiguration,
+  createDb,
+} from "@krypton/db";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createBillingService, TRIAL_DAYS } from "./billing.js";
+
+const PLANS = billingConfiguration()!.plans;
 
 const dbTests = process.env.VERIFY_DATABASE && process.env.DATABASE_URL ? describe : describe.skip;
 dbTests("model credit billing service", () => {
@@ -79,7 +85,7 @@ dbTests("model credit billing service", () => {
     await expect(service.status(actor)).resolves.toMatchObject({
       access: false,
       funding: null,
-      byokPriceCents: BYOK_TIERS.standard.monthlyPriceCents,
+      byokPriceCents: PLANS.standard.monthlyPriceCents,
       byokFreeUntil: null,
     });
   });

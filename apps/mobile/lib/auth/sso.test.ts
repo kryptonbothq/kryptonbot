@@ -34,34 +34,72 @@ vi.mock("../api/session", () => ({
     response.headers.get("set-cookie")?.match(/session_token=([^;]+)/)?.[1] ?? "",
 }));
 
+const legacyCookie = encodeURIComponent("better-auth.session_token=new-session; Path=/; HttpOnly");
+type Reply = { response: Response; body: unknown };
+let startReply: Reply;
+let socialReply: Reply;
+let sessionUsers: string[];
+
+/** The server's side: the start, sign-in, exchange and session endpoints the flow calls. */
+async function fakeServer(input: unknown, init?: RequestInit): Promise<Reply> {
+  const path = new URL(String(input)).pathname;
+  if (path === "/api/auth/exact-sign-in/start") return startReply;
+  if (path === "/api/auth/exact-sign-in/exchange") {
+    const { code, verifier } = JSON.parse(String(init?.body)) as Record<string, string>;
+    return code === "one-time-code" && verifier === "app-verifier"
+      ? { response: Response.json({}), body: { token: "new-session" } }
+      : { response: new Response(null, { status: 400 }), body: { code: "INVALID_SIGN_IN_CODE" } };
+  }
+  if (path === "/api/auth/get-session")
+    return {
+      response: Response.json({}),
+      body: { user: { id: (sessionUsers.length > 1 ? sessionUsers.shift() : sessionUsers[0])! } },
+    };
+  return socialReply;
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(fetchMobileJson).mockReset();
   vi.mocked(replaceSessionTokenIfCurrent).mockReset().mockResolvedValue(true);
   vi.mocked(currentApiBase).mockReturnValue("https://krypton.example.test");
   vi.mocked(currentSessionGeneration).mockReturnValue(1);
   vi.mocked(clearSpace).mockResolvedValue(true);
-  vi.mocked(fetchMobileJson).mockResolvedValue({
+  startReply = {
     response: Response.json({}),
-    body: { user: { id: "user-1" } },
-  });
-  vi.mocked(fetchMobileJson).mockResolvedValueOnce({
+    body: { verifier: "app-verifier", challenge: "app-challenge" },
+  };
+  socialReply = {
     response: new Response(null, {
       headers: { "set-cookie": "better-auth.oauth_state=encrypted-state; Path=/; HttpOnly" },
     }),
     body: { url: "https://identity.example.test/authorize?state=test-state" },
-  });
+  };
+  sessionUsers = ["user-1"];
+  vi.mocked(fetchMobileJson)
+    .mockReset()
+    .mockImplementation(fakeServer as typeof fetchMobileJson);
   vi.mocked(openInAppAuthSession).mockResolvedValue({
     type: "success",
-    url: `krypton://sign-in?cookie=${encodeURIComponent("better-auth.session_token=new-session; Path=/; HttpOnly")}`,
+    url: "krypton://sign-in?code=one-time-code",
   });
 });
 afterEach(() => vi.restoreAllMocks());
-it("uses the Expo proxy, validates the session, and saves the existing session store", async () => {
+
+const socialBody = () =>
+  JSON.parse(
+    String(
+      vi
+        .mocked(fetchMobileJson)
+        .mock.calls.find(([url]) => String(url).includes("/sign-in/social"))?.[1]?.body,
+    ),
+  ) as Record<string, string>;
+
+it("uses the Expo proxy, exchanges the returned code, and saves the existing session store", async () => {
   await expect(continueWithSso()).resolves.toBe(true);
-  expect(vi.mocked(fetchMobileJson).mock.calls[0]?.[1]?.headers).toMatchObject({
+  expect(vi.mocked(fetchMobileJson).mock.calls[1]?.[1]?.headers).toMatchObject({
     "x-krypton-signup-surface": "ios",
   });
+  expect(socialBody().callbackURL).toBe("krypton://sign-in?challenge=app-challenge");
   const [url, callback] = vi.mocked(openInAppAuthSession).mock.calls[0]!;
   expect(callback).toBe("krypton://sign-in");
   expect(new URL(url).pathname).toBe("/api/auth/expo-authorization-proxy");
@@ -69,13 +107,33 @@ it("uses the Expo proxy, validates the session, and saves the existing session s
   expect(replaceSessionTokenIfCurrent).toHaveBeenCalledWith(1, "new-session");
   expect(clearSpace).toHaveBeenCalledOnce();
 });
+it("ignores a session cookie or someone else's code on the return, since any app can send it", async () => {
+  for (const url of [
+    `krypton://sign-in?cookie=${legacyCookie}`,
+    "krypton://sign-in?code=someone-elses-code",
+  ]) {
+    vi.mocked(openInAppAuthSession).mockResolvedValue({ type: "success", url });
+    await expect(continueWithSso()).rejects.toThrow();
+  }
+  expect(replaceSessionTokenIfCurrent).not.toHaveBeenCalled();
+});
+it("reads the session cookie from a server without the code exchange", async () => {
+  startReply = { response: new Response(null, { status: 404 }), body: {} };
+  vi.mocked(openInAppAuthSession).mockResolvedValue({
+    type: "success",
+    url: `krypton://sign-in?cookie=${legacyCookie}`,
+  });
+  await expect(continueWithSso()).resolves.toBe(true);
+  expect(socialBody().callbackURL).toBe("krypton://sign-in");
+  expect(replaceSessionTokenIfCurrent).toHaveBeenCalledWith(1, "new-session");
+});
 it("does not store a session on cancel", async () => {
   vi.mocked(openInAppAuthSession).mockResolvedValue({ type: "cancel" });
   await expect(continueWithSso()).resolves.toBe(false);
   expect(replaceSessionTokenIfCurrent).not.toHaveBeenCalled();
 });
 it.each([
-  "https://attacker.example.test/?cookie=token",
+  "https://attacker.example.test/?code=one-time-code",
   "krypton://sign-in?error=account_not_linked",
   "krypton://sign-in",
 ])("rejects invalid callbacks", async (url) => {
@@ -96,45 +154,27 @@ it.each(["server", "session"])("drops results when the %s changes", async (chang
     if (changed === "server")
       vi.mocked(currentApiBase).mockReturnValue("https://other.example.test");
     else vi.mocked(currentSessionGeneration).mockReturnValue(2);
-    return {
-      type: "success",
-      url: `krypton://sign-in?cookie=${encodeURIComponent("better-auth.session_token=new-session; Path=/; HttpOnly")}`,
-    };
+    return { type: "success", url: "krypton://sign-in?code=one-time-code" };
   });
   await expect(continueWithSso()).rejects.toThrow();
-  expect(fetchMobileJson).toHaveBeenCalledOnce();
+  expect(fetchMobileJson).toHaveBeenCalledTimes(2);
   expect(clearSpace).not.toHaveBeenCalled();
   expect(replaceSessionTokenIfCurrent).not.toHaveBeenCalled();
 });
 it("requires reauthentication to return the same account", async () => {
-  vi.mocked(fetchMobileJson).mockReset();
-  vi.mocked(fetchMobileJson)
-    .mockResolvedValueOnce({ response: Response.json({}), body: { user: { id: "user-1" } } })
-    .mockResolvedValueOnce({
-      response: Response.json({}),
-      body: { url: "https://identity.example.test/authorize?state=test-state" },
-    })
-    .mockResolvedValueOnce({ response: Response.json({}), body: { user: { id: "other-user" } } });
+  sessionUsers = ["user-1", "other-user"];
   vi.mocked(openInAppAuthSession).mockResolvedValue({
     type: "success",
-    url: `krypton://account?cookie=${encodeURIComponent("better-auth.session_token=new-session; Path=/; HttpOnly")}`,
+    url: "krypton://account?code=one-time-code",
   });
   await expect(continueWithSso("reauthenticate")).rejects.toThrow();
   expect(authHeaders).toHaveBeenCalled();
   expect(replaceSessionTokenIfCurrent).not.toHaveBeenCalled();
 });
 it("keeps unsent messages when reauthentication returns the same account", async () => {
-  vi.mocked(fetchMobileJson).mockReset();
-  vi.mocked(fetchMobileJson)
-    .mockResolvedValueOnce({ response: Response.json({}), body: { user: { id: "user-1" } } })
-    .mockResolvedValueOnce({
-      response: Response.json({}),
-      body: { url: "https://identity.example.test/authorize?state=test-state" },
-    })
-    .mockResolvedValueOnce({ response: Response.json({}), body: { user: { id: "user-1" } } });
   vi.mocked(openInAppAuthSession).mockResolvedValue({
     type: "success",
-    url: `krypton://account?cookie=${encodeURIComponent("better-auth.session_token=new-session; Path=/; HttpOnly")}`,
+    url: "krypton://account?code=one-time-code",
   });
   await expect(continueWithSso("reauthenticate")).resolves.toBe(true);
   // Like a password change: the queue and its cache namespace move to the new token.
@@ -143,17 +183,9 @@ it("keeps unsent messages when reauthentication returns the same account", async
   expect(clearSpace).not.toHaveBeenCalled();
 });
 it("moves unsent messages from the token the reauthentication request carried", async () => {
-  vi.mocked(fetchMobileJson).mockReset();
-  vi.mocked(fetchMobileJson)
-    .mockResolvedValueOnce({ response: Response.json({}), body: { user: { id: "user-1" } } })
-    .mockResolvedValueOnce({
-      response: Response.json({}),
-      body: { url: "https://identity.example.test/authorize?state=test-state" },
-    })
-    .mockResolvedValueOnce({ response: Response.json({}), body: { user: { id: "user-1" } } });
   vi.mocked(openInAppAuthSession).mockResolvedValue({
     type: "success",
-    url: `krypton://account?cookie=${encodeURIComponent("better-auth.session_token=new-session; Path=/; HttpOnly")}`,
+    url: "krypton://account?code=one-time-code",
   });
   // A second read of the session store fails and reads as no session.
   vi.mocked(loadSessionToken).mockResolvedValueOnce("");
@@ -163,10 +195,10 @@ it("moves unsent messages from the token the reauthentication request carried", 
 it("starts authenticated linking without replacing the session", async () => {
   vi.mocked(openInAppAuthSession).mockResolvedValue({ type: "success", url: "krypton://account" });
   await expect(continueWithSso("link")).resolves.toBe(true);
-  expect(vi.mocked(fetchMobileJson).mock.calls[0]?.[0]).toContain("/link-social");
-  expect(vi.mocked(fetchMobileJson).mock.calls[0]?.[1]?.headers).toMatchObject({
-    authorization: "Bearer old-session",
-  });
+  const link = vi
+    .mocked(fetchMobileJson)
+    .mock.calls.find(([url]) => String(url).includes("/link-social"));
+  expect(link?.[1]?.headers).toMatchObject({ authorization: "Bearer old-session" });
   expect(replaceSessionTokenIfCurrent).not.toHaveBeenCalled();
 });
 
@@ -186,22 +218,18 @@ it("explains technical session persistence failures", async () => {
     "Could not save your sign-in on this device. Try again.",
   );
 });
-it("maps an unavailable session endpoint", async () => {
-  vi.mocked(fetchMobileJson).mockResolvedValueOnce({
-    response: new Response(null, { status: 503 }),
-    body: {},
-  });
+it("maps an unavailable server", async () => {
+  socialReply = { response: new Response(null, { status: 503 }), body: {} };
   await expect(continueWithSso()).rejects.toThrow("Could not reach the server");
 });
 it("maps a malformed oauth_state cookie to a friendly error instead of URIError", async () => {
-  vi.mocked(fetchMobileJson).mockReset();
-  vi.mocked(fetchMobileJson).mockResolvedValueOnce({
+  socialReply = {
     response: new Response(null, {
       status: 200,
       headers: { "set-cookie": "better-auth.oauth_state=%ZZ; Path=/" },
     }),
     body: { url: "https://identity.example.test/authorize?state=test-state" },
-  });
+  };
   await expect(continueWithSso()).rejects.toThrow("Could not continue");
   expect(openInAppAuthSession).not.toHaveBeenCalled();
 });
@@ -209,16 +237,18 @@ it("maps a malformed oauth_state cookie to a friendly error instead of URIError"
 // Krypton fork hook: Continue with Google / Apple.
 it("runs Continue with Google through the same auth browser, and Apple links the same way", async () => {
   await expect(continueWithSso("sign-in", "google")).resolves.toBe(true);
-  const [, init] = vi.mocked(fetchMobileJson).mock.calls[0]!;
+  const [, init] = vi
+    .mocked(fetchMobileJson)
+    .mock.calls.find(([url]) => String(url).endsWith("/api/auth/sign-in/social"))!;
   expect(JSON.parse(String(init.body))).toMatchObject({
     provider: "google",
-    callbackURL: "krypton://sign-in",
+    callbackURL: "krypton://sign-in?challenge=app-challenge",
   });
   expect(replaceSessionTokenIfCurrent).toHaveBeenCalledWith(1, "new-session");
-  vi.mocked(fetchMobileJson).mockResolvedValueOnce({
+  socialReply = {
     response: new Response(null),
     body: { url: "https://appleid.apple.com/auth/authorize?state=s" },
-  });
+  };
   vi.mocked(openInAppAuthSession).mockResolvedValue({ type: "success", url: "krypton://account" });
   await expect(continueWithSso("link", "apple")).resolves.toBe(true);
   const [linkUrl, linkInit] = vi.mocked(fetchMobileJson).mock.calls.at(-1)!;

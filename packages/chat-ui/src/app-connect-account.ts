@@ -11,6 +11,30 @@ import {
 } from "@krypton/core";
 import { useEffect, useRef, useState } from "react";
 
+export function accountOptions(
+  app: string,
+  family: readonly Pick<
+    McpServer,
+    "id" | "enabled" | "oauthStatus" | "name" | "organization" | "manageable"
+  >[],
+) {
+  return family
+    .filter(
+      (row) =>
+        row.enabled &&
+        row.oauthStatus === "connected" &&
+        !row.organization &&
+        row.manageable !== false,
+    )
+    .map((row) => {
+      const name = row.name.trim();
+      return {
+        id: row.id,
+        label: name && name.toLowerCase() !== app.trim().toLowerCase() ? name : undefined,
+      };
+    });
+}
+
 export function useAppConnectAccount(
   block: AppConnectBlock,
   endpoint: string,
@@ -62,7 +86,7 @@ export function useAppConnectAccount(
           (row) => row.id === block.accountParentId || row.accountOfId === block.accountParentId,
         ) ?? [])
       : [];
-  const connected = family.filter((row) => row.enabled && row.oauthStatus === "connected");
+  const connected = accountOptions(block.name, family);
   const needsParent = Boolean(block.accountParentId && !boundId && !read?.isSuccess);
   const retryParent =
     needsParent && read && !read.isFetching
@@ -71,7 +95,8 @@ export function useAppConnectAccount(
         }
       : undefined;
   const existing = connected.find((row) => row.id === block.accountParentId);
-  const adding = !accountId && (accountName !== null || !!existing);
+  const canAdd = !accountId && (connected.length > 0 || missingAccount);
+  const adding = canAdd && accountName !== null;
   const canEdit = Boolean(
     (block.accountParentId || accountId) &&
       !missingAccount &&
@@ -79,10 +104,10 @@ export function useAppConnectAccount(
       mcpEndpointRequiresOAuthClient(endpoint),
   );
 
-  function accountRequest(editClient: boolean, signal: AbortSignal, useExisting = false) {
-    const create = adding && !editClient && !useExisting;
+  function accountRequest(editClient: boolean, signal: AbortSignal, selectedId?: string) {
+    const create = adding && !editClient && !selectedId;
     // A deleted child can be replaced. A missing root must never fall back to an endpoint match.
-    const id = create ? block.accountParentId : (created?.id ?? intent?.account?.id);
+    const id = create ? block.accountParentId : (selectedId ?? created?.id ?? intent?.account?.id);
     return {
       card: appCard,
       account:
@@ -94,6 +119,7 @@ export function useAppConnectAccount(
         if (signal.aborted) return;
         if (
           create ||
+          (selectedId && selectedId !== block.accountParentId) ||
           (appCard && !intent.account && !server.organization && server.manageable !== false)
         )
           setCreated(server);
@@ -105,13 +131,13 @@ export function useAppConnectAccount(
     appCard,
     accountName,
     setAccountName,
-    accountId,
     loadingParent: needsParent && !retryParent,
     retryParent,
     existing,
     connected,
     accountTitle: savedAccount?.name ?? created?.name,
     adding,
+    canAdd,
     canEdit,
     showAccountActions: Boolean(
       appCard &&
@@ -182,5 +208,8 @@ export function useOAuthClientSignIn(
     if (controller.signal.aborted) return "cancelled";
     return result;
   }
-  return { saveClient, storedClientId: server.oauthClientId };
+  function cancelSignIn() {
+    attempt.current?.abort();
+  }
+  return { saveClient, cancelSignIn, storedClientId: server.oauthClientId };
 }

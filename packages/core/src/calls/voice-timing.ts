@@ -1,6 +1,9 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import type { VoiceTiming } from "@krypton/contracts";
 
+/** Wait through a natural breath before treating a pause as the end of a spoken turn. */
+export const ENDPOINT_SILENCE_MS = 1_200;
+
 type Milestone = Exclude<keyof VoiceTiming, "mode" | "provider" | "outcome" | "elapsedMs">;
 
 /** One summary per live connection or regular voice turn. All offsets share the same clock. */

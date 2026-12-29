@@ -1,6 +1,6 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 // Audit tracked source plus new source files; generated and ignored outputs are excluded.
@@ -39,7 +39,10 @@ for (const path of new Set(paths)) {
   )
     continue;
   if (residual.test(path)) failures.push(`${path}: residual name in path`);
-  const buffer = readFileSync(new URL(`../${path}`, import.meta.url));
+  const file = new URL(`../${path}`, import.meta.url);
+  // Git lists a link to a folder as a path of its own; what it leads to is listed separately.
+  if (statSync(file).isDirectory()) continue;
+  const buffer = readFileSync(file);
   if (buffer.includes(0)) continue;
   for (const [index, line] of buffer.toString("utf8").split(/\r?\n/).entries()) {
     // Single-character bracket expressions hide literal names in pkill/grep patterns.

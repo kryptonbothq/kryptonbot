@@ -145,7 +145,7 @@ describePostgres("bot email addresses (PostgreSQL)", () => {
           prompt: `Do ${label}.`,
           crons: emailSenders ? [] : ["0 8 * * *"],
           active,
-          emailSenders,
+          subscriptions: emailSenders ? [{ kind: "email", senders: emailSenders }] : [],
         },
       });
     await routine(target.id, "mine", "owner");
@@ -299,7 +299,7 @@ describePostgres("bot email addresses (PostgreSQL)", () => {
         prompt: "Do inbox.",
         crons: [],
         active: true,
-        emailSenders: "owner",
+        subscriptions: [{ kind: "email", senders: "owner" }],
       },
     });
     const unverified = (from: string): InboundEmail => ({
@@ -376,7 +376,7 @@ describePostgres("bot email addresses (PostgreSQL)", () => {
         prompt: "Do inbox.",
         crons: [],
         active: true,
-        emailSenders: "owner",
+        subscriptions: [{ kind: "email", senders: "owner" }],
       },
     });
     const turnPrivate = async () => {

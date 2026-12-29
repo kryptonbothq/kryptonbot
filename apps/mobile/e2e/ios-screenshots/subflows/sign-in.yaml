@@ -4,7 +4,7 @@ appId: bot.krypton.app
 - runFlow: launch-app.yaml
 - runFlow:
     when:
-      visible: "Sign up for Krypton"
+      visible: "Create your account"
     commands:
       - tapOn: "Sign in"
 - extendedWaitUntil:

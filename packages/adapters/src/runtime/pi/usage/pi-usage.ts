@@ -20,6 +20,7 @@ import type {
 import { providerRejection } from "@krypton/core";
 import { getLogger } from "@krypton/logging";
 import { withDataRetentionPayload } from "../../../models/endpoints/data-retention.js";
+import { withCyberAccessProgramPayload } from "../../../models/endpoints/daybreak.js";
 import { withGoogleToolHistory } from "../../../models/endpoints/google-tool-history.js";
 import { openRouterInferenceFetch } from "../../../models/endpoints/openrouter-usage.js";
 import { estimateModelContextTokens } from "../../../models/model-context.js";
@@ -577,30 +578,36 @@ export function observedPiStream(
         // Each guarded reservation covers one HTTP attempt, not hidden SDK retries.
         const historyOptions = withGoogleToolHistory(
           model,
-          withDataRetentionPayload(
+          withCyberAccessProgramPayload(
             model,
-            withChatCompletionsCompatibility(model, {
-              ...options,
-              ...(cacheRetention ? { cacheRetention } : {}),
-              ...(usesAnthropicMarkers(model) && cacheRetention !== "none"
-                ? {
-                    onPayload: async (payload: unknown, target: Model<Api>) => {
-                      const base = (await options?.onPayload?.(payload, target)) ?? payload;
-                      const marked =
-                        model.api === "anthropic-messages" ? markBeforePrompt(base) : base;
-                      const split = markStaticSystemPrefix(marked, hooks?.staticInstructionsLength);
-                      return hooks?.shortTrailingCache
-                        ? downgradeTrailingLongCacheTtl(split)
-                        : split;
-                    },
-                  }
-                : {}),
-              ...(observer ? { maxRetries: 0 } : {}),
-              onResponse: (response, responseModel) => {
-                responseStatus = response.status;
-                return options?.onResponse?.(response, responseModel);
-              },
-            }),
+            withDataRetentionPayload(
+              model,
+              withChatCompletionsCompatibility(model, {
+                ...options,
+                ...(cacheRetention ? { cacheRetention } : {}),
+                ...(usesAnthropicMarkers(model) && cacheRetention !== "none"
+                  ? {
+                      onPayload: async (payload: unknown, target: Model<Api>) => {
+                        const base = (await options?.onPayload?.(payload, target)) ?? payload;
+                        const marked =
+                          model.api === "anthropic-messages" ? markBeforePrompt(base) : base;
+                        const split = markStaticSystemPrefix(
+                          marked,
+                          hooks?.staticInstructionsLength,
+                        );
+                        return hooks?.shortTrailingCache
+                          ? downgradeTrailingLongCacheTtl(split)
+                          : split;
+                      },
+                    }
+                  : {}),
+                ...(observer ? { maxRetries: 0 } : {}),
+                onResponse: (response, responseModel) => {
+                  responseStatus = response.status;
+                  return options?.onResponse?.(response, responseModel);
+                },
+              }),
+            ),
           ),
         );
         // Innermost on the fetch chain, so a rejection records the body exactly as it was sent.

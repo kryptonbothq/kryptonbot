@@ -17,6 +17,11 @@ export const PARTIAL_REPLY_NOTE = automated(
   "This reply was cut off by an error before it was finished.",
 );
 
+/** Krypton fork: follows a request that another turn of the same bot has. */
+export const OTHER_TURN_NOTE = automated(
+  "Another turn of yours has the message above; it may be waiting on the user. Do not do that work or answer it here.",
+);
+
 /** What pi-ai writes before screenshots it moves out of a tool result into a user message. */
 export const TOOL_IMAGES_TEXT = "Attached image(s) from tool result:";
 export const TOOL_IMAGES_LABEL = automated(

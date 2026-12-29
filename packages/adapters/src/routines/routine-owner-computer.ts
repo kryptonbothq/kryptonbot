@@ -41,18 +41,9 @@ export function lockOwnerComputerApproval(tx: Prisma.TransactionClient, userId: 
  * Those runs can leave text the bot's later runs read, so while any is on, no routine of that bot
  * gets its owner's computer.
  */
-function botEventRoutines(botIds: string[]) {
-  return {
-    botId: { in: botIds },
-    OR: [
-      { subscriptions: { array_contains: [{ kind: "event" }] } },
-      { subscriptions: { array_contains: [{ kind: "app" }] } },
-      { webhookEnabled: true },
-      { githubEnabled: true },
-      { messageProvider: { not: null } },
-      { emailSenders: { not: null } },
-    ],
-  };
+function botEventRoutines(botIds: string[]): Prisma.RoutineWhereInput {
+  // Every subscription is an outside event, so any at all counts, kinds added later included.
+  return { botId: { in: botIds }, NOT: { subscriptions: { equals: [] } } };
 }
 
 /**
@@ -147,7 +138,7 @@ export async function routineRunUsesOwnerComputer(
   });
   if (!routine?.computerPromptHash) return false;
   const [task, eventRoutines, thread] = await Promise.all([
-    prisma.task.findUnique({ where: { id: run.taskId }, select: { prompt: true } }),
+    prisma.run.findUnique({ where: { taskId: run.taskId }, select: { prompt: true } }),
     botsWithEventRoutines(prisma, [run.botId]),
     prisma.thread.findUnique({ where: { id: run.threadId }, select: { groupId: true } }),
   ]);

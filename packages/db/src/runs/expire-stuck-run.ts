@@ -2,7 +2,7 @@
 import type { RealtimeFanout } from "@krypton/adapter-kit";
 import type { MessageBlock } from "@krypton/contracts";
 import type { ExpirableWaitStatus } from "@krypton/core";
-import { ACTIVE_RUN_STATUSES, stuckWorkStatusMessage, waitExpireAfterMs } from "@krypton/core";
+import { stuckWorkStatusMessage, waitExpireAfterMs } from "@krypton/core";
 import { expireComputerExecutionLeases } from "../computers/computers.js";
 import type { Prisma, PrismaClient } from "../database/client.js";
 import { TransactionConflictError, withTransactionRetry } from "../database/transaction-retry.js";
@@ -110,23 +110,8 @@ export async function expireStuckRun(
 
   const run = await tx.run.findUniqueOrThrow({
     where: { id: input.runId },
-    select: { spaceId: true, threadId: true, botId: true, taskId: true },
+    select: { spaceId: true, threadId: true, botId: true },
   });
-  const sibling = await tx.run.findFirst({
-    where: {
-      taskId: run.taskId,
-      id: { not: input.runId },
-      status: { in: [...ACTIVE_RUN_STATUSES] },
-    },
-    select: { id: true },
-  });
-  if (!sibling) {
-    await tx.task.updateMany({
-      where: { id: run.taskId },
-      data: { status: "cancelled" },
-    });
-  }
-
   const text = stuckWorkStatusMessage(input.status);
   const blocks: MessageBlock[] = [{ kind: "meta", text }];
   // This notice belongs to the transcript even when the cancelled run is hidden.

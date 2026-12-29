@@ -1,7 +1,7 @@
-// Krypton fork test, October 2026: with KRYPTON_BYOK_FEE_ENABLED unset, own-key use is free and unlimited.
+// Krypton fork test, October 2026: without a BILLING_CONFIGURATION, own-key use is free and unlimited.
 import type { Actor } from "@krypton/contracts";
 import type { PrismaClient } from "@krypton/db";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The test setup turns upstream's fee on for upstream's suites (and may already have loaded the
 // modules), so load fresh copies with the Krypton default: the variable unset.
@@ -28,6 +28,10 @@ let mods: Awaited<ReturnType<typeof loadWithoutFee>>;
 beforeAll(async () => {
   mods = await loadWithoutFee();
 }, 180_000);
+// The test setup sells test plans; Krypton sells no own-key plan.
+beforeEach(() => {
+  vi.stubEnv("BILLING_CONFIGURATION", undefined);
+});
 
 describe("own-key fee is off by default", () => {
   it("has no price and never gates own-key access", () => {
@@ -43,8 +47,7 @@ describe("own-key fee is off by default", () => {
   });
 });
 
-const dbTests =
-  process.env.VERIFY_DATABASE && process.env.DATABASE_URL ? describe : describe.skip;
+const dbTests = process.env.VERIFY_DATABASE && process.env.DATABASE_URL ? describe : describe.skip;
 dbTests("own-key plan without the fee", () => {
   const stamp = `${process.pid}-${Date.now()}`;
   const userId = `kbyok-owner-${stamp}`,

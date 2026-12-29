@@ -13,6 +13,7 @@ import {
   ThirdPartyConnectorEmulator,
 } from "@krypton/adapters";
 import { createDb } from "@krypton/db";
+import { TEST_BILLING_CONFIGURATION } from "../billing-configuration.js";
 import { disposableDatabaseEnv } from "../cli/postgres.js";
 import { createModelConnectionFixtureFetch } from "../model-connection-fixture.js";
 import { PluginMarketplaceFixture } from "../plugin-marketplace-fixture.js";
@@ -51,6 +52,8 @@ export async function startIosScreenshotBackend(input: {
     SIGNUPS_ENABLED: "true",
     SIGNUP_ALLOWLIST: "",
     PAYMENT_WALLET_PROVIDER: "emulator",
+    // The emulator bills, so it needs plans to sell.
+    BILLING_CONFIGURATION: JSON.stringify(TEST_BILLING_CONFIGURATION),
     LOG_LEVEL: "warn",
     CI: "1",
   });

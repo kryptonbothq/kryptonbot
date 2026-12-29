@@ -1,6 +1,8 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
-import { useLingui } from "@lingui/react/macro";
+
 import type { ActionAutoReviewSettings, ApprovalMode } from "@krypton/contracts";
+import { effectiveAwayMode, nextAwayModeForModeChange } from "@krypton/core";
+import { useLingui } from "@lingui/react/macro";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Alert } from "react-native";
@@ -14,6 +16,7 @@ export type ApprovalSettings = {
   loadError: string | null;
   pending: boolean;
   setMode: (mode: ApprovalMode) => Promise<void>;
+  setAwayMode: (awayMode: ApprovalMode) => Promise<void>;
   retry: () => void;
 };
 
@@ -74,16 +77,19 @@ export function useApprovalSettings(target: SettingsTarget, enabled = true): App
     }, [attempt, enabled, rpc, scope, t]),
   );
 
-  async function setMode(mode: ApprovalMode) {
-    if (!settings || saving.current || mode === settings.mode) return;
+  async function savePreference(
+    patch: { mode?: ApprovalMode; awayMode?: ApprovalMode },
+    optimistic: ActionAutoReviewSettings,
+  ) {
+    if (!settings || saving.current) return;
     const previous = settings;
     const resetsAtSave = resets.current;
     saves.current += 1;
     saving.current = true;
     setPending(true);
-    setSettings({ ...previous, mode });
+    setSettings(optimistic);
     try {
-      const saved = await rpc("autoReview/set", { scope, mode });
+      const saved = await rpc("autoReview/set", { scope, ...patch });
       if (resets.current === resetsAtSave) setSettings(saved);
     } catch (err) {
       if (resets.current === resetsAtSave) setSettings(previous);
@@ -100,10 +106,28 @@ export function useApprovalSettings(target: SettingsTarget, enabled = true): App
     }
   }
 
+  async function setMode(mode: ApprovalMode) {
+    if (!settings || saving.current || mode === settings.mode) return;
+    const awayMode = nextAwayModeForModeChange(
+      settings.mode,
+      settings.awayMode,
+      mode,
+      settings.checkerAvailable,
+    );
+    await savePreference({ mode, awayMode }, { ...settings, mode, awayMode });
+  }
+
+  async function setAwayMode(awayMode: ApprovalMode) {
+    if (!settings || saving.current) return;
+    const currentAway = effectiveAwayMode(settings.mode, settings.awayMode);
+    if (awayMode === currentAway) return;
+    await savePreference({ awayMode }, { ...settings, awayMode });
+  }
+
   const retry = () => {
     setLoadError(null);
     setAttempt((count) => count + 1);
   };
 
-  return { settings, ruleCount, loadError, pending, setMode, retry };
+  return { settings, ruleCount, loadError, pending, setMode, setAwayMode, retry };
 }

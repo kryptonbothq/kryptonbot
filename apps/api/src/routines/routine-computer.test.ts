@@ -45,6 +45,7 @@ function harness({
     notify: false,
     inChat,
     webhookEnabled,
+    subscriptions: webhookEnabled ? [{ kind: "webhook" }] : [],
     githubEnabled: false,
     messageProvider: null,
     emailSenders: null,
@@ -102,8 +103,8 @@ function harness({
     routine: {
       findFirst: vi.fn(async () => ({ ...row })),
       // The view also lists the bot's routines that outside events start.
-      findMany: vi.fn(async ({ where }: { where: { OR?: unknown } }) =>
-        where.OR
+      findMany: vi.fn(async ({ where }: { where: { NOT?: unknown } }) =>
+        where.NOT
           ? Array.from({ length: events.count + (row.webhookEnabled ? 1 : 0) }, () => ({
               botId: "bot-1",
             }))

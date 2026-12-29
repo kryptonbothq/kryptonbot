@@ -1,11 +1,18 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { randomUUID } from "node:crypto";
 import type { BackgroundJob, RealtimeFanout } from "@krypton/adapter-kit";
-import { createDb, createThreadEvents, runAsSystem, storedMessageBlocks } from "@krypton/db";
+import {
+  createDb,
+  createThreadEvents,
+  currentDbContext,
+  runAsSystem,
+  storedMessageBlocks,
+} from "@krypton/db";
 import { vi } from "vitest";
 import { TelephonyEmulator } from "../providers/telephony/emulator/telephony-emulator.js";
 import { phoneCallBlock, phoneCallCardNonce } from "./phone-call-cards.js";
-import type { PlaceCallInput, PlaceCallRun, TelephonyLimits } from "./phone-call-service.js";
+import type { PlaceCallInput } from "./phone-call-request.js";
+import type { PlaceCallRun, TelephonyLimits } from "./phone-call-service.js";
 import { PhoneCallService } from "./phone-call-service.js";
 
 export const postgresOnly = Boolean(
@@ -23,7 +30,11 @@ export const CALLER_NAME = "Call tester";
 
 export function fakeJobs() {
   return {
-    enqueue: vi.fn(async (_job: BackgroundJob) => undefined),
+    enqueue: vi.fn(async (job: BackgroundJob) => {
+      if (job.name === "run.continue" && !currentDbContext()) {
+        throw new Error("run.continue enqueued outside runAsTenant/runAsSystem");
+      }
+    }),
     enqueueIn: vi.fn(async () => undefined),
     enqueueManyIn: vi.fn(async () => undefined),
     cancelIn: vi.fn(async () => undefined),
@@ -75,16 +86,13 @@ export function phoneCallFixture() {
         include: { thread: true },
       });
       const threadId = bot.thread!.id;
-      const task = await prismaOf().task.create({
-        data: { spaceId, userId, botId: bot.id, threadId, prompt: "Call", status: "running" },
-      });
       const run = await prismaOf().run.create({
         data: {
           spaceId,
           userId,
           botId: bot.id,
           threadId,
-          taskId: task.id,
+          prompt: "Call",
           status: "running",
           trigger: "user_message",
         },

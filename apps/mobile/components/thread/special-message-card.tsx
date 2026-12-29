@@ -1,8 +1,8 @@
-import { useLingui } from "@lingui/react/macro";
 import { ChatMarkdown, useNativeLinkConfirm } from "@krypton/chat-ui/native";
-import type { MessageBlock } from "@krypton/contracts";
+import type { MessageBlock, RpcInput } from "@krypton/contracts";
 import { cloudAgentHttpsUrl, helperCardState, displayName as safeDisplayName } from "@krypton/core";
 import { typeScale } from "@krypton/ui-tokens";
+import { useLingui } from "@lingui/react/macro";
 import { useEffect, useRef, useState } from "react";
 import type { ViewInstance } from "react-native";
 import { ActivityIndicator, Alert, Pressable, Text, View } from "react-native";
@@ -53,7 +53,7 @@ type SpecialMessageCardProps = {
   onHelperToggle?: MessageRowActions["helperToggle"];
   userBubble?: UserBubble;
   /** A background helper's card: the bot chat and card message that Stop names. */
-  stopHelper?: { botId: string; messageId: string };
+  stopHelper?: RpcInput<"threads/stopHelper">;
 };
 
 function HelperMessageCard({

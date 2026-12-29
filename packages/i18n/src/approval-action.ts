@@ -1,7 +1,11 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 
 import type { ActionApprovalRule, ToolApprovalValue } from "@krypton/contracts";
-import { ALWAYS_ALLOW_BATCH_LABEL, ANY_SITE_RULE_VALUE } from "@krypton/contracts";
+import {
+  ALWAYS_ALLOW_BATCH_LABEL,
+  ALWAYS_ALLOW_COMMANDS_LABEL,
+  ANY_SITE_RULE_VALUE,
+} from "@krypton/contracts";
 import type { AppPermissionTool } from "@krypton/core";
 import {
   approvalRuleLabel,
@@ -17,6 +21,8 @@ export function alwaysAllowActionLabel(label: string, site?: string): string {
   if (label === "Allow recipients for this bot") return t`Allow recipients for this bot`;
   if (site) return t`Always allow`;
   if (label === ALWAYS_ALLOW_BATCH_LABEL) return t`Always allow these tools`;
+  if (label === ALWAYS_ALLOW_COMMANDS_LABEL) return t`Always allow these commands`;
+  if (label.startsWith("Always allow ") && label !== "Always allow this tool") return label;
   return t`Always allow this tool`;
 }
 
@@ -69,11 +75,13 @@ export function appToolPermissions(
   };
   const { reads, other } = groupAppPermissionTools(tools);
   return {
-    options: appToolPermissionChoices(permissions.data?.mode).map(({ permission, disabled }) => ({
-      value: permission,
-      label: labels[permission],
-      disabled,
-    })),
+    options: appToolPermissionChoices(permissions.data?.mode, permissions.data?.awayMode).map(
+      ({ permission, disabled }) => ({
+        value: permission,
+        label: labels[permission],
+        disabled,
+      }),
+    ),
     groups: [
       { key: "reads" as const, title: t`Reads`, tools: reads },
       { key: "other" as const, title: t`Other actions`, tools: other },

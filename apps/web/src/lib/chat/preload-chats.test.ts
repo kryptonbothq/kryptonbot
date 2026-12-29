@@ -101,6 +101,9 @@ describe("preload-chats", () => {
       snap({ botId: "bot-cached" }),
     );
 
+    const extraTargets = Array.from({ length: PRELOADED_CHATS }, (_, index) => ({
+      botId: `bot-${index + 1}`,
+    }));
     const completed = await preloadTopChats({
       queries,
       rpc,
@@ -108,9 +111,7 @@ describe("preload-chats", () => {
         { botId: "bot-cached" },
         { botId: "bot-pinned" },
         { groupId: "group-pinned" },
-        { botId: "bot-1" },
-        { botId: "bot-2" },
-        { botId: "bot-3" },
+        ...extraTargets,
       ],
       signal: new AbortController().signal,
     });
@@ -119,8 +120,7 @@ describe("preload-chats", () => {
     expect(fetched).toEqual([
       { botId: "bot-pinned" },
       { groupId: "group-pinned" },
-      { botId: "bot-1" },
-      { botId: "bot-2" },
+      ...extraTargets.slice(0, PRELOADED_CHATS - 2),
     ]);
     expect(fetched).toHaveLength(PRELOADED_CHATS);
   });

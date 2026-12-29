@@ -1057,7 +1057,8 @@ it("asks for the current password, shows a failed delete, and signs out after a 
   await view.type("Current password", "hunter2");
   await view.press("Delete");
   expect(deleteAccount).toHaveBeenCalledWith("hunter2");
-  expect(view.alert()).toBe("Could not delete account");
+  // The server's own words are shown when it sends any.
+  expect(view.alert()).toBe("wrong password");
   expect(replaceWithSignIn).not.toHaveBeenCalled();
 
   await view.type("Current password", "correct horse");
@@ -1665,11 +1666,13 @@ it("shows the Server row in Account only when another server is saved or active"
 it("blocks sign-out during a pending server switch and skips dismissing if Account loses focus", async () => {
   const custom = "https://custom.example.test";
   const save = deferred<{ ok: true }>();
-  const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-    new Response(JSON.stringify({ json: { ok: true } }), {
-      status: 200,
-      headers: { "content-type": "application/json" },
-    }),
+  // A fresh response per request: the screen fetches too, and a body reads only once.
+  const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(
+    async () =>
+      new Response(JSON.stringify({ json: { ok: true } }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
   );
   account.saveApiBase.mockReset();
   account.saveApiBase.mockImplementationOnce(() => save.promise);

@@ -1,7 +1,7 @@
-import { useLingui } from "@lingui/react/macro";
 import type { RunActivityRow } from "@krypton/contracts";
 import { activitySections } from "@krypton/core";
 import { activityBrowserRouteLabel, activityPreview, runStatusLabel } from "@krypton/i18n/activity";
+import { useLingui } from "@lingui/react/macro";
 import type { Href } from "expo-router";
 import type { ReactElement, ReactNode } from "react";
 import { useMemo } from "react";
@@ -177,6 +177,7 @@ export function ActivitySection({
                   <BotAvatar
                     identity={bot.id}
                     color={bot.color}
+                    isPrimary={bot.isPrimary}
                     avatarSet={bot.avatarSet}
                     motion="lazy"
                   />

@@ -18,6 +18,7 @@ import {
   WebContentsView,
 } from "electron";
 import { attachLoadingSplash } from "../../loading-splash.js";
+import { closesToTray } from "../../tray.js";
 import {
   mcpLoopbackRefusalFrom,
   mcpOAuthCallbackFrom,
@@ -27,6 +28,7 @@ import { appWindowTargets, desktop, loadingSplashes } from "../desktop-state.js"
 import { t, withDetail } from "../i18n.js";
 import { handleIpc } from "../ipc/ipc.js";
 import { macAppsHelperPath } from "../mac-apps/mac-apps-ipc.js";
+import { miniChatBinary } from "../mini-chat/helper.js";
 import { PAGE_APPS_ARGUMENT, pageAppsSupported } from "../page-apps/page-apps-support.js";
 import { installServerHeaders } from "../setup/server-request-headers.js";
 import {
@@ -72,7 +74,6 @@ import {
   isRendererAssetMiss,
 } from "./renderer-assets.js";
 import { installRendererRecovery } from "./renderer-recovery.js";
-import { closesToTray } from "../../tray.js";
 import {
   hasOtherServerWindow,
   openServerUrls,
@@ -306,7 +307,12 @@ export async function resolveSessionForTarget(targetUrl: string) {
     if (writeFlag) await writeFile(flag, new Date().toISOString(), "utf8");
     if (clearFlag) await unlink(flag);
     // Fresh origin on its own partition: remember it so later launches skip the legacy probe.
-    if (choice === "partition" && !partitionUsed && !chosen.clearFlag && (partitionHeldCookies || probeAbsent)) {
+    if (
+      choice === "partition" &&
+      !partitionUsed &&
+      !chosen.clearFlag &&
+      (partitionHeldCookies || probeAbsent)
+    ) {
       await writeFile(isolatedPartitionFlag(partition), new Date().toISOString(), "utf8");
     }
   } catch {
@@ -388,10 +394,9 @@ async function defaultSessionHasOriginData(
     return deadline.signal.aborted || probe.isDestroyed() ? "unknown" : "refused";
   } finally {
     deadline.dispose();
-    if (!probe.isDestroyed()) {
-      probe.webContents.stop();
-      probe.destroy();
-    }
+    // Destroying the window cancels pending loads. Calling stop() first can crash
+    // Electron on macOS while a redirected navigation is failing.
+    if (!probe.isDestroyed()) probe.destroy();
     desktop.liveProbeWindows--;
   }
 }
@@ -529,6 +534,7 @@ export function createWindow(
       ? ["--krypton-mac-apps"]
       : []),
     ...(DESKTOP_PUSH_BUILD ? ["--krypton-desktop-push"] : []),
+    ...(miniChatBinary() ? ["--krypton-mini-chat"] : []),
     ...(pageAppsSupported() ? [PAGE_APPS_ARGUMENT] : []),
     ...(ssoBrowserSupported() ? [SSO_BROWSER_ARGUMENT] : []),
   ];

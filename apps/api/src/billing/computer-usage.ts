@@ -1,10 +1,6 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import type { RealtimeFanout, SandboxProvider } from "@krypton/adapter-kit";
-import {
-  sandboxDisplayedHourMicros,
-  sandboxHourlyCostMicros,
-  sandboxKindsWhere,
-} from "@krypton/adapters";
+import { sandboxDisplayedHourMicros, sandboxKindsWhere } from "@krypton/adapters";
 import type { Actor, ComputerSize, ComputerSizeSetting, SettingsScope } from "@krypton/contracts";
 import { ComputerSizeSchema } from "@krypton/contracts";
 import { ClientError } from "@krypton/core";
@@ -13,11 +9,10 @@ import {
   allowedComputerSizes,
   COMPUTER_SIZE_PLAN_SELECT,
   chosenComputerSize,
+  computerChargesThisPeriod,
   effectiveComputerSize,
   publishOrganizationChange,
   runAsSystem,
-  sandboxAllowancePlan,
-  sandboxRunHoursByComputer,
 } from "@krypton/db";
 import { getLogger } from "@krypton/logging";
 
@@ -253,18 +248,15 @@ export async function readComputerUsage(
   organizationId: string,
   spaceId: string,
 ) {
-  const now = new Date();
-  const plan = await sandboxAllowancePlan(prisma, organizationId, now);
-  if (!plan) return { computers: [], otherHours: 0 };
-
-  const runs = await sandboxRunHoursByComputer(prisma, organizationId, plan.since, now);
-  const hoursByComputer = new Map<string, number>();
   const unit = sandboxDisplayedHourMicros(sandbox);
-  for (const run of runs) {
-    const { computerId, hours } = run;
-    const used = (hours * sandboxHourlyCostMicros(sandbox, run)) / unit;
-    if (used > 0) hoursByComputer.set(computerId, (hoursByComputer.get(computerId) ?? 0) + used);
-  }
+  if (unit <= 0) return { computers: [], otherHours: 0 };
+  // Charges span the organization's Spaces; only computers in the current one are named.
+  const charges = await runAsSystem("computer charges across an organization's Spaces", () =>
+    computerChargesThisPeriod(prisma, organizationId),
+  );
+  const hoursByComputer = new Map<string, number>();
+  for (const [computerId, micros] of charges)
+    if (micros > 0) hoursByComputer.set(computerId, micros / unit);
   const visible = await prisma.computer.findMany({
     where: { id: { in: [...hoursByComputer.keys()] }, spaceId },
     select: {
@@ -292,7 +284,6 @@ export async function readComputerUsage(
           hours,
         };
   });
-  // The allowance spans the organization. Only name computers in the current Space.
   return {
     computers: computers.sort((a, b) => b.hours - a.hours),
     otherHours: [...hoursByComputer.values()].reduce((sum, hours) => sum + hours, 0),

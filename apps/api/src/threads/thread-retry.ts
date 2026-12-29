@@ -1,7 +1,13 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import type { JobPublisher } from "@krypton/adapter-kit";
 import type { Actor } from "@krypton/contracts";
-import { ACTIVE_RUN_STATUSES, ClientError, canRetryRun } from "@krypton/core";
+import {
+  ACTIVE_RUN_STATUSES,
+  BACKGROUND_RUN_TRIGGERS,
+  ClientError,
+  canRetryRun,
+  PERSON_PASSES_RUN_TRIGGERS,
+} from "@krypton/core";
 import type { Prisma, PrismaClient, ThreadEvents } from "@krypton/db";
 import {
   appendEventInTransaction,
@@ -79,7 +85,17 @@ export async function findRetryableReplySource(
   const [newerMessage, busyRun] = await Promise.all([
     findNewerReplyInput(tx, { threadId, afterSeq: source.seq }),
     tx.run.findFirst({
-      where: { threadId, botId, status: { in: [...ACTIVE_RUN_STATUSES] } },
+      where: {
+        threadId,
+        botId,
+        status: { in: [...ACTIVE_RUN_STATUSES] },
+        // Krypton fork: a person's turn runs beside these, so its retry does too. A question of
+        // theirs still comes first.
+        OR: [
+          { status: "waiting_input" },
+          { trigger: { notIn: [...PERSON_PASSES_RUN_TRIGGERS, ...BACKGROUND_RUN_TRIGGERS] } },
+        ],
+      },
       select: { id: true },
     }),
   ]);
@@ -122,9 +138,7 @@ export async function retryThreadRun(
       }
       const failed = await tx.run.findFirst({
         where: { id: runId, spaceId: actor.spaceId, threadId: target.threadId },
-        include: {
-          task: { select: { prompt: true } },
-        },
+        omit: { prompt: false },
       });
       if (!failed) throw new IsolationError();
       const botId = failed.botId;
@@ -136,22 +150,12 @@ export async function retryThreadRun(
       if (target.kind === "bot") {
         await assertTeachingSendAllowed(tx, actor, botId);
       }
-      const task = await tx.task.create({
-        data: {
-          spaceId: actor.spaceId,
-          botId,
-          threadId: target.threadId,
-          userId: actor.userId,
-          prompt: failed.task.prompt,
-          status: "queued",
-        },
-      });
       const run = await tx.run.create({
         data: {
           spaceId: actor.spaceId,
           botId,
           threadId: target.threadId,
-          taskId: task.id,
+          prompt: failed.prompt,
           userId: actor.userId,
           status: "queued",
           trigger: failed.trigger,

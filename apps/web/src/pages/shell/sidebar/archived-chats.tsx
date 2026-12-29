@@ -44,7 +44,8 @@ export function ArchivedChats({
     name: string,
     avatar: ReactNode,
     restore: () => Promise<unknown>,
-    remove: () => void,
+    /** Absent when the viewer may restore the chat but not delete it. */
+    remove: (() => void) | undefined,
     canManage = true,
   ) => {
     const onRestore = async () => {
@@ -90,10 +91,12 @@ export function ArchivedChats({
               <ArchiveRestore />
               <Trans>Restore</Trans>
             </ContextMenuItem>
-            <ContextMenuItem variant="destructive" onClick={remove}>
-              <Trash2 />
-              <Trans>Delete</Trans>
-            </ContextMenuItem>
+            {remove ? (
+              <ContextMenuItem variant="destructive" onClick={remove}>
+                <Trash2 />
+                <Trans>Delete</Trans>
+              </ContextMenuItem>
+            ) : null}
           </ContextMenuContent>
         ) : null}
       </ContextMenu>
@@ -109,6 +112,7 @@ export function ArchivedChats({
           `bot:${bot.id}`,
           bot.name,
           <BotAvatar
+            isPrimary={bot.isPrimary}
             avatarSet={bot.avatarSet}
             color={bot.color}
             identity={bot.id}
@@ -126,7 +130,7 @@ export function ArchivedChats({
           group.name,
           <GroupAvatar members={group.members} size={28} />,
           () => rpc.groups.restore({ groupId: group.id }),
-          () => setDeleteGroupTarget(group),
+          (group.canDelete ?? true) ? () => setDeleteGroupTarget(group) : undefined,
         ),
       )}
     </SidebarShelf>

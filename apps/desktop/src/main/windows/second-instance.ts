@@ -3,6 +3,7 @@ import { desktop, POINT_ASK_ARGUMENT } from "../desktop-state.js";
 import { sessionPartitionForServerUrl } from "../setup/setup-config.js";
 import type { ParsedDeepLink, ParsedMcpOAuthLink, ParsedSsoLink } from "./deep-link.js";
 import {
+  DEEP_LINK_SCHEME,
   extractDeepLinkFromArgv,
   extractMcpOAuthLinkFromArgv,
   extractSsoLinkFromArgv,
@@ -41,7 +42,7 @@ export function revealSecondInstanceWindow(
 
 /** Listen before Electron is ready so macOS can deliver cold-start links. */
 export function registerDeepLinkHandlers(
-  app: Pick<App, "on">,
+  app: Pick<App, "on"> & Partial<Pick<App, "relaunch">>,
   {
     initialArgv,
     isOpening,
@@ -62,6 +63,7 @@ export function registerDeepLinkHandlers(
 ) {
   let pending = extractDeepLinkFromArgv(initialArgv);
   let startupReady = false;
+  let relaunchScheduled = false;
   let ask = initialArgv.includes(POINT_ASK_ARGUMENT);
   let pointAsk: (() => void) | undefined;
 
@@ -104,8 +106,25 @@ export function registerDeepLinkHandlers(
     return true;
   }
 
-  function receive(link: ParsedDeepLink | null) {
-    if (desktop.quitting) return;
+  function relaunchWhileQuitting(incomingArg?: string) {
+    if (relaunchScheduled || desktop.installingUpdate || desktop.desktopUpdater?.isInstalling())
+      return;
+    relaunchScheduled = true;
+    const args = initialArgv
+      .slice(1)
+      .filter(
+        (arg) =>
+          arg !== POINT_ASK_ARGUMENT && !arg.toLowerCase().startsWith(`${DEEP_LINK_SCHEME}:`),
+      );
+    if (incomingArg) args.push(incomingArg);
+    app.relaunch?.({ args });
+  }
+
+  function receive(link: ParsedDeepLink | null, rawLink?: string) {
+    if (desktop.quitting) {
+      relaunchWhileQuitting(rawLink);
+      return;
+    }
     if (link?.pageServer) {
       pending = link;
       applyPending();
@@ -122,13 +141,20 @@ export function registerDeepLinkHandlers(
   }
 
   app.on("second-instance", (_event, argv) => {
-    if (argv.includes(POINT_ASK_ARGUMENT)) return activatePointAsk();
+    if (argv.includes(POINT_ASK_ARGUMENT)) {
+      if (desktop.quitting) relaunchWhileQuitting(POINT_ASK_ARGUMENT);
+      else activatePointAsk();
+      return;
+    }
     const sso = extractSsoLinkFromArgv(argv);
     if (sso !== null) returnSso(sso);
     else {
       const mcpOAuth = extractMcpOAuthLinkFromArgv(argv);
       if (mcpOAuth !== null) returnMcpOAuth(mcpOAuth);
-      else receive(extractDeepLinkFromArgv(argv));
+      else {
+        const rawLink = argv.findLast((arg) => parseDeepLink(arg) !== null);
+        receive(rawLink ? parseDeepLink(rawLink) : null, rawLink);
+      }
     }
   });
   app.on("open-url", (event, url) => {
@@ -152,7 +178,7 @@ export function registerDeepLinkHandlers(
     const link = parseDeepLink(url);
     if (link === null) return;
     event.preventDefault();
-    receive(link);
+    receive(link, url);
   });
   return {
     activatePointAsk,

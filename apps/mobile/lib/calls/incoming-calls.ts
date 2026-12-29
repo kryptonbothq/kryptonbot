@@ -1,5 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { t } from "@lingui/core/macro";
+
 import type { IncomingBotCall, SpaceBot, SpaceNavigation } from "@krypton/contracts";
 import type { ringingCall } from "@krypton/core";
 import {
@@ -13,6 +13,7 @@ import {
   retryDelayMs,
 } from "@krypton/core";
 import { bestEffort } from "@krypton/logging/best-effort";
+import { t } from "@lingui/core/macro";
 import { requireOptionalNativeModule } from "expo-modules-core";
 import * as Notifications from "expo-notifications";
 import { AppState, Platform } from "react-native";
@@ -343,9 +344,10 @@ export async function respondToMobileCall(call: IncomingBotCall, action: "answer
           loadDeviceVoiceEnabled().catch(() => true),
         ]),
       );
-      if (autoLanguage && !voice.transcribe) throw new Error(autoLanguageNeedsTranscription());
-      if (!voice.ready && !deviceVoice) throw new Error(t`Add a voice provider in Voice settings.`);
       const realtime = !deviceVoice && voice.realtime === true;
+      if (autoLanguage && !voice.transcribe && !realtime)
+        throw new Error(autoLanguageNeedsTranscription());
+      if (!voice.ready && !deviceVoice) throw new Error(t`Add a voice provider in Voice settings.`);
       if (!realtime) await appOnScreen(call.incomingCall.expiresAt);
       if (generation !== currentSessionGeneration())
         throw new Error(t`Something went wrong. Try again.`);

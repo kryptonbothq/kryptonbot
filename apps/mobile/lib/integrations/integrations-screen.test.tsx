@@ -41,6 +41,7 @@ vi.mock("expo-web-browser", () => ({
   WebBrowserPresentationStyle: { PAGE_SHEET: "pageSheet" },
 }));
 vi.mock("../layout/side-insets", () => ({ useSideInsets: () => ({}) }));
+vi.mock("../layout/content-bottom-inset", () => ({ useContentBottomInset: () => 0 }));
 vi.mock("../platform/app-foreground", () => ({ useAppForeground: () => true }));
 vi.mock("../api/roster-signals", () => ({ useLiveStream: () => {} }));
 vi.mock("expo-router", () => ({

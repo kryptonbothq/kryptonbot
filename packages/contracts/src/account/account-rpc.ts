@@ -108,7 +108,16 @@ export const accountRpc = {
         }),
       )
       .output(z.object({ ok: z.literal(true) })),
-    revoke: oc.input(z.object({ key: z.string().nullable() })).output(AiConsentStatusSchema),
+    revoke: oc
+      .input(
+        z.object({
+          key: z
+            .string()
+            .regex(/^[a-f0-9]{64}$/)
+            .nullable(),
+        }),
+      )
+      .output(AiConsentStatusSchema),
   },
   health: oc.output(z.object({ ok: z.literal(true), version: z.string() })),
   me: oc.output(MeSchema),

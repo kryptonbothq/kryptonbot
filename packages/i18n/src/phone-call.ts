@@ -1,7 +1,9 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { t } from "@lingui/core/macro";
+
 import type { MessageBlock, PhoneCallLine } from "@krypton/contracts";
 import { transcriptTime } from "@krypton/core";
+import { t } from "@lingui/core/macro";
+import { timeLimitLine } from "./billing.js";
 
 export type PhoneCallBlock = Extract<MessageBlock, { kind: "phone_call" }>;
 
@@ -12,23 +14,32 @@ export function phoneCallLive(block: Pick<PhoneCallBlock, "status">): boolean {
 
 /**
  * The card's status line. `seconds` is how long this client has seen the current live status;
- * the server sends no start time, so the clock starts when the card first sees it.
+ * the server sends no start time, so the clock starts when the card first sees it. `countdown` is
+ * the seconds left before the call's time limit once it counts down.
  */
 export function phoneCallStatusLine(
-  block: Pick<PhoneCallBlock, "status" | "endReason" | "durationSeconds">,
+  block: Pick<PhoneCallBlock, "status" | "endReason" | "durationSeconds" | "availableSeconds">,
   seconds: number,
+  countdown: number | null = null,
 ): string {
   const clock = transcriptTime(seconds * 1000);
-  switch (block.status) {
-    case "dialing":
-      return t`Calling…`;
-    case "connected":
-      return t`In call · ${clock}`;
-    case "on_hold":
-      return t`On hold · ${clock}`;
-    case "ended":
-      break;
-  }
+  const limit = timeLimitLine(
+    countdown,
+    block.status === "dialing" ? block.availableSeconds : undefined,
+  );
+  const status = (() => {
+    switch (block.status) {
+      case "dialing":
+        return t`Calling…`;
+      case "connected":
+        return t`In call · ${clock}`;
+      case "on_hold":
+        return t`On hold · ${clock}`;
+      case "ended":
+        return null;
+    }
+  })();
+  if (status !== null) return limit ? `${status} · ${limit}` : status;
   switch (block.endReason) {
     case "no_answer":
       return t`No answer`;

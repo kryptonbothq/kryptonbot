@@ -74,9 +74,6 @@ describePostgres("routine item decisions", () => {
   async function start(runThreadId = threadId) {
     const { spaceId, botId, userId, routineId } = scope;
     const threadId = runThreadId;
-    const task = await system.task.create({
-      data: { spaceId, botId, threadId, userId, prompt: "Check the feed", status: "running" },
-    });
     const run = await system.run.create({
       data: {
         spaceId,
@@ -84,7 +81,7 @@ describePostgres("routine item decisions", () => {
         threadId,
         userId,
         routineId,
-        taskId: task.id,
+        prompt: "Check the feed",
         trigger: "routine",
         status: "running",
         startedAt: new Date(),
@@ -100,7 +97,7 @@ describePostgres("routine item decisions", () => {
       botId,
       threadId,
       runId: run.id,
-      taskId: task.id,
+      taskId: run.taskId,
       attemptId: attempt.id,
       leaseOwner: "test-worker",
       leaseFence: 1,

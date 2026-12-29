@@ -1,11 +1,12 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { useLingui } from "@lingui/react/macro";
-import { useSecondsSince } from "@krypton/chat-ui/hooks";
+
+import { useCountdown, useSecondsSince } from "@krypton/chat-ui/hooks";
 import { PHONE_CALL_SAY_MAX_CHARS } from "@krypton/contracts";
 import { displayPhoneNumber } from "@krypton/core";
 import type { PhoneCallBlock } from "@krypton/i18n/phone-call";
 import { phoneCallLive, phoneCallSpeaker, phoneCallStatusLine } from "@krypton/i18n/phone-call";
 import { typeScale } from "@krypton/ui-tokens";
+import { useLingui } from "@lingui/react/macro";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -32,6 +33,7 @@ export function PhoneCallCard({ block }: { block: PhoneCallBlock }) {
   const tokens = useMobileTokens();
   const readOnly = useThreadReadOnly();
   const live = phoneCallLive(block);
+  const countdown = useCountdown(live ? block.endsAt : null);
   const seconds = useSecondsSince(
     block.status,
     block.status === "connected" || block.status === "on_hold",
@@ -68,7 +70,7 @@ export function PhoneCallCard({ block }: { block: PhoneCallBlock }) {
               {displayPhoneNumber(block.to)}
             </Text>
             <Text numberOfLines={1} style={[styles.status, { color: tokens.mutedForeground }]}>
-              {phoneCallStatusLine(block, seconds)}
+              {phoneCallStatusLine(block, seconds, countdown)}
             </Text>
           </View>
         </View>

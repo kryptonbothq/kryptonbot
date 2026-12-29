@@ -11,7 +11,7 @@ import {
 } from "@krypton/core";
 import { cn, SectionHeading } from "@krypton/ui-web";
 import { useLingui } from "@lingui/react/macro";
-import { ArrowUpLeft, ChevronDown, Quote, Reply, X } from "lucide-react";
+import { ArrowUpLeft, ChevronDown, ChevronRight, Quote, Reply, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { ArtifactTarget } from "../../../lib/pages/artifact-open";
 import { useArtifactImage } from "../../../lib/pages/use-artifact-image";
@@ -147,14 +147,14 @@ export function ReplyLine({
   target,
   author,
   meId,
-  onJump,
+  onViewReplies,
 }: {
   message: ThreadMessage;
   meId?: string;
   fallbackText?: string;
   target?: ArtifactTarget;
   author: string;
-  onJump?: (id: string) => void;
+  onViewReplies?: (id: string) => void;
 }) {
   const { t } = useLingui();
   // Peer receipts use internal reply links for routing; their bodies belong in the peer view.
@@ -183,10 +183,8 @@ export function ReplyLine({
       <button
         type="button"
         data-testid="reply-parent-preview"
-        aria-label={t`Jump to replied message: ${excerpt}`}
-        onClick={() => {
-          if (message.replyToMessageId) onJump?.(message.replyToMessageId);
-        }}
+        aria-label={t`View thread: ${excerpt}`}
+        onClick={() => onViewReplies?.(message.id)}
         className="mb-1 flex min-w-0 max-w-full items-center gap-1 text-start text-label text-muted-foreground hover:text-foreground"
         dir="auto"
       >
@@ -197,6 +195,9 @@ export function ReplyLine({
         <span className="min-w-0 truncate">
           {author}: {text}
         </span>
+        {onViewReplies ? (
+          <ChevronRight aria-hidden size={14} className="shrink-0 rtl:-scale-x-100" />
+        ) : null}
       </button>
     </div>
   );

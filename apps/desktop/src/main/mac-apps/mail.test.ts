@@ -25,6 +25,7 @@ function setup(answers: Record<string, MacHelperAnswer> = {}, confirmed = true) 
   const context = {
     helper: vi.fn(),
     confirm: vi.fn(async () => confirmed),
+    confirmSend: async () => true,
   } satisfies MacAppContext;
   return { run, context, handler: createMailHandler(run) };
 }

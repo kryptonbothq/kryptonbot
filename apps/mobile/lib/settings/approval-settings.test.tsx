@@ -172,6 +172,13 @@ async function render(target: SettingsTarget = ACCOUNT_SETTINGS, enabled?: boole
   await act(async () => root.render(createElement(Harness, { target, enabled })));
 }
 
+const NEVER_ASK_ROW =
+  "Approvals | Never ask | Every bot runs actions without asking you, including schedules. A few guard checks still ask: runs a webhook started, and new spaces, agent connections or bot and group changes that another bot or outside content asked for.";
+
+// Never ask in chats while routines and outside triggers still ask (When you're away).
+const IN_CHATS_ROW =
+  "Approvals | Never ask | In your chats, every bot runs actions without asking you. A few guard checks still ask: new spaces, agent connections or bot and group changes that another bot or outside content asked for.";
+
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   state.settings = { mode: "ask", enabled: false, skipApprovals: false, checkerAvailable: false };
@@ -182,7 +189,11 @@ beforeEach(() => {
     .mockImplementation(async (proc: string, input?: Record<string, unknown>) => {
       if (proc === "autoReview/get") return state.settings;
       if (proc === "autoReview/set") {
-        state.settings = { ...state.settings, mode: input!.mode as string };
+        state.settings = {
+          ...state.settings,
+          ...(input!.mode ? { mode: input!.mode as string } : {}),
+          ...(input!.awayMode ? { awayMode: input!.awayMode as string } : {}),
+        };
         return state.settings;
       }
       if (proc === "approvalRules/list") return state.rules;
@@ -210,13 +221,26 @@ it("shows the mode as the row's value and saves a pick from the menu at once", a
   expect(choices()).toEqual(["Never ask", "Ask*"]);
 
   await act(async () => choice("Never ask").click());
-  expect(sets()).toEqual([["autoReview/set", { scope: "account", mode: "never" }]]);
-  expect(row()).toMatch(/^Approvals \| Never ask \| Every bot runs actions without asking you/);
+  expect(sets()).toEqual([
+    ["autoReview/set", { scope: "account", mode: "never", awayMode: "ask" }],
+  ]);
+  expect(row()).toBe(IN_CHATS_ROW);
   expect(choices()).toEqual(["Never ask*", "Ask"]);
 
   // Picking the current mode saves nothing.
   await act(async () => choice("Never ask").click());
   expect(sets()).toHaveLength(1);
+
+  // Flipping When you're away to Never ask switches the full-space detail text.
+  const awayNever = [
+    ...container.querySelectorAll<HTMLButtonElement>('[aria-label="When you’re away"] button'),
+  ].find((node) => node.textContent === "Never ask")!;
+  await act(async () => awayNever.click());
+  expect(sets()).toEqual([
+    ["autoReview/set", { scope: "account", mode: "never", awayMode: "ask" }],
+    ["autoReview/set", { scope: "account", awayMode: "never" }],
+  ]);
+  expect(row()).toBe(NEVER_ASK_ROW);
 });
 
 it("offers Auto only once an approval model can decide, and explains a chosen Auto without one", async () => {
@@ -292,7 +316,7 @@ it("shows the saved mode when a read started during the save lands after it", as
   await act(async () => state.refocus());
   await act(async () => slow.finish());
   for (const read of slow.reads.splice(0)) await act(async () => read());
-  expect(row()).toMatch(/^Approvals \| Never ask \| Every bot runs actions without asking you/);
+  expect(row()).toBe(IN_CHATS_ROW);
   // It reads again once the save is done, so the rule count is fresh too.
   expect(reads()).toBe(2);
 });
@@ -390,7 +414,7 @@ it("keeps a saved mode when a read that started before the save lands after it",
   await act(async () => state.refocus());
   await act(async () => choice("Never ask").click());
   await act(async () => resolveRead.resolve(stale));
-  expect(row()).toMatch(/^Approvals \| Never ask \| Every bot runs actions without asking you/);
+  expect(row()).toBe(IN_CHATS_ROW);
   // The rules it read are still current, so the count follows them.
   expect(container.querySelector("output")?.textContent).toBe("1");
 });
@@ -410,9 +434,9 @@ it.each(["autoReview/get", "approvalRules/list"])(
     await act(async () => state.refocus());
     await act(async () => choice("Never ask").click());
     expect(state.settings.mode).toBe("never");
-    expect(row()).toMatch(/^Approvals \| Never ask \| Every bot runs actions without asking you/);
+    expect(row()).toBe(IN_CHATS_ROW);
     await act(async () => rejectRead.reject(new Error("offline")));
-    expect(row()).toMatch(/^Approvals \| Never ask \| Every bot runs actions without asking you/);
+    expect(row()).toBe(IN_CHATS_ROW);
     expect(choices()).toEqual(["Never ask*", "Ask"]);
   },
 );
@@ -431,11 +455,11 @@ it("ignores an older refresh failure while a save is pending", async () => {
   await act(async () => state.refocus());
   await act(async () => choice("Never ask").click());
   await act(async () => rejectRead.reject(new Error("offline")));
-  expect(row()).toMatch(/^Approvals \| Never ask \| Every bot runs actions without asking you/);
+  expect(row()).toBe(IN_CHATS_ROW);
   expect(held()).toBe("true");
   await act(async () => slow.finish());
   expect(state.settings.mode).toBe("never");
-  expect(row()).toMatch(/^Approvals \| Never ask \| Every bot runs actions without asking you/);
+  expect(row()).toBe(IN_CHATS_ROW);
 });
 
 it("shows a refresh failure from a read started after a successful save", async () => {
@@ -447,7 +471,7 @@ it("shows a refresh failure from a read started after a successful save", async 
   await act(async () => state.refocus());
   expect(row()).toBe("Approvals | Retry | Something went wrong. Try again.");
   await act(async () => container.querySelector("span")!.click());
-  expect(row()).toMatch(/^Approvals \| Never ask \| Every bot runs actions without asking you/);
+  expect(row()).toBe(IN_CHATS_ROW);
 });
 
 it("reads and saves a Space's own copy, and nothing while the Space follows the account", async () => {
@@ -461,5 +485,7 @@ it("reads and saves a Space's own copy, and nothing while the Space follows the 
   expect(state.rpc).toHaveBeenCalledWith("autoReview/get", { scope: "space" }, spaceContext);
   expect(state.rpc).toHaveBeenCalledWith("approvalRules/list", { scope: "space" }, spaceContext);
   await act(async () => choice("Never ask").click());
-  expect(sets()).toEqual([["autoReview/set", { scope: "space", mode: "never" }, spaceContext]]);
+  expect(sets()).toEqual([
+    ["autoReview/set", { scope: "space", mode: "never", awayMode: "ask" }, spaceContext],
+  ]);
 });

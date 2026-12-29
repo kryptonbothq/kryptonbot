@@ -5,6 +5,7 @@ import {
   activeBotId,
   captureScreenshot,
   completeOnboarding,
+  createNamedBot,
   openBotPanel,
   rpc,
   signup,
@@ -15,6 +16,7 @@ test("opening and releasing the computer keep a view-only stream; a failed relea
 }, testInfo) => {
   await signup(page, `view-only-${Date.now()}@krypton.test`, "password12", "Computer");
   await completeOnboarding(page);
+  await createNamedBot(page, "Chief");
   let takeovers = 0;
   page.on("request", (request) => {
     if (request.url().endsWith("/rpc/computer/takeover")) takeovers += 1;
@@ -83,6 +85,7 @@ test("a person can take control while a Team bot works", async ({ page }, testIn
     "Active Team Control",
   );
   await completeOnboarding(page);
+  await createNamedBot(page, "Chief");
   const chiefId = activeBotId(page);
 
   await sendMessage(page, "keep working until I stop you");

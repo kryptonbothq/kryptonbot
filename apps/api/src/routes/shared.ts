@@ -10,7 +10,7 @@ import {
   sandboxKindCapabilities,
   selectConfiguredModel,
 } from "@krypton/adapters";
-import type { Actor, Me } from "@krypton/contracts";
+import type { Actor, Me, SettingsScope } from "@krypton/contracts";
 import {
   AccountChatPreferencesSchema,
   attachmentMaxBytes,
@@ -444,4 +444,13 @@ export async function* userChanges(
     await abortableDelay(SIGNAL_FAILURE_HOLD_MS, signal);
     throw error;
   }
+}
+
+export function vaultScope(actor: Actor, vault?: SettingsScope, everySpace?: boolean) {
+  return {
+    userId: actor.userId,
+    spaceId: actor.spaceId,
+    vault,
+    ...(everySpace ? { everySpace } : {}),
+  };
 }

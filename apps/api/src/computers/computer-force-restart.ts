@@ -1,7 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { computerControlExpireJobKey } from "@krypton/adapter-kit";
 import {
-  assertComputerStartAllowance,
+  assertComputerStartFunded,
   ComputerBusyError,
   EXECUTION_LEASE_MS,
   endTeachingWithLease,
@@ -136,8 +136,8 @@ export async function restartComputer(
         : await hasLiveForeignRunLease(deps.prisma, computer);
     if (provisionStillLive) throw new ClientError("CONFLICT", "Computer is busy");
   }
-  // Check before interrupting the guest. Boot checks again in case the allowance changed.
-  await assertComputerStartAllowance(deps, computer);
+  // Check before interrupting the guest. Boot checks again in case the credits changed.
+  await assertComputerStartFunded(deps, computer, computer.size);
   // Advance past the observed stamp so a second claim from the same read cannot also match,
   // even when the clock is still in that millisecond or behind the stored stamp.
   const claimStamp = new Date(Math.max(Date.now(), previousStamp.getTime() + 1));

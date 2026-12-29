@@ -1,6 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { randomUUID } from "node:crypto";
-import { createRouterClient } from "@orpc/server";
 import { removeMcpServersInTransaction } from "@krypton/adapters";
 import type { Actor, MessageBlock } from "@krypton/contracts";
 import { pollUntil } from "@krypton/core";
@@ -15,6 +14,7 @@ import {
   storedMessageBlocks,
   withMcpApprovalTransaction,
 } from "@krypton/db";
+import { createRouterClient } from "@orpc/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { RouterDeps } from "../router.js";
 import { createRouter } from "../router.js";
@@ -129,15 +129,12 @@ describe.skipIf(!enabled)("approving an organization MCP server's card (PostgreS
   ) {
     return runAsSystem("mcp approval fixture", async () => {
       const { botId, serverId, threadId } = chat;
-      const task = await prisma.task.create({
-        data: { spaceId, botId, threadId, userId, prompt: "File the bug", status: "completed" },
-      });
       const run = await prisma.run.create({
         data: {
           spaceId,
           botId,
           threadId,
-          taskId: task.id,
+          prompt: "File the bug",
           userId,
           status: "completed",
           trigger: "user",

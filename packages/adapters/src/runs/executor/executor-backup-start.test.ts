@@ -180,7 +180,10 @@ async function runTurn({
         return { count: data.length };
       }),
     },
-    modelCreditEntry: { findUnique: vi.fn(async () => null) },
+    billingEntry: { findUnique: vi.fn(async () => null) },
+    computer: { updateMany: vi.fn(async () => ({ count: 1 })) },
+    attempt: { update: vi.fn() },
+    run: { updateMany: vi.fn(async () => ({ count: 1 })) },
     userModelCredential: {
       findFirst: vi.fn(
         async (args: { where: { id: string } }) =>
@@ -225,11 +228,18 @@ async function runTurn({
       user: { findUnique: vi.fn(async () => null) },
       space: {
         findFirst: vi.fn(async () => ({
-          organization: { modelCredits: { mode: "credits", balanceMicros: 5_000_000n } },
+          organizationId: "organization-1",
+          organization: {
+            allowPersonalPlugins: true,
+            members: [{ id: "member-1" }],
+            modelCredits: { mode: "credits", balanceMicros: 5_000_000n },
+          },
         })),
         findUnique: vi.fn(async () => ({
           organizationId: "organization-1",
           organization: {
+            allowPersonalPlugins: true,
+            members: [{ id: "member-1" }],
             modelCredits: { mode: "credits", balanceMicros: 5_000_000n, byokFreeUntil: null },
             billing: null,
           },
@@ -253,7 +263,9 @@ async function runTurn({
       },
       run: {
         findUnique: vi.fn(async () => ({ ...run })),
-        findUniqueOrThrow: vi.fn(async () => ({ ...run })),
+        findUniqueOrThrow: vi.fn(async (args?: { select?: { prompt?: boolean } }) =>
+          args?.select?.prompt ? { id: "task-1", prompt: "hello" } : { ...run },
+        ),
         findFirst: vi.fn(async () => ({
           bot: { notifyOnFinish: false },
           thread: { groupId: null },
@@ -283,6 +295,7 @@ async function runTurn({
       },
       attempt: {
         create: vi.fn(async () => ({ id: "attempt-1" })),
+        findMany: vi.fn(async () => []),
         update: vi.fn(),
         updateMany: vi.fn(async () => ({ count: 1 })),
       },
@@ -303,7 +316,7 @@ async function runTurn({
         findUnique: vi.fn(async () => null),
         findFirst: vi.fn(async () => null),
       },
-      task: { findUniqueOrThrow: vi.fn(async () => ({ id: "task-1", prompt: "hello" })) },
+
       computer: { updateMany: vi.fn(async () => ({ count: 1 })) },
       connection: { findMany: vi.fn(async () => []) },
       userModelPreference: {
@@ -711,7 +724,7 @@ describe("connection order decides where a run starts and moves", () => {
 
     expect(request?.model).toMatchObject({ connectionId: B });
     expect(request?.fallbackModels).toEqual([
-      { provider: PRIMARY.provider, id: PRIMARY.modelId, connectionId: A },
+      { provider: PRIMARY.provider, id: PRIMARY.modelId, connectionId: A, thinkingLevel: null },
     ]);
     expect(run.modelCredentialId).toBe(A);
     expect(usage.map((row) => row.modelCredentialId)).toEqual([B, A]);
@@ -751,6 +764,7 @@ describe("connection order decides where a run starts and moves", () => {
       provider: PRIMARY.provider,
       id: PRIMARY.modelId,
       connectionId: id,
+      thinkingLevel: null,
     });
 
     // At start: the signed-in top connection is dead, so the run starts on the key below it.

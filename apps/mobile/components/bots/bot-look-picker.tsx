@@ -1,8 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { ph } from "@lingui/core/macro";
-import { useLingui } from "@lingui/react/macro";
+
 import type { BotAvatarSet } from "@krypton/contracts";
-import { BOT_COLORS } from "@krypton/contracts";
+import { BOT_COLOR_LIST } from "@krypton/contracts";
 import {
   botLookState,
   botLookWithColor,
@@ -12,6 +11,8 @@ import {
 import { wardrobeChoices } from "@krypton/core/illustrated-avatar";
 import { avatarLabel, wardrobeSummaryLabel } from "@krypton/i18n/avatar-label";
 import { typeScale } from "@krypton/ui-tokens";
+import { ph } from "@lingui/core/macro";
+import { useLingui } from "@lingui/react/macro";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
@@ -96,16 +97,16 @@ export function BotLookPicker({
       <View>
         {labeled ? <Label>{t`Color`}</Label> : null}
         <View accessibilityRole="radiogroup" style={grid}>
-          {BOT_COLORS.map((option, index) => {
-            const selected = !photo && color.toLowerCase() === option.toLowerCase();
+          {BOT_COLOR_LIST.map((option) => {
+            const selected = !photo && color.toLowerCase() === option.hex.toLowerCase();
             return (
               <Pressable
-                key={option}
+                key={option.hex}
                 accessibilityRole="radio"
-                accessibilityLabel={t`Color ${ph({ number: index + 1 })}`}
+                accessibilityLabel={option.name}
                 accessibilityState={{ checked: selected, disabled }}
                 disabled={disabled}
-                onPress={() => onChange(botLookWithColor(value, option))}
+                onPress={() => onChange(botLookWithColor(value, option.hex))}
                 style={{
                   width: 40,
                   height: 40,
@@ -119,7 +120,7 @@ export function BotLookPicker({
                   style={{
                     flex: 1,
                     borderRadius: 20,
-                    backgroundColor: option,
+                    backgroundColor: option.hex,
                     borderWidth: 1,
                     borderColor: tokens.border,
                   }}

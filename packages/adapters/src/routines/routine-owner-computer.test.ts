@@ -50,7 +50,7 @@ describe("routineRunUsesOwnerComputer", () => {
         findUnique: async () => row,
         findMany: async () => Array.from({ length: eventRoutines }, () => ({ botId: "bot-1" })),
       },
-      task: { findUnique: async () => ({ prompt: taskPrompt }) },
+      run: { findUnique: async () => ({ prompt: taskPrompt }) },
       thread: {
         findUnique: async ({ where }: { where: { id: string } }) => ({
           groupId: where.id === "group-thread" ? "group-1" : null,

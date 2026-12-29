@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { createReadStream, createWriteStream, type WriteStream } from "node:fs";
+import type { WriteStream } from "node:fs";
+import { createReadStream, createWriteStream } from "node:fs";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -16,6 +17,7 @@ import {
   DATA_TRANSFER_LIMITS,
   DATA_TRANSFER_MINOR_VERSION,
   DATA_TRANSFER_SCHEMA_VERSION,
+  RoutineSubscriptionsSchema,
 } from "@krypton/contracts";
 import {
   dataTransferReadme,
@@ -240,6 +242,8 @@ async function collectWorkspace(ctx: WorkspaceContext): Promise<string[]> {
   for (const routine of await db.routine.findMany({
     where: { ...owner, botId: { in: botIds }, ...changed(since) },
   })) {
+    // The archive says which kinds of event started it; an import brings both back switched off.
+    const subscriptions = RoutineSubscriptionsSchema.safeParse(routine.subscriptions).data ?? [];
     await collector.emit("routines", "routines.ndjson", {
       sid: sid(routine.id),
       workspaceSid,
@@ -250,8 +254,8 @@ async function collectWorkspace(ctx: WorkspaceContext): Promise<string[]> {
       timezone: routine.timezone,
       active: routine.active,
       notify: routine.notify,
-      webhookEnabled: routine.webhookEnabled,
-      githubEnabled: routine.githubEnabled,
+      webhookEnabled: subscriptions.some(({ kind }) => kind === "webhook"),
+      githubEnabled: subscriptions.some(({ kind }) => kind === "git"),
       modelProvider: routine.modelProvider,
       modelId: routine.modelId,
       thinkingLevel: routine.thinkingLevel,

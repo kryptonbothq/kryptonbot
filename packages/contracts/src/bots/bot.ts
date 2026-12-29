@@ -7,7 +7,7 @@ import { BotAvatarSetSchema, BotAvatarValueSchema } from "./bot-avatar.js";
 import { MemoryScopeSchema } from "./bot-memory.js";
 
 /** The spawn key of the bot a new account starts with. */
-export const FIRST_BOT_SPAWN_KEY = "onboarding:first";
+export const FIRST_BOT_SPAWN_KEY = "onboarding:first"; // Krypton fork: KRYPTON_CHIEF_SPAWN_KEY
 
 export const AgentSecretSchema = z.object({
   id: Id,
@@ -140,6 +140,9 @@ export const BotSchema = z.object({
   teamChatRules: z.string(),
   crossSpaceCommunication: z.boolean().optional(),
   dailyCheckIns: z.boolean().optional(),
+  isPrimary: z.boolean().optional(),
+  proactiveEnabled: z.boolean().optional(),
+  canBePrimary: z.boolean().optional(),
   fleetManagement: z.boolean().default(true),
   replyMode: ReplyModeSchema.default("chat"),
   conversationMode: ConversationModeSchema.default("shared"),

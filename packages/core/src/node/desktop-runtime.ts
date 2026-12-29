@@ -524,6 +524,12 @@ function stopProfileDirectoriesCommand(profileList?: string) {
     "failed=0",
     "running=0",
     "mkdir -p /tmp/krypton",
+    // Krypton fork, November 2026: read every process's arguments once. A computer keeps one
+    // profile per bot (a Team has dozens) and the full check below walks all of /proc twice per
+    // profile, which took two minutes on a busy computer and held the screen at "Connecting".
+    // ponytail: one snapshot; a browser that starts during the loop is missed, as before.
+    "proc_args=",
+    'if [ -d /proc ]; then proc_args=$(for proc_dir in /proc/[0-9]*; do tr "\\0" " " <"$proc_dir/cmdline" 2>/dev/null || true; echo; done); fi',
     ...(profileList ? [`for profile in ${profileList}; do`] : assignedBrowserProfiles),
     '  [ -d "$profile" ] || continue',
     '  case "$profile" in',
@@ -532,6 +538,11 @@ function stopProfileDirectoriesCommand(profileList?: string) {
     '    *) hash=$(basename -- "$profile") ;;',
     "  esac",
     '  pid_file="/tmp/krypton/browser-pid-$hash"',
+    // No process names this profile: only clear the lock state the full check would remove.
+    '  if [ -d /proc ] && ! printf "%s\\n" "$proc_args" | grep -qF -- "--user-data-dir=$profile"; then',
+    '    rm -f "$pid_file" "$profile/SingletonLock" "$profile/SingletonCookie" "$profile/SingletonSocket"',
+    "    continue",
+    "  fi",
     `  bash -eu -c ${shellQuote(`profile=$1; pid_file=$2;\n${stop}`)} desktop "$profile" "$pid_file" || { [ "$?" -eq ${BROWSER_STILL_RUNNING_EXIT} ] && running=1 || failed=1; }`,
     "done",
     '[ "$failed" -eq 0 ] || exit 1',

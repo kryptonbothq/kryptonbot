@@ -349,4 +349,15 @@ describe("chat alert sounds", () => {
     expect(FakeNotification.created.map(({ options }) => options.silent)).toEqual([false, false]);
     expect(FakeNotification.created[0]?.options.tag).toBe("thr_1");
   });
+
+  it("offers a finished reply to the desktop panel, and falls back when it declines", async () => {
+    const previewReply = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    window.kryptonDesktop = { previewReply } as never;
+    const send = mountAlerts(true);
+    await send("completion");
+    expect(previewReply).toHaveBeenCalledWith("thr_1", "x", "completion", true);
+    expect(FakeNotification.created).toHaveLength(0);
+    await send("completion");
+    expect(FakeNotification.created).toHaveLength(1);
+  });
 });

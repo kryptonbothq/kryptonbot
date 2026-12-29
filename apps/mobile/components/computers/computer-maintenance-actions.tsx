@@ -1,11 +1,11 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 
 import { MenuView } from "@expo/ui/community/menu";
-import { useLingui } from "@lingui/react/macro";
 import { useTimeout } from "@krypton/chat-ui/hooks";
 import type { AwakeHours } from "@krypton/contracts";
 import { computerRepairAction, computerRepairBlocked } from "@krypton/contracts";
 import { awakeChoices } from "@krypton/i18n/computer-usage";
+import { useLingui } from "@lingui/react/macro";
 import type { ReactElement } from "react";
 import { useEffect, useState } from "react";
 import { Alert } from "react-native";
@@ -106,6 +106,7 @@ export function useComputerMaintenanceRows(
   const pending = repair.pending;
 
   const action = computerRepairAction(computer);
+  if (action === "reset" && computer.canControl === false) return [];
 
   function run() {
     if (botId && !busy) repair.run({ botId, action });

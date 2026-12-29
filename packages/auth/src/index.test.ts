@@ -26,7 +26,9 @@ describe("auth policy", () => {
       "/api-key/create",
       "/api-key/list",
       "/api-key/delete",
-      "/exact-sign-in/exchange",
+      "/exact-sign-in",
+      "/exact-sign-in/status",
+      "/exact-sign-in/exchange/extra",
       "/mobile-passkey",
       "/mobile-passkey/exchange",
     ]) {
@@ -44,6 +46,9 @@ describe("auth policy", () => {
       "/request-password-reset",
       "/reset-password",
       "/delete-user",
+      // Krypton fork: the mobile app's one-time code.
+      "/exact-sign-in/start",
+      "/exact-sign-in/exchange",
     ]) {
       expect(isBlockedAuthPath(path), path).toBe(false);
     }

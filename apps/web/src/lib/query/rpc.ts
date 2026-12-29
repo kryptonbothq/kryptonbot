@@ -1,7 +1,7 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 
 import type { AppContract, ProductEvent } from "@krypton/contracts";
-import { displayIdentityEvent, displayIdentityResult } from "@krypton/core";
+import { displayIdentityEvent, displayIdentityResult, spaceRequestHeaders } from "@krypton/core";
 import { identityLabels } from "@krypton/i18n/identity-display";
 import { clientCorrelationHeaders, responseCorrelation } from "@krypton/logging/monitoring";
 import { createORPCClient } from "@orpc/client";
@@ -68,11 +68,7 @@ export function withSpaceHeaders(
   spaceId: string | null = selectedSpaceId(),
   expectedUserId?: string,
 ): Headers {
-  const headers = new Headers(init);
-  if (expectedUserId !== undefined) headers.set("x-krypton-expected-user-id", expectedUserId);
-  if (spaceId) headers.set("x-krypton-space-id", spaceId);
-  else headers.delete("x-krypton-space-id");
-  return headers;
+  return spaceRequestHeaders(new Headers(init), spaceId, expectedUserId);
 }
 
 const responseListeners = new Set<(response: Response) => void>();

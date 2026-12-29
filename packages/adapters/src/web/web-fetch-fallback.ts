@@ -1,9 +1,10 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+
 import type { AdapterContext, WebFetchProvider, WebProvider } from "@krypton/adapter-kit";
 import { WebProviderBusyError } from "@krypton/adapter-kit";
 import { isRetryableError, isTimeoutError, MAX_RETRY_AFTER_MS } from "@krypton/core";
 import { getLogger } from "@krypton/logging";
+import { StreamableHTTPError } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { WebHttpError } from "./web-ssrf.js";
 
 const DEFAULT_BUSY_MS = 30_000;
@@ -55,7 +56,18 @@ export function webWithProviderFallbacks(
 ): WebProvider {
   const providerCooldowns = new Map<object, number>();
   return {
-    describe: () => providers[0].describe(),
+    describe: () => {
+      const description = providers[0].describe();
+      // Any of them may answer a search, so one is held at the dearest.
+      const searchCostUsd = Math.max(
+        0,
+        ...providers.map((provider) => provider.describe().capabilities.searchCostUsd ?? 0),
+      );
+      return {
+        ...description,
+        capabilities: { ...description.capabilities, ...(searchCostUsd ? { searchCostUsd } : {}) },
+      };
+    },
     search: withFallback("search", providers, (provider) => provider.search.bind(provider), {
       now,
       providerCooldowns,

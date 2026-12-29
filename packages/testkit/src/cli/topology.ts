@@ -2,7 +2,7 @@
 import { spawnSync } from "node:child_process";
 import { createServer } from "node:net";
 import path from "node:path";
-import type { RunsListOutput, ThreadSnapshot } from "@krypton/contracts";
+import type { RunsListOutput } from "@krypton/contracts";
 import { isTerminal } from "@krypton/core";
 import { computerNetworkNameFor } from "@krypton/sandbox-supervisor/computer-spec";
 
@@ -47,6 +47,7 @@ async function main() {
     await waitForWorker(compose, 60_000);
     await waitForComposeHealth(compose, "web", 60_000);
 
+    // Chat starts in the API process that receives it; the worker is only the backup.
     compose(["stop", "worker"]);
     cookie = await signup(baseUrl);
     const bot = await rpc<{ id: string }>(baseUrl, cookie, "bots/create", {
@@ -61,17 +62,11 @@ async function main() {
       botId: bot.id,
       text: "write a file in your home called notes/result.txt that says topology-recovery-ok",
     });
-    const queued = await rpc<ThreadSnapshot>(baseUrl, cookie, "threads/get", { botId: bot.id });
-    if (queued.run?.id !== sent.runId || queued.run.status !== "queued") {
-      throw new Error(
-        `run was not left queued while worker was stopped: ${JSON.stringify(queued.run)}`,
-      );
-    }
-
-    compose(["start", "worker"]);
     const completed = await waitForRun(baseUrl, cookie, bot.id, sent.runId, 90_000);
-    if (completed.runId !== sent.runId || completed.status !== "completed") {
-      throw new Error(`worker did not complete queued run: ${JSON.stringify(completed)}`);
+    if (completed.status !== "completed") {
+      throw new Error(
+        `API did not complete the run with the worker stopped: ${JSON.stringify(completed)}`,
+      );
     }
     const file = await rpc<{ content: string }>(baseUrl, cookie, "computer/readFile", {
       botId: bot.id,
@@ -80,6 +75,29 @@ async function main() {
     if (file.content !== "topology-recovery-ok\n") {
       throw new Error(`unexpected sandbox file content: ${JSON.stringify(file.content)}`);
     }
+
+    // The API dies mid-run. Only the worker recovers runs, so it must finish this one while the
+    // API is still down. Expiring the leases stands in for their five-minute timeout.
+    const orphan = await rpc<{ runId: string }>(baseUrl, cookie, "threads/send", {
+      botId: bot.id,
+      text: "work for 15 seconds",
+    });
+    await waitForRunStatus(compose, orphan.runId, (status) => status === "running", 60_000);
+    await delay(2_000);
+    compose(["kill", "api"]);
+    sql(
+      compose,
+      `UPDATE runs SET "leaseExpiresAt" = now() WHERE id = '${orphan.runId}';` +
+        ` UPDATE computer_execution_leases SET "expiresAt" = now() WHERE "runId" = '${orphan.runId}'`,
+    );
+    compose(["start", "worker"]);
+    const recovered = await waitForRunStatus(compose, orphan.runId, isTerminal, 120_000);
+    if (recovered !== "completed") {
+      throw new Error(`worker did not recover the orphaned run: ${recovered}`);
+    }
+    compose(["start", "api"]);
+    await waitForHealth(baseUrl, 120_000);
+
     const computer = await rpc<{ state: string }>(baseUrl, cookie, "computer/status", {
       botId: bot.id,
     });
@@ -108,8 +126,8 @@ async function main() {
             "supervisor",
             "docker-computer",
           ],
-          recovery: "queued while worker stopped, completed after worker restart",
-          runId: sent.runId,
+          recovery: "API ran chat with the worker stopped; worker finished a run whose API died",
+          runIds: [sent.runId, orphan.runId],
         },
         null,
         2,
@@ -192,6 +210,42 @@ async function waitForRun(
     await delay(300);
   }
   throw new Error(`timed out waiting for run ${runId}`);
+}
+
+async function waitForRunStatus(
+  compose: (args: string[], capture?: boolean) => string,
+  runId: string,
+  reached: (status: string) => boolean,
+  timeoutMs: number,
+) {
+  const started = Date.now();
+  let status = "";
+  while (Date.now() - started < timeoutMs) {
+    status = sql(compose, `SELECT status FROM runs WHERE id = '${runId}'`).trim();
+    if (reached(status)) return status;
+    await delay(300);
+  }
+  throw new Error(`timed out waiting for run ${runId}, last status ${status || "missing"}`);
+}
+
+function sql(compose: (args: string[], capture?: boolean) => string, query: string) {
+  return compose(
+    [
+      "exec",
+      "-T",
+      "postgres",
+      "psql",
+      "-U",
+      "krypton",
+      "-d",
+      "krypton",
+      "-v",
+      "ON_ERROR_STOP=1",
+      "-Atc",
+      query,
+    ],
+    true,
+  );
 }
 
 async function waitForHealth(baseUrl: string, timeoutMs: number) {
@@ -326,21 +380,7 @@ function removeManagedComputers(
     // Such a network has no supervisor peer; discover it from this disposable
     // topology's own database, never from unrelated managed host computers.
     try {
-      const homes = compose(
-        [
-          "exec",
-          "-T",
-          "postgres",
-          "psql",
-          "-U",
-          "krypton",
-          "-d",
-          "krypton",
-          "-Atc",
-          'SELECT "homeKey" FROM computers',
-        ],
-        true,
-      );
+      const homes = sql(compose, 'SELECT "homeKey" FROM computers');
       for (const home of homes.split("\n").filter(Boolean)) {
         networks.add(computerNetworkNameFor(home));
       }

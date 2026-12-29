@@ -40,7 +40,36 @@ function queuedSignal(channel) {
   };
 }
 const onSetup = queuedSignal("desktop.pointAskSettings.open");
+
+const miniChat =
+  process.platform === "darwin" &&
+  process.argv.includes("--krypton-mini-chat") &&
+  ["https:", "http:"].includes(window.location?.protocol);
+if (miniChat) {
+  const spaceKey = "krypton:space-id";
+  const reportSpace = () => {
+    let spaceId = null;
+    try {
+      spaceId = window.localStorage.getItem(spaceKey);
+    } catch {
+      // Storage may be disabled, just as in the web app's selectedSpaceId().
+    }
+    void ipcRenderer.invoke("desktop.miniChat.space", spaceId).catch(() => {
+      // If the new Space could not be bound, keep its notifications in the page.
+    });
+  };
+  window.addEventListener("DOMContentLoaded", reportSpace, { once: true });
+  window.addEventListener("krypton:space-selected", reportSpace);
+  window.addEventListener("storage", (event) => {
+    if (event.key === spaceKey || event.key === null) reportSpace();
+  });
+}
+
 contextBridge.exposeInMainWorld("kryptonDesktop", {
+  ...(miniChat && {
+    previewReply: (threadId, body, kind, sound) =>
+      ipcRenderer.invoke("desktop.miniChat.alert", threadId, body, kind, sound),
+  }),
   platform: process.platform,
   app: {
     // The first real screen is painted: main drops the loading overlay.

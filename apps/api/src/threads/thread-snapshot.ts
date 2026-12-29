@@ -6,6 +6,9 @@ import {
   BACKGROUND_HELPER_TRIGGER,
   BACKGROUND_RUN_TRIGGERS,
   groupRunHeadline,
+  isRunWorking,
+  isToolQuestionOpen,
+  personPassesRun,
   projectMessages,
   runFailureError,
 } from "@krypton/core";
@@ -145,10 +148,16 @@ export async function threadSnapshot(
         const failure = newestTerminal?.status === "failed" ? newestTerminal : null;
         // A question left unanswered can wait for days; it must not hide a later reply's failure.
         // Its run may be older than the question, so compare with when it began to wait.
+        // Krypton fork: nor must a turn that works beside the person's own.
         const failedSince =
-          primary?.status === "waiting_input" &&
+          primary &&
           failure &&
-          (failure.completedAt ?? failure.createdAt) > primary.updatedAt;
+          ((primary.status === "waiting_input" &&
+            (failure.completedAt ?? failure.createdAt) > primary.updatedAt) ||
+            (isRunWorking(primary.status) &&
+              personPassesRun(primary) &&
+              !personPassesRun(failure) &&
+              failure.createdAt > primary.createdAt));
         const currentRun = failedSince ? failure : (primary ?? failure);
         const liveRuns = activeRuns.filter((run) => run.trigger !== "bot_message");
         // Krypton fork hook: unanswered asks that later messages pushed off the first page.
@@ -320,7 +329,7 @@ function loadPendingToolQuestionHelperRuns(
       messages.flatMap((message) =>
         message.runId &&
         !known.has(message.runId) &&
-        message.blocks.some((block) => block.kind === "tool_question" && block.status === "pending")
+        message.blocks.some((block) => isToolQuestionOpen(block))
           ? [message.runId]
           : [],
       ),
@@ -339,11 +348,12 @@ function loadPendingToolQuestionHelperRuns(
 }
 
 /** Private threads prioritize takeover, then live work, while pending cards stay active. */
-function pickPrimaryPrivateActiveRun<T extends { status: string }>(
+function pickPrimaryPrivateActiveRun<T extends { status: string; trigger?: string | null }>(
   runs: readonly T[],
 ): T | undefined {
   return (
     runs.find((run) => run.status === "waiting_takeover") ??
+    runs.find((run) => run.status === "running" && !personPassesRun(run)) ??
     runs.find((run) => run.status === "running") ??
     runs.find((run) => run.status === "leased") ??
     runs[0]

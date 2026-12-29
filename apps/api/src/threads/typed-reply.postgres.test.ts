@@ -8,8 +8,8 @@ import {
   asSystem,
   claimSteering,
   createDb,
-  createPendingSteeringRun,
   createThreadMessage,
+  installSecurityEventStore,
   loadRunTurnCheckpoint,
   provisionMessagingIdentity,
   RUN_TURN_CHECKPOINT_KIND,
@@ -173,13 +173,11 @@ describe.skipIf(!enabled)("typed replies to waiting cards (PostgreSQL)", () => {
       });
       const thread = await system.thread.create({ data: { ...actor, helperBotId: botId } });
       const scope = { spaceId: actor.spaceId, userId: actor.userId, botId, threadId: thread.id };
-      const task = await system.task.create({
-        data: { ...scope, prompt: "Find venues", status: "running" },
-      });
+
       const helper = await system.run.create({
         data: {
           ...scope,
-          taskId: task.id,
+          prompt: "Find venues",
           status: "running",
           trigger: "helper",
           sourceMessageId: card.id,
@@ -242,19 +240,16 @@ describe.skipIf(!enabled)("typed replies to waiting cards (PostgreSQL)", () => {
     expect(await system.message.count({ where: { threadId, role: "user" } })).toBe(2);
   });
 
-  // Krypton fork: joining work that has not started would leave the person behind the whole queue.
+  // Krypton fork: a turn for another bot cannot read the message and may work for an hour.
   it.each(["bot", "group"] as const)(
-    "gives a person's %s message its own turn instead of joining a queued bot message",
+    "gives a person's %s message its own turn beside a bot message",
     async (kind) => {
       const target = kind === "group" ? groupTarget : privateTarget();
       const peerRun = async (data: { status: string; startedAt?: Date }) => {
         const { spaceId, userId } = actor;
         const scope = { spaceId, userId, botId, threadId: target.threadId };
-        const task = await system.task.create({
-          data: { ...scope, prompt: "Update", status: "queued" },
-        });
         return system.run.create({
-          data: { ...scope, taskId: task.id, trigger: "bot_message", ...data },
+          data: { ...scope, prompt: "Update", trigger: "bot_message", ...data },
         });
       };
       const queued = await peerRun({ status: "queued" });
@@ -265,14 +260,21 @@ describe.skipIf(!enabled)("typed replies to waiting cards (PostgreSQL)", () => {
       });
       expect(await system.steeringMessage.count({ where: { runId: queued.id } })).toBe(0);
 
-      // Work already under way still takes the message.
+      // Nor does it wait for one under way.
       await system.run.updateMany({
         where: { id: { in: [...own.runIds, queued.id] } },
         data: { status: "completed" },
       });
       const working = await peerRun({ status: "running", startedAt: new Date() });
       await peerRun({ status: "queued" });
-      expect((await send(target, "And now?")).runId).toBe(working.id);
+      const beside = await send(target, "And now?");
+      expect(beside.runIds).not.toContain(working.id);
+      expect(await system.run.findUniqueOrThrow({ where: { id: beside.runId } })).toMatchObject({
+        trigger: "user",
+      });
+      // The next message joins the person's own turn, not the other bot's.
+      expect((await send(target, "One more thing")).runId).toBe(beside.runId);
+      expect(await system.steeringMessage.count({ where: { runId: null, botId } })).toBe(0);
     },
   );
 
@@ -283,16 +285,15 @@ describe.skipIf(!enabled)("typed replies to waiting cards (PostgreSQL)", () => {
     trigger = "user",
     ownerId = actor.userId,
   ) {
-    const task = await system.task.create({
-      data: {
-        spaceId: actor.spaceId,
-        userId: ownerId,
-        botId: targetBotId,
-        threadId: targetThreadId,
-        prompt: "Choose a city",
-        status: "waiting_input",
-      },
-    });
+    const task = {
+      id: crypto.randomUUID(),
+      spaceId: actor.spaceId,
+      userId: ownerId,
+      botId: targetBotId,
+      threadId: targetThreadId,
+      prompt: "Choose a city",
+      status: "waiting_input",
+    };
     const run = await system.run.create({
       data: {
         spaceId: actor.spaceId,
@@ -300,6 +301,7 @@ describe.skipIf(!enabled)("typed replies to waiting cards (PostgreSQL)", () => {
         botId: targetBotId,
         threadId: targetThreadId,
         taskId: task.id,
+        prompt: task.prompt,
         status: "waiting_input",
         trigger,
         checkpoint: JSON.stringify({ pending: true }),
@@ -493,7 +495,10 @@ describe.skipIf(!enabled)("typed replies to waiting cards (PostgreSQL)", () => {
           { status: "cancelled", error: null, completedAt: expect.any(Date), checkpoint: null },
         );
         expect(
-          await system.task.findUniqueOrThrow({ where: { id: fixture.task.id } }),
+          await system.run.findUniqueOrThrow({
+            where: { taskId: fixture.task.id },
+            omit: { prompt: false },
+          }),
         ).toMatchObject({ status: "cancelled" });
         expect(
           await system.attempt.findUniqueOrThrow({ where: { id: fixture.attempt.id } }),
@@ -1022,24 +1027,14 @@ describe.skipIf(!enabled)("typed replies to waiting cards (PostgreSQL)", () => {
     expect(await system.steeringMessage.count({ where: { messageId: message.id } })).toBe(0);
   });
 
-  it("leaves a confirmed image sent during a background routine to its continuation", async () => {
-    const task = await system.task.create({
-      data: {
-        spaceId: actor.spaceId,
-        userId: actor.userId,
-        botId,
-        threadId,
-        prompt: "Routine work",
-        status: "running",
-      },
-    });
+  it("gives a confirmed image sent during a routine a turn of its own", async () => {
     const routine = await system.run.create({
       data: {
         spaceId: actor.spaceId,
         userId: actor.userId,
         botId,
         threadId,
-        taskId: task.id,
+        prompt: "Routine work",
         status: "running",
         trigger: "routine",
       },
@@ -1049,22 +1044,12 @@ describe.skipIf(!enabled)("typed replies to waiting cards (PostgreSQL)", () => {
     const message = await system.message.findFirstOrThrow({
       where: { threadId, seq: result.seq },
     });
-    // The routine only links the message for display; it never receives pending steering.
-    expect(message.runId).toBe(routine.id);
-    expect(await system.steeringMessage.findMany({ where: { messageId: message.id } })).toEqual([
-      expect.objectContaining({ botId, runId: null }),
-    ]);
-    await system.run.update({ where: { id: routine.id }, data: { status: "completed" } });
-    const continuationId = await system.$transaction((tx) =>
-      createPendingSteeringRun(tx, { spaceId: actor.spaceId, threadId, botId }),
-    );
-    expect(continuationId).toBeTruthy();
-    expect(await system.run.findUniqueOrThrow({ where: { id: continuationId! } })).toMatchObject({
+    expect(message.runId).not.toBe(routine.id);
+    expect(await system.run.findUniqueOrThrow({ where: { id: message.runId! } })).toMatchObject({
+      trigger: "user",
       sourceMessageId: message.id,
     });
-    expect(await system.steeringMessage.findMany({ where: { messageId: message.id } })).toEqual([
-      expect.objectContaining({ botId, runId: continuationId }),
-    ]);
+    expect(await system.steeringMessage.count({ where: { messageId: message.id } })).toBe(0);
   });
 
   it("validates the full selection before resuming with the offered labels in card order", async () => {
@@ -1095,7 +1080,9 @@ describe.skipIf(!enabled)("typed replies to waiting cards (PostgreSQL)", () => {
         }),
       ],
     });
-    expect(await system.task.findUniqueOrThrow({ where: { id: task.id } })).toMatchObject({
+    expect(
+      await system.run.findUniqueOrThrow({ where: { taskId: task.id }, omit: { prompt: false } }),
+    ).toMatchObject({
       prompt: "Selected choice choice-1: Berlin\nSelected choice choice-2: Paris",
     });
   });
@@ -1126,7 +1113,9 @@ describe.skipIf(!enabled)("typed replies to waiting cards (PostgreSQL)", () => {
           }),
         ],
       });
-      expect(await system.task.findUniqueOrThrow({ where: { id: task.id } })).toMatchObject({
+      expect(
+        await system.run.findUniqueOrThrow({ where: { taskId: task.id }, omit: { prompt: false } }),
+      ).toMatchObject({
         prompt: choiceIds.length
           ? "Selected choice choice-2: Paris\nOther: Lisbon"
           : "Other: Lisbon",
@@ -1157,7 +1146,12 @@ describe.skipIf(!enabled)("typed replies to waiting cards (PostgreSQL)", () => {
     ).toMatchObject({
       blocks: [expect.objectContaining({ status: "answered", answer: "choice-2" })],
     });
-    expect(await system.task.findUniqueOrThrow({ where: { id: fixture.task.id } })).toMatchObject({
+    expect(
+      await system.run.findUniqueOrThrow({
+        where: { taskId: fixture.task.id },
+        omit: { prompt: false },
+      }),
+    ).toMatchObject({
       prompt: "Selected choice choice-2: Paris",
     });
   });
@@ -1233,6 +1227,71 @@ describe.skipIf(!enabled)("typed replies to waiting cards (PostgreSQL)", () => {
     },
   );
 
+  it("audits an Always email approval without the draft's text", async () => {
+    const values = {
+      kind: "email",
+      to: "sam@example.test",
+      subject: "Private subject",
+      body: "Private body",
+    } as const;
+    const effectId = randomUUID();
+    const fixture = await waitingCard({
+      kind: "ask",
+      text: "Mail",
+      status: "pending",
+      approvalEffectId: effectId,
+      outgoingDraft: {
+        source: "Mail",
+        keys: { to: "to", subject: "subject", body: "body" },
+        values,
+      },
+      actions: [
+        { id: "allow", label: "Send" },
+        { id: "always", label: "Send and allow recipients" },
+        { id: "deny", label: "Discard" },
+      ],
+    });
+    await system.externalEffect.create({
+      data: {
+        id: effectId,
+        spaceId: actor.spaceId,
+        runId: fixture.run.id,
+        idempotencyKey: effectId,
+        kind: "send_email",
+        status: "intended",
+        request: { to: values.to, subject: values.subject, body: values.body },
+      },
+    });
+    await system.botEmailAddress.create({ data: { name: `audit-${effectId}`, botId } });
+    // Krypton: saving recipients is off until an account turns it on.
+    await system.user.update({
+      where: { id: actor.userId },
+      data: { botEmailOwnerApprovals: true },
+    });
+    installSecurityEventStore(system);
+    try {
+      await expect(
+        runAsTenant(actor, () =>
+          answerRunInput(prisma, {
+            spaceId: actor.spaceId,
+            threadId,
+            runId: fixture.run.id,
+            messageId: fixture.message.id,
+            answeredByUserId: actor.userId,
+            answer: outgoingDraftAnswer(values, { always: true }),
+          }),
+        ),
+      ).resolves.toBe(true);
+    } finally {
+      installSecurityEventStore(undefined);
+    }
+    const event = await system.securityEvent.findFirstOrThrow({
+      where: { type: "approval.decided", metadata: { path: ["effectId"], equals: effectId } },
+    });
+    expect(event.metadata).toMatchObject({ decision: "always", effectKind: "send_email" });
+    expect(JSON.stringify(event.metadata)).not.toContain("Private");
+  });
+
   it.each(["secret", "login", "approval"] as const)(
     "leaves a %s card and its run pending",
     async (kind) => {
@@ -1275,23 +1334,13 @@ describe.skipIf(!enabled)("typed replies to waiting cards (PostgreSQL)", () => {
       role: "bot",
       blocks: [{ kind: "text", text: "Current update" }],
     });
-    const liveTask = await system.task.create({
-      data: {
-        spaceId: actor.spaceId,
-        userId: actor.userId,
-        botId,
-        threadId,
-        prompt: "Current work",
-        status: "running",
-      },
-    });
     const liveRun = await system.run.create({
       data: {
         spaceId: actor.spaceId,
         userId: actor.userId,
         botId,
         threadId,
-        taskId: liveTask.id,
+        prompt: "Current work",
         status: "running",
         trigger: "user",
       },
@@ -1309,23 +1358,13 @@ describe.skipIf(!enabled)("typed replies to waiting cards (PostgreSQL)", () => {
   });
 
   it("saves a typed stop only together with its cancel, so a retry finishes it", async () => {
-    const task = await system.task.create({
-      data: {
-        spaceId: actor.spaceId,
-        botId,
-        threadId,
-        userId: actor.userId,
-        prompt: "work",
-        status: "queued",
-      },
-    });
     const run = await system.run.create({
       data: {
         spaceId: actor.spaceId,
         userId: actor.userId,
         botId,
         threadId,
-        taskId: task.id,
+        prompt: "work",
         status: "running",
         trigger: "user",
       },
@@ -1368,23 +1407,13 @@ describe.skipIf(!enabled)("typed replies to waiting cards (PostgreSQL)", () => {
   });
 
   it("tears down a typed stop's computer work and wakes the chat, as Stop does", async () => {
-    const task = await system.task.create({
-      data: {
-        spaceId: actor.spaceId,
-        botId,
-        threadId,
-        userId: actor.userId,
-        prompt: "work",
-        status: "queued",
-      },
-    });
     const run = await system.run.create({
       data: {
         spaceId: actor.spaceId,
         userId: actor.userId,
         botId,
         threadId,
-        taskId: task.id,
+        prompt: "work",
         status: "running",
         trigger: "user",
       },
@@ -1449,23 +1478,13 @@ describe.skipIf(!enabled)("typed replies to waiting cards (PostgreSQL)", () => {
 
   it("stops every working member when a group chat gets a bare stop", async () => {
     const working = async (memberBotId: string) => {
-      const task = await system.task.create({
-        data: {
-          spaceId: actor.spaceId,
-          botId: memberBotId,
-          threadId: groupTarget.threadId,
-          userId: actor.userId,
-          prompt: "work",
-          status: "running",
-        },
-      });
       return system.run.create({
         data: {
           spaceId: actor.spaceId,
           userId: actor.userId,
           botId: memberBotId,
           threadId: groupTarget.threadId,
-          taskId: task.id,
+          prompt: "work",
           status: "running",
           trigger: "user",
         },
@@ -1498,23 +1517,13 @@ describe.skipIf(!enabled)("typed replies to waiting cards (PostgreSQL)", () => {
       role: "bot",
       blocks: [{ kind: "text", text: "Asking Beta to look it up." }],
     });
-    const task = await system.task.create({
-      data: {
-        spaceId: actor.spaceId,
-        botId: peerBotId,
-        threadId: peerThreadId,
-        userId: actor.userId,
-        prompt: "look it up",
-        status: "running",
-      },
-    });
     const helper = await system.run.create({
       data: {
         spaceId: actor.spaceId,
         userId: actor.userId,
         botId: peerBotId,
         threadId: peerThreadId,
-        taskId: task.id,
+        prompt: "look it up",
         status: "running",
         trigger: "helper",
         sourceMessageId: source.id,

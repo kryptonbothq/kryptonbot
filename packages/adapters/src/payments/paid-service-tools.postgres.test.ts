@@ -1,7 +1,13 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import type { AdapterContext } from "@krypton/adapter-kit";
 import type { PrismaClient } from "@krypton/db";
-import { asSystem, createDb, creditAccount, reconcileCreditPurchase } from "@krypton/db";
+import {
+  asSystem,
+  createDb,
+  creditAccount,
+  customerPriceUsd,
+  reconcileCreditPurchase,
+} from "@krypton/db";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { serviceCallFromTool } from "./paid-service-tools.js";
 import { FakePaidServiceProvider } from "./paid-services-factory.js";
@@ -67,15 +73,24 @@ dbTests("paid service billing", () => {
     };
     await serviceCallFromTool(deps, f.scope, args, "effect-1", context);
     await serviceCallFromTool(deps, f.scope, args, "effect-1", context);
-    expect((await creditAccount(prisma, f.organizationId)).balanceMicros).toBe(1_000_000n - 6_000n);
+    // The fake provider charges half a cent.
+    const costUsd = customerPriceUsd("paid_service", 0.005);
+    expect((await creditAccount(prisma, f.organizationId)).balanceMicros).toBe(
+      1_000_000n - BigInt(Math.round(costUsd * 1_000_000)),
+    );
     const usage = await prisma.usageRecord.findMany({ where: { spaceId: f.scope.spaceId } });
     expect(usage).toEqual([
-      expect.objectContaining({ provider: "services", model: "people.email", costUsd: 0.006 }),
+      expect.objectContaining({ provider: "services", model: "people.email", costUsd }),
     ]);
-    const entry = await prisma.modelCreditEntry.findFirst({
+    const entry = await prisma.billingEntry.findFirst({
       where: { organizationId: f.organizationId, provider: "services" },
     });
-    expect(entry).toMatchObject({ pending: false, reconciliationState: "complete" });
+    expect(entry).toMatchObject({
+      kind: "paid_service",
+      botId: f.scope.botId,
+      pending: false,
+      reconciliationState: "complete",
+    });
   });
 
   it("refuses a call the organization cannot cover, without calling the provider", async () => {

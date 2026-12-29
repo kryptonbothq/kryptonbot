@@ -166,6 +166,7 @@ it("previews and installs a plugin in the Space of its overlay", async () => {
     expect(pluginRequests()).toEqual([
       ["capabilities/pluginPreview", "space-x"],
       ["capabilities/install", "space-x"],
+      ["mcp/servers/list", "space-x"], // Krypton fork: sign-in follows the add
     ]),
   );
 });
@@ -185,6 +186,7 @@ it("signs in, enables, opens and removes an installed plugin's parts in the Spac
   await vi.waitFor(() =>
     expect(pluginRequests()).toEqual([
       ["mcp/oauth/begin", "space-x"],
+      ["mcp/servers/test", "space-x"], // Krypton fork: the connection is checked after sign-in
       ["mcp/assignments/approve", "space-x"],
       ["agentSkills/list", "space-x"],
       ["agentSkills/get", "space-x"],

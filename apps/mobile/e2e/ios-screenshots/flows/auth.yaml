@@ -9,7 +9,7 @@ name: Auth
     commands:
       - tapOn: "Sign up"
 - extendedWaitUntil:
-    visible: "Sign up for Krypton"
+    visible: "Create your account"
     timeout: 15000
 - waitForAnimationToEnd:
     timeout: 3000

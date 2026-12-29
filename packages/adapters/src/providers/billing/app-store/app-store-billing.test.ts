@@ -1,5 +1,5 @@
-import { isUnifiedPlanPrice } from "@krypton/contracts";
-import { describe, expect, it } from "vitest";
+import { isUnifiedPlanPrice } from "@krypton/db";
+import { describe, expect, it, vi } from "vitest";
 import { AppStoreBillingProvider, appStoreBillingConfigFromEnv } from "./app-store-billing.js";
 import { AppStoreEmulator } from "./app-store-emulator.js";
 
@@ -36,8 +36,8 @@ describe("AppStoreBillingProvider", () => {
   it.each([
     ["10", "legacy", "month", 1500, false],
     ["11", "legacy", "year", 14400, false],
-    ["12", "unified", "month", 2000, false],
-    ["13", "unified", "year", 19200, false],
+    ["12", "unified", "month", 2000, true],
+    ["13", "unified", "year", 19200, true],
   ] as const)(
     "reports %s %s pricing (%i cents, unified=%s)",
     async (id, plan, interval, expectedCents, unified) => {
@@ -50,6 +50,13 @@ describe("AppStoreBillingProvider", () => {
       expect(isUnifiedPlanPrice("standard", interval, snapshot?.byokPriceCents)).toBe(unified);
     },
   );
+
+  // Krypton fork: Krypton runs without BILLING_CONFIGURATION, so no store price is AI-included.
+  it("counts no price as unified without a billing configuration", () => {
+    vi.stubEnv("BILLING_CONFIGURATION", undefined);
+    expect(isUnifiedPlanPrice("standard", "month", 2000)).toBe(false);
+    expect(isUnifiedPlanPrice("standard", "year", 19200)).toBe(false);
+  });
 
   it.each([
     ["active", { status: 1 }, "active", true],

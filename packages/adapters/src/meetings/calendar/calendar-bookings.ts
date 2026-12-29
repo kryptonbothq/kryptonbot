@@ -2,7 +2,7 @@
 import type { MeetingCalendarEvent, MeetingCalendarProvider } from "@krypton/adapter-kit";
 import type { HeldLease, Prisma, PrismaClient } from "@krypton/db";
 import { assertLeaseHeld } from "@krypton/db";
-import { meetingUtcDayStart } from "../meeting-service.js";
+import { meetingUtcDayStart } from "../meeting-quota.js";
 import { releaseSessionBooking } from "./calendar-release.js";
 import type { CalendarRule } from "./calendar-rules.js";
 import {

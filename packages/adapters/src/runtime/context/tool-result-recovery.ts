@@ -1,5 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import { sliceWellFormed, textBoundary } from "@krypton/core";
 import { redactKeptToolText } from "../../integrations/connector-safety.js";
 import {
@@ -90,7 +90,8 @@ export class ToolResultRecovery {
     );
     const safeBytes = Buffer.byteLength(safe, "utf8");
     if (safeBytes > RESULT_MAX_BYTES || this.bytes + safeBytes > ATTEMPT_MAX_BYTES) return;
-    const id = randomBytes(9).toString("base64url");
+    // The loop guard compares what the model saw, so the same text must get the same ID.
+    const id = createHash("sha256").update(safe).digest("base64url").slice(0, 12);
     this.results.set(id, safe);
     this.ids.set(callId, id);
     this.bytes += Math.max(bytes, safeBytes);

@@ -15,12 +15,12 @@ import {
   isTerminal,
   messageBypassesTakeoverWait,
   messageSteersRun,
+  personPassesRun,
   QUEUE_HOLDING_RUN_STATUSES,
   runStatusSources,
   STOPPED_HELPER_RESULT,
   WAITING_ON_USER_RUN_STATUSES,
   WORKING_RUN_STATUSES,
-  waitsForFirstTurn,
   workingRoutineName,
 } from "./run-state.js";
 
@@ -39,17 +39,11 @@ describe("run state machine", () => {
     expect(bypasses({ status: "running", trigger: "routine" })).toBe(false);
   });
 
-  it("tells work that has not had its first turn from work under way", () => {
-    const queued = { status: "queued", startedAt: null };
-    expect(waitsForFirstTurn({ ...queued, trigger: "bot_message" })).toBe(true);
-    expect(waitsForFirstTurn({ ...queued, trigger: "routine" })).toBe(true);
-    expect(waitsForFirstTurn({ ...queued, trigger: "user" })).toBe(false);
-    expect(waitsForFirstTurn({ ...queued, trigger: "bot_message", startedAt: new Date() })).toBe(
-      false,
-    );
-    expect(waitsForFirstTurn({ status: "running", trigger: "bot_message", startedAt: null })).toBe(
-      false,
-    );
+  it("lets a person's message pass turns that cannot read it", () => {
+    for (const trigger of ["bot_message", "routine", "webhook"])
+      expect(personPassesRun({ trigger })).toBe(true);
+    for (const trigger of ["user", "follow_up", "messaging", "helper_result", "created", null])
+      expect(personPassesRun({ trigger })).toBe(false);
   });
 
   it("isolates messaging steering by chat while preserving other triggers", () => {

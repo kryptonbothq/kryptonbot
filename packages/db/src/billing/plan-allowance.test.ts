@@ -1,6 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { isUnifiedPlanPrice, usdToCredits } from "@krypton/contracts";
-import { describe, expect, it } from "vitest";
+import { usdToCredits } from "@krypton/contracts";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { byokTierPriceCents, isUnifiedPlanPrice } from "./billing-configuration.js";
 import { planAllowanceLotId, unifiedPlanAllowanceWindow } from "./plan-allowance.js";
 
 describe("unifiedPlanAllowanceWindow", () => {
@@ -41,14 +42,24 @@ describe("unifiedPlanAllowanceWindow", () => {
 });
 
 describe("unified plan pricing and credits helpers", () => {
-  // Krypton fork: Krypton sells its own plans, so no price is ever a unified one.
-  it("treats no price as a unified plan", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  // Krypton fork: Krypton sells its own plans and sets no billing configuration.
+  it("treats no price as a unified plan without a billing configuration", () => {
+    vi.stubEnv("BILLING_CONFIGURATION", undefined);
+    expect(isUnifiedPlanPrice("standard", "month", 2000)).toBe(false);
+    expect(isUnifiedPlanPrice("ultra", "year", 192000)).toBe(false);
+    expect(byokTierPriceCents("standard", "month")).toBeNull();
+  });
+
+  it("tells configured plan prices from legacy own-key prices", () => {
     expect(isUnifiedPlanPrice("standard", "month", 1500)).toBe(false);
     expect(isUnifiedPlanPrice("standard", "year", 14400)).toBe(false);
     expect(isUnifiedPlanPrice("pro", "month", 4900)).toBe(false);
-    expect(isUnifiedPlanPrice("standard", "month", 2000)).toBe(false);
-    expect(isUnifiedPlanPrice("standard", "year", 19200)).toBe(false);
-    expect(isUnifiedPlanPrice("ultra", "year", 192000)).toBe(false);
+    expect(isUnifiedPlanPrice("standard", "month", byokTierPriceCents("standard", "month"))).toBe(
+      true,
+    );
+    expect(isUnifiedPlanPrice("ultra", "year", byokTierPriceCents("ultra", "year"))).toBe(true);
   });
 
   it("converts internal dollar tariff balances into abstract credits", () => {

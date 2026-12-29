@@ -18,18 +18,18 @@ export function useShellReadyMarks({
   const threadReady = Boolean(active && snapshotBotId === active.id);
   useLayoutEffect(() => {
     if (!botsLoaded) return;
-    markOnce("rk:renderer:bots-committed");
-    return markAfterPaint("rk:renderer:bots-painted");
+    markOnce("krypton:renderer:bots-committed");
+    return markAfterPaint("krypton:renderer:bots-painted");
   }, [botsLoaded]);
   useLayoutEffect(() => {
     if (!threadReady) return;
-    markOnce("rk:renderer:thread-committed");
-    return markAfterPaint("rk:renderer:thread-painted");
+    markOnce("krypton:renderer:thread-committed");
+    return markAfterPaint("krypton:renderer:thread-painted");
   }, [threadReady]);
   useLayoutEffect(() => {
     if (!ready) return;
     markShellReady();
-    markOnce("rk:renderer:shell-ready");
-    return markAfterPaint("rk:renderer:shell-painted");
+    markOnce("krypton:renderer:shell-ready");
+    return markAfterPaint("krypton:renderer:shell-painted");
   }, [ready]);
 }

@@ -1,7 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { randomUUID } from "node:crypto";
-import { onError } from "@orpc/server";
-import { RPCHandler } from "@orpc/server/fetch";
 import type { JobPublisher } from "@krypton/adapter-kit";
 import {
   checkRoutineWatch,
@@ -31,6 +29,8 @@ import {
   runAsTenant,
   usableMcpServerIn,
 } from "@krypton/db";
+import { onError } from "@orpc/server";
+import { RPCHandler } from "@orpc/server/fetch";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { RouterDeps } from "../router.js";
 import { createRouter } from "../router.js";
@@ -294,9 +294,9 @@ describePostgres("Space policies (PostgreSQL)", () => {
     const actor = { userId: owner.userId, botId: lead.id, spaceId };
     const thread = await system.thread.create({ data: actor });
     const context = { ...actor, threadId: thread.id, status: "running" };
-    const task = await system.task.create({ data: { ...context, prompt: "Set up helpers" } });
     const newRun = async () =>
-      (await system.run.create({ data: { ...context, taskId: task.id, trigger: "user" } })).id;
+      (await system.run.create({ data: { ...context, prompt: "Set up helpers", trigger: "user" } }))
+        .id;
     const runId = await newRun();
     const spawn = (name: string, run = runId, instructions?: string) =>
       spawnBot(

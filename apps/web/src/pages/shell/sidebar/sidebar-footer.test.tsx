@@ -179,6 +179,7 @@ it("opens integrations and keeps the existing account actions and links", async 
   expect([...menu.querySelectorAll("button, a")].map((row) => row.textContent)).toEqual([
     "Settings",
     "Artifacts",
+    "Dashboard",
     "Mail",
     "Calendar",
     "Tasks",
@@ -206,9 +207,10 @@ it("orders Settings, Artifacts, the workspace apps, Skills in the account menu",
   const rows = [...menu.querySelectorAll("button, a")].map((row) => row.textContent);
   const start = rows.indexOf("Settings");
   expect(start).toBeGreaterThanOrEqual(0);
-  expect(rows.slice(start, start + 7)).toEqual([
+  expect(rows.slice(start, start + 8)).toEqual([
     "Settings",
     "Artifacts",
+    "Dashboard",
     "Mail",
     "Calendar",
     "Tasks",

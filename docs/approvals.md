@@ -2,6 +2,16 @@
 
 Decide how much a bot can do without asking you first.
 
+The bot's own computer is judged by what a call does. Read-only shell commands (`ls`, `cat`,
+`grep`, `git status` and the like) and browser scripts that only read the page count as reading.
+Commands that delete, install, send over the network or change things count as consequential, and so
+does writing a file into git's config or hooks (`.git/config`, `.git/hooks/`, `~/.gitconfig`), because
+those files name programs that later git commands run. Read-only commands also run with git's
+file-system monitor program switched off. Catastrophic commands (`rm -rf /`, `mkfs`, fork bombs) are
+always blocked. You can save a rule for one command, such as `Shell · git push`; it beats the rule for
+the whole shell tool. Broad wrappers (`bash`, `sh`, `python`, `node`, `sudo`) can't be saved as
+**Always allow** command rules, and an allowed command covers the bot's computer only, not yours.
+
 ## Choose a mode
 
 Open **Settings → Approvals** and pick a **Mode**:
@@ -18,8 +28,12 @@ Open **Settings → Approvals** and pick a **Mode**:
   didn't point to.
 - **Never ask**: every action runs without waiting, except sending a text as you (see
   [What always asks](#what-always-asks)). Only Block rules and your spending limit stop one.
+- **When you're away** (shown in **Auto** and **Never ask**): a separate, equal or stricter mode for
+  routines, webhooks and messages from others. Switching to **Never ask** keeps your stricter away
+  mode until you change it.
 
-The mode works the same in a routine and in a chat app you linked as in the app itself.
+Unless you set an away mode, the mode works the same in a routine and in a chat app you linked as in
+the app itself.
 
 **Auto** needs an **Approval model**, set in **Settings → Models**. See [Models](./models.md).
 

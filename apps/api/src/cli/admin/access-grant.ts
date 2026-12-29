@@ -1,8 +1,9 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import type { ByokTier } from "@krypton/contracts";
-import { BYOK_TIERS, ByokTierSchema } from "@krypton/contracts";
+import { ByokTierSchema } from "@krypton/contracts";
 import {
   activeFreeByokTier,
+  byokTierName,
   FREE_BYOK_ACCOUNT_SELECT,
   hasBillingAccess,
   isOwnerRole,
@@ -82,7 +83,7 @@ async function grantAccess(
   const counting = tier
     ? activeFreeByokTier(credits, subscriptionStatus)?.tier === tier
     : credits?.mode === "byok" && !subscriptionTakesPrecedence;
-  const plan = tier ? `Own-key ${BYOK_TIERS[tier].name} plan` : "Own-key plan";
+  const plan = tier ? `Own-key ${byokTierName(tier)} plan` : "Own-key plan";
   const inactive = tier
     ? subscriptionTakesPrecedence
       ? " An existing subscription takes precedence."

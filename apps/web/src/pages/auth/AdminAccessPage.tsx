@@ -1,5 +1,4 @@
 import type { AccessGrant, AccessGrantInput } from "@krypton/contracts";
-import { BYOK_TIERS } from "@krypton/contracts";
 import { formatBillingAmount } from "@krypton/i18n/billing";
 import {
   Badge,
@@ -223,7 +222,7 @@ function AccessGrantsPanel() {
                   {item.creditCents > 0 ? (
                     <span>{formatBillingAmount(item.creditCents, "usd", i18n.locale)}</span>
                   ) : null}
-                  {item.byokTier ? <span>{BYOK_TIERS[item.byokTier].name}</span> : null}
+                  {item.planName ? <span>{item.planName}</span> : null}
                   {item.freeMonths > 0 ? (
                     <span>
                       <Plural value={item.freeMonths} one="# free month" other="# free months" />

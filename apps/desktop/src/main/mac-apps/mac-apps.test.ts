@@ -1,10 +1,18 @@
+import { deferred } from "@krypton/core/test-async";
 import type { WebContents } from "electron";
 import { describe, expect, it, vi } from "vitest";
 import type { IpcCaller } from "../ipc/ipc.js";
 import type { MacAppHandler } from "./mac-apps.js";
-import { createMacApps, reviewPages } from "./mac-apps.js";
+import { CANCELLED, createMacApps, ok, reviewPages, SEND_CONFIRM_MS } from "./mac-apps.js";
 import { createNotesHandler } from "./notes.js";
 import { verifyMacClaim } from "./verify-claim.js";
+
+/** A page whose server already has the person's yes for every app. */
+const consented = {
+  origin: () => "https://app.example",
+  consent: { authorize: async () => true, allows: () => true },
+  confirmSend: async () => true,
+};
 
 const caller = (sender = {} as WebContents) => ({ sender, senderFrame: null }) as IpcCaller;
 
@@ -15,6 +23,7 @@ function bridge(handler: MacAppHandler, stillFromApp = () => true) {
     helper: vi.fn(),
     confirm: vi.fn(),
     stillFromApp,
+    ...consented,
     report: vi.fn(),
   });
 }
@@ -121,6 +130,7 @@ it("shows the complete note before offering Add and distinguishes focus loss fro
     },
     helper: vi.fn(),
     stillFromApp: () => true,
+    ...consented,
     report: vi.fn(),
     confirm: async (_, prompt) => {
       pages.push(prompt);
@@ -163,6 +173,7 @@ it("uses the remaining request time to dismiss an unanswered sheet", async () =>
       },
       helper: vi.fn(),
       stillFromApp: () => true,
+      ...consented,
       report: vi.fn(),
       confirm: async (_, _prompt, signal) => {
         deadline.abort();
@@ -223,6 +234,7 @@ it("does not look up a private item without a pending server request", async () 
     helper: vi.fn(),
     confirm: vi.fn(),
     stillFromApp: () => true,
+    ...consented,
     report: vi.fn(),
   });
   expect(
@@ -250,6 +262,7 @@ it.each(["denied", "chat closed"])(
       helper: vi.fn(),
       confirm: vi.fn(),
       stillFromApp: () => true,
+      ...consented,
       report: vi.fn(),
     });
     const prepared = await mac.prepare(page, { kind: "calendar", operation: {} });
@@ -271,6 +284,7 @@ it("dismisses the active sheet when its chat closes", async () => {
     verifyClaim: async () => true,
     helper: vi.fn(),
     stillFromApp: () => true,
+    ...consented,
     report: vi.fn(),
     confirm: async (_, _prompt, signal) => {
       mac.cancel(caller(), "id");
@@ -293,4 +307,47 @@ it("keeps a combining mark with its space when wrapping a review page", () => {
   const pages = reviewPages(detail);
   expect(pages.join("")).toBe(detail);
   expect(pages[1]).not.toMatch(/^\p{Mark}/u);
+});
+
+it("ignores a Send answer that comes after the confirm deadline", async () => {
+  const deadline = new AbortController();
+  const answer = deferred<boolean>();
+  const confirmSend = vi.fn(async () => answer.promise);
+  const mac = createMacApps({
+    verifyClaim: async () => true,
+    handlers: {
+      messages: {
+        prepare: async (_operation, context) => ({
+          perform: async () =>
+            (await context.confirmSend("+15550100", "Hi")) ? ok({}) : CANCELLED,
+        }),
+      },
+    },
+    helper: vi.fn(),
+    stillFromApp: () => true,
+    ...consented,
+    confirm: async () => true,
+    confirmSend,
+    report: vi.fn(),
+  });
+  const page = caller();
+  const prepared = await mac.prepare(page, { kind: "messages", operation: {} });
+  if (!("ticket" in prepared)) throw new Error("expected a ticket");
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(deadline.signal);
+  try {
+    const performing = mac.perform(page, prepared.ticket);
+    await vi.waitFor(() => expect(confirmSend).toHaveBeenCalled());
+    expect(timeout).toHaveBeenCalledWith(SEND_CONFIRM_MS);
+    expect(confirmSend).toHaveBeenCalledWith(
+      "https://app.example",
+      "+15550100",
+      "Hi",
+      deadline.signal,
+    );
+    deadline.abort();
+    answer.resolve(true);
+    expect(await performing).toEqual({ status: "cancelled" });
+  } finally {
+    timeout.mockRestore();
+  }
 });

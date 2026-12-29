@@ -1,6 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { randomUUID } from "node:crypto";
-import { createRouterClient } from "@orpc/server";
 import {
   ConnectorRegistry,
   EncryptedSecretStore,
@@ -15,6 +14,7 @@ import { pollUntil } from "@krypton/core";
 import { deferred } from "@krypton/core/test-async";
 import type { PrismaClient } from "@krypton/db";
 import { createDb, lockOwner, runAsSystem, runAsTenant } from "@krypton/db";
+import { createRouterClient } from "@orpc/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { RouterDeps } from "../router.js";
 import { createRouter } from "../router.js";
@@ -172,14 +172,12 @@ describe.skipIf(!enabled)("MCP server accounts (PostgreSQL)", () => {
       const botId = botIds[1]!;
       const owner = { spaceId: actor.spaceId, userId: actor.userId, botId };
       const thread = await prisma.thread.create({ data: owner });
-      const task = await prisma.task.create({
-        data: { ...owner, threadId: thread.id, prompt: "Connect", status: "completed" },
-      });
+
       const run = await prisma.run.create({
         data: {
           ...owner,
           threadId: thread.id,
-          taskId: task.id,
+          prompt: "Connect",
           trigger: "user",
           status: "completed",
         },
@@ -403,11 +401,32 @@ describe.skipIf(!enabled)("MCP server accounts (PostgreSQL)", () => {
       expect(await prisma.botMcpServer.count({ where: { botId, serverId: row.id } })).toBe(1);
       const runs = await prisma.run.findMany({
         where: { threadId: thread.id, trigger: "follow_up" },
-        include: { task: true },
+        omit: { prompt: false },
       });
       expect(runs).toHaveLength(1);
-      expect(runs[0]?.task.prompt).toContain(row.name);
-      expect(runs[0]?.task.prompt).toContain(row.slug);
+      expect(runs[0]?.prompt).toContain(row.name);
+      expect(runs[0]?.prompt).toContain(row.slug);
+      const picker = await createCard(10, parent.id);
+      const select = {
+        ...request,
+        card: { ...card, messageId: picker.id },
+        account: { id: row.id },
+      };
+      await expect(
+        servers.connect({ ...select, account: { id: row.id, editClient: true } }),
+      ).rejects.toMatchObject({ code: "CONFLICT" });
+      vi.mocked(mcpOAuth.summaryFor).mockResolvedValue(summary);
+      await expect(servers.connect(select)).rejects.toMatchObject({ code: "CONFLICT" });
+      vi.mocked(mcpOAuth.summaryFor).mockResolvedValue({ ...summary, status: "connected" });
+      vi.mocked(mcpOAuth.begin).mockResolvedValue({ status: "already_connected" });
+      await expect(servers.connect(select)).resolves.toMatchObject({
+        server: { id: row.id },
+        signIn: { status: "already_connected" },
+      });
+      expect(
+        (await prisma.message.findUniqueOrThrow({ where: { id: picker.id } })).blocks,
+      ).toMatchObject([{ status: "connected", accountServerId: row.id }]);
+      expect(await prisma.botMcpServer.count({ where: { botId, serverId: parent.id } })).toBe(0);
       vi.mocked(mcpOAuth.begin).mockResolvedValue({ status: "authorization_not_requested" });
       for (const credential of [{ hasBearerToken: true }, { hasRequestHeaders: true }]) {
         const next = await createCard("hasBearerToken" in credential ? 2 : 3, parent.id);

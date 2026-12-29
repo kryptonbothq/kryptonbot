@@ -90,6 +90,7 @@ import {
   databaseCapacityBackoffMs,
   databaseOutage,
   parsePositiveInteger,
+  requireBillingConfiguration,
   runAsSystem,
 } from "@krypton/db";
 import { bestEffort, SERVICE_NAMES } from "@krypton/logging";
@@ -122,6 +123,12 @@ async function main() {
     keyProvider: contentKeyProviderFromEnv(),
   });
   const { pool } = created;
+  // Fails closed like the API, whose billing setting the worker reads: workers hold no billing keys.
+  const settings = await created.prisma.deploymentSettings.findUnique({
+    where: { id: "default" },
+    select: { modelCreditsEnabled: true },
+  });
+  requireBillingConfiguration(Boolean(settings?.modelCreditsEnabled));
   const foundation = await startServerFoundation({
     prisma: created.prisma,
     realtime: new PostgresRealtimeFanout({

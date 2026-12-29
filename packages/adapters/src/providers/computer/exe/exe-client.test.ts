@@ -1,8 +1,48 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { generateKeyPairSync, randomBytes } from "node:crypto";
-import { parse } from "shell-quote";
 import { describe, expect, it } from "vitest";
 import { ExeSdkClient, parseKey, userAgent } from "./exe-client.js";
+
+/** Fast linear POSIX quote parser for SDK-quoted command lines. */
+function parseShellArgs(command: string): string[] {
+  const args: string[] = [];
+  let i = 0;
+  const n = command.length;
+  while (i < n) {
+    while (i < n && (command[i] === " " || command[i] === "\t" || command[i] === "\n")) i++;
+    if (i >= n) break;
+    let arg = "";
+    while (i < n && command[i] !== " " && command[i] !== "\t" && command[i] !== "\n") {
+      const ch = command[i];
+      if (ch === "'") {
+        const end = command.indexOf("'", i + 1);
+        if (end === -1) throw new Error("Unterminated single quote");
+        arg += command.slice(i + 1, end);
+        i = end + 1;
+      } else if (ch === '"') {
+        const end = command.indexOf('"', i + 1);
+        if (end === -1) throw new Error("Unterminated double quote");
+        arg += command.slice(i + 1, end);
+        i = end + 1;
+      } else {
+        const start = i;
+        while (
+          i < n &&
+          command[i] !== " " &&
+          command[i] !== "\t" &&
+          command[i] !== "\n" &&
+          command[i] !== "'" &&
+          command[i] !== '"'
+        ) {
+          i++;
+        }
+        arg += command.slice(start, i);
+      }
+    }
+    args.push(arg);
+  }
+  return args;
+}
 
 /** An unencrypted OpenSSH ed25519 private key, as ssh-keygen writes one. */
 function opensshKey(): string {
@@ -55,7 +95,7 @@ function fakeApi(answer: (argv: string[]) => unknown = () => ({})) {
   const requests: Request[] = [];
   const fetch = async (_url: string | URL | Request, init?: RequestInit) => {
     const headers = new Headers(init?.headers);
-    const argv = parse(String(init?.body)).map(String);
+    const argv = parseShellArgs(String(init?.body));
     requests.push({
       token: headers.get("Authorization")!.replace(/^Bearer /, ""),
       agent: headers.get("User-Agent") ?? "",
@@ -180,7 +220,11 @@ describe("ExeSdkClient", () => {
   });
 
   it("counts a VM that is already gone as deleted", async () => {
-    const api = fakeApi(() => ({ deleted: [], failed: ["krypton-box"], not_found: ["krypton-box"] }));
+    const api = fakeApi(() => ({
+      deleted: [],
+      failed: ["krypton-box"],
+      not_found: ["krypton-box"],
+    }));
     const client = await ExeSdkClient.create("exe1.token", api.fetch);
     await expect(client.remove("krypton-box", signal)).resolves.toBeUndefined();
   });
@@ -250,12 +294,14 @@ describe("ExeSdkClient", () => {
     expect(scripts.some((script) => script.includes(".exedev-upload-"))).toBe(false);
     // sh -c <script> sh <path> <base64 data> <mode> ...
     const writes = scripts
-      .map((script) => parse(script).map(String))
+      .map((script) => parseShellArgs(script))
       .filter((argv) => /\/krypton-input-[0-9a-f]{16}\/\d{6}$/.test(argv[4] ?? ""))
       .sort((a, b) => a[4]!.localeCompare(b[4]!));
     expect(writes).toHaveLength(Math.ceil(data.byteLength / (40 * 1024)));
     expect(writes.at(-1)![4]).toMatch(/\/000153$/);
-    expect(Buffer.concat(writes.map((argv) => Buffer.from(argv[5]!, "base64")))).toEqual(data);
+    expect(Buffer.concat(writes.map((argv) => Buffer.from(argv[5]!, "base64"))).equals(data)).toBe(
+      true,
+    );
   });
 
   it("stops uploading input when a part cannot be written", async () => {

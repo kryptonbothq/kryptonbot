@@ -1,11 +1,7 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 
 import type { BillingStatus } from "@krypton/contracts";
-import {
-  BYOK_TIERS,
-  SANDBOX_SIZE_HOURLY_COST_MICROS,
-  sandboxAllowanceHours,
-} from "@krypton/contracts";
+import { sandboxAllowanceHours } from "@krypton/contracts";
 import { expect, test } from "@playwright/test";
 import {
   captureScreenshot,
@@ -17,6 +13,10 @@ import {
 } from "../helpers/helpers";
 
 import { billingStatus, enableBilling, price } from "./billing-fixture";
+
+const COMPUTER_ALLOWANCE_CENTS = { standard: 750, pro: 2000, max: 4000, ultra: 12000 };
+/** A made-up price for a Standard computer hour. */
+const STANDARD_HOUR_MICROS = 50_000;
 
 const tiers: NonNullable<BillingStatus["byokTiers"]> = [
   {
@@ -168,20 +168,6 @@ test("choose your own key or monthly credits, then add a one-time top-up", async
   await captureScreenshot(page, testInfo, "billing-credit-options");
   await page.keyboard.press("Escape");
 
-  // Cards layout (A/B variant)
-  status = { ...status, paywallLayout: "cards" };
-  await page.reload();
-  await expect(page.getByRole("button", { name: "Choose Ultra", exact: true })).toBeVisible();
-  await captureScreenshot(page, testInfo, "billing-paywall-cards");
-  const desktop = page.viewportSize()!;
-  await page.setViewportSize({ width: 390, height: 1400 });
-  await expect(page.getByRole("heading", { name: "Choose a plan", exact: true })).toBeVisible();
-  await captureScreenshot(page, testInfo, "billing-plan-choice-phone");
-  await page.setViewportSize(desktop);
-
-  // Switch back to picker for account menu + checkout assertions
-  status = { ...status, paywallLayout: "picker" };
-  await page.reload();
   // Leaving before choosing a plan: log out or delete the account, without reaching settings.
   await page.getByRole("button", { name: "Account", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Log out" })).toBeVisible();
@@ -225,6 +211,7 @@ test("choose your own key or monthly credits, then add a one-time top-up", async
       hasCustomer: true,
       price: { ...price, amount: 20000, interval: "year" },
       computerHoursLeft: 13,
+      usedUpKinds: [{ kind: "image", resetsAt: "2030-02-15T12:00:00.000Z" }],
     });
     await route.fulfill({ json: { json: { url: new URL("/app", page.url()).href } } });
   });
@@ -239,8 +226,11 @@ test("choose your own key or monthly credits, then add a one-time top-up", async
     settings.getByText("38% of this month's usage used", { exact: true }).first(),
   ).toBeVisible();
   await expect(settings.getByText("$12.40", { exact: true })).toHaveCount(0);
-  await expect(settings.getByText("Computer hours left", { exact: true })).toBeVisible();
-  await expect(settings.getByText("13", { exact: true })).toBeVisible();
+  // Only a kind whose included limit is used up is named, never what is left of the others.
+  await expect(settings.getByTestId("used-up-kind")).toHaveCount(1);
+  await expect(settings.getByTestId("used-up-kind")).toContainText(
+    "ImagesThis plan's included usage is used up until Feb 15, 2030. Added credits still pay for it.",
+  );
   await captureScreenshot(page, testInfo, "billing-credit-balance");
   await page.route("**/rpc/billing/computerUsage", (route) =>
     route.fulfill({
@@ -258,7 +248,9 @@ test("choose your own key or monthly credits, then add a one-time top-up", async
   await expect(settings.getByText("Research bot", { exact: true })).toBeHidden();
   await settings.getByRole("button", { name: "Hours by computer" }).click();
   await expect(settings.getByText("Research bot", { exact: true })).toBeVisible();
-  await expect(settings.getByText("3.5 hr", { exact: true })).toBeInViewport({ ratio: 1 });
+  const researchHours = settings.getByText("3.5 hr", { exact: true });
+  await researchHours.scrollIntoViewIfNeeded();
+  await expect(researchHours).toBeInViewport({ ratio: 1 });
   await captureScreenshot(page, testInfo, "billing-hours-by-computer");
   await settings.getByRole("button", { name: "Hours by computer" }).click();
   await settings.getByRole("button", { name: "Add extra credits", exact: true }).click();
@@ -652,8 +644,8 @@ test("a cancelled yearly trial renews on a monthly plan", async ({ page }, testI
       ...offer,
       computerSizeChoice: true,
       computerHours: sandboxAllowanceHours(
-        BYOK_TIERS[offer.tier].computerAllowanceCents,
-        SANDBOX_SIZE_HOURLY_COST_MICROS.standard,
+        COMPUTER_ALLOWANCE_CENTS[offer.tier],
+        STANDARD_HOUR_MICROS,
       ),
     })),
     funding: "byok",
@@ -757,8 +749,8 @@ test("move an own-key plan to a bigger tier", async ({ page }, testInfo) => {
       ...offer,
       computerSizeChoice: true,
       computerHours: sandboxAllowanceHours(
-        BYOK_TIERS[offer.tier].computerAllowanceCents,
-        SANDBOX_SIZE_HOURLY_COST_MICROS.standard,
+        COMPUTER_ALLOWANCE_CENTS[offer.tier],
+        STANDARD_HOUR_MICROS,
       ),
     })),
     standardComputerHours: true,

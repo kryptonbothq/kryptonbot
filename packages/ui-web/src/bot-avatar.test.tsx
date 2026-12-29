@@ -1,5 +1,6 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 import { WAITING_ON_USER_RUN_STATUSES, WORKING_RUN_STATUSES } from "@krypton/core";
+import { proactiveStar } from "@krypton/ui-tokens";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
@@ -202,4 +203,20 @@ describe("BotAvatar", () => {
     expect(html).toContain(`fill="${fallback.hex}"`);
     expect(html).not.toContain("#zzzzzz");
   });
+});
+
+it("marks only the proactive avatar across changes to the account's set", () => {
+  for (const avatarSet of ["organic", "matte", "krypton"] as const) {
+    const avatar = (isPrimary: boolean) =>
+      renderToString(
+        <BotAvatar
+          color={BOT_COLORS[0]!}
+          avatarSet={avatarSet}
+          identity="same-bot"
+          isPrimary={isPrimary}
+        />,
+      );
+    expect(avatar(true)).toContain(proactiveStar.path);
+    expect(avatar(false)).not.toContain(proactiveStar.path);
+  }
 });

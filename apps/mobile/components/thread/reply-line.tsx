@@ -1,8 +1,9 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
-import { t } from "@lingui/core/macro";
+
 import type { ReplyPreview, ReplyQuote } from "@krypton/contracts";
 import { isPageOriginReply, replyLineLabel } from "@krypton/core";
 import { typeScale } from "@krypton/ui-tokens";
+import { t } from "@lingui/core/macro";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { mobileTokens } from "../../lib/appearance/appearance";
@@ -18,7 +19,7 @@ export function ReplyLine({
   author,
   fallbackText,
   threadTarget,
-  onJump,
+  onViewReplies,
 }: {
   targetId?: string;
   quote?: string;
@@ -26,7 +27,7 @@ export function ReplyLine({
   author: string;
   fallbackText?: string;
   threadTarget?: MobileArtifactTarget;
-  onJump?: (id: string) => void;
+  onViewReplies?: () => void;
 }) {
   if (!targetId && quote == null) return null;
   if (isPageOriginReply({ replyQuote: quote, replyPreview: preview })) return null;
@@ -39,13 +40,9 @@ export function ReplyLine({
   return (
     <Pressable
       accessibilityRole={unavailable ? "text" : "button"}
-      onPress={
-        unavailable
-          ? undefined
-          : () => {
-              if (targetId) onJump?.(targetId);
-            }
-      }
+      accessibilityHint={!unavailable && onViewReplies ? t`View thread` : undefined}
+      hitSlop={5}
+      onPress={unavailable ? undefined : onViewReplies}
       style={{ flexDirection: "row", alignItems: "center", gap: 4, marginBottom: 6 }}
     >
       {unavailable ? null : (
@@ -66,6 +63,14 @@ export function ReplyLine({
       >
         {unavailable ? t`Original message unavailable` : `${author}: ${text}`}
       </Text>
+      {!unavailable && onViewReplies ? (
+        <NativeSymbol
+          ios="chevron.forward"
+          android="chevron-forward"
+          size={12}
+          color={tokens.mutedForeground}
+        />
+      ) : null}
     </Pressable>
   );
 }

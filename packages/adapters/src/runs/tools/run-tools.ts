@@ -38,7 +38,10 @@ import {
   runRoutineItemsTool,
 } from "../../routines/items/routine-items.js";
 import { ROUTINE_ITEMS_TOOL } from "../../routines/items/routine-items.tool-definition.js";
-import { strategicInitiativeToolAllowed } from "../../routines/strategic-initiative.js";
+import {
+  isPersonalCheckIn,
+  strategicInitiativeToolAllowed,
+} from "../../routines/strategic-initiative.js";
 import { macAppTools } from "../../tools/builtin.tool-definition.js";
 import { EMAIL_ADDRESS_SETUP } from "../../tools/builtin-memory.tool-definition.js";
 import type { RunContext } from "../assembly/run-context.js";
@@ -351,7 +354,21 @@ async function dispatchTimedTool(
     return refused;
   };
   const refuse = logRefusal;
-  if (!strategicInitiativeToolAllowed(name, ctx.run)) {
+  if (isPersonalCheckIn(ctx.run)) {
+    if (
+      ctx.privateMemberUserId !== ctx.run.userId ||
+      ctx.bot.userId !== ctx.run.userId ||
+      toolHandler(name) !== connectorTool ||
+      !ctx.tools.connector.has(name)
+    ) {
+      return refuse(
+        refusal(
+          "check_in_unavailable",
+          "Only connected app reads and draft previews are available.",
+        ),
+      );
+    }
+  } else if (!strategicInitiativeToolAllowed(name, ctx.run)) {
     return refuse(
       refusal(
         "daily_check_in_tool_not_allowed",
@@ -400,18 +417,6 @@ async function dispatchTimedTool(
       refusal("routine_items_unavailable", "Item tracking is unavailable in this run."),
     );
   }
-  if (Object.hasOwn(memoryTools, name) && !ctx.tools.offered.some((tool) => tool.name === name)) {
-    return refuse(
-      refusal("memory_tool_unavailable", "This memory tool is unavailable in this run."),
-    );
-  }
-  // Calls belong to the owner's own chat; a run not offered them never places or reads one.
-  if (
-    Object.hasOwn(phoneCallTools, name) &&
-    !ctx.tools.offered.some((tool) => tool.name === name)
-  ) {
-    return refuse(refusal("phone_calls_unavailable", `${name} is not available in this run.`));
-  }
   if (COMPUTER_TOOL_NAMES.has(name) && ctx.computer?.available === false) {
     return refuse(refusal("computer_unavailable", computerUnavailableToolReason(name)));
   }
@@ -447,7 +452,11 @@ async function dispatchTimedTool(
   ) {
     return { sent: false, next: EMAIL_ADDRESS_SETUP };
   }
-  const refused = await prepareToolRequest(ctx, request);
+  const refused = await prepareToolRequest(
+    ctx,
+    request,
+    toolHandler(request.name) !== connectorTool,
+  );
   if (refused) return refuse(refused, request.name);
   if (await credentialProxySignUpHeld(ctx, request)) {
     request.heldForApproval = true;
@@ -456,6 +465,8 @@ async function dispatchTimedTool(
   noteComputerTaskStep(ctx.state.reply, request.name);
   advance("gate");
   const gate = await gateToolCall(ctx, request, observer);
+  if (request.resolvedTool && ("call" in gate || gate.replayed))
+    observer?.onConnectorToolResolved?.(request.name);
   if ("result" in gate) {
     advance("short_circuit");
     const ownProfile = name === "update_bot" && !argumentGiven(args.bot_id);

@@ -1,12 +1,22 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import type { AgentRuntime } from "@krypton/adapter-kit";
 import type { PrismaClient } from "@krypton/db";
+import {
+  CLAUDE_CODE_PROVIDER_ID,
+  registerClaudeCodeProvider,
+} from "../providers/cli-model/claude-code/provider.js";
 import type { RunRuntimeEnv } from "../runs/assembly/run-runtime.js";
 import { acpAgentRuntime } from "../runtime/acp/acp-runtime.js";
+import { createRuntimeModels } from "../runtime/pi/pi-runtime-models.js";
+import { withRuntimeModels } from "../runtime/pi/pi-runtime-scope.js";
 import { connectableAgentClis } from "./agent-clis.js";
 import { personalCliAccessCheck } from "./personal-access.js";
 import type { PersonalCliHostCheck } from "./personal-cli-connections.js";
-import { isPersonalCliHostEligible, personalCliHostRefusal } from "./personal-cli-connections.js";
+import {
+  connectablePersonalCli,
+  isPersonalCliHostEligible,
+  personalCliHostRefusal,
+} from "./personal-cli-connections.js";
 import { personalCliRuntime } from "./personal-cli-runtime.js";
 
 export function cliModelRuntime(
@@ -26,6 +36,18 @@ export function cliModelRuntime(
     }
   }
   if (!deps.billingEnabled && typeof deps.prisma.user?.count === "function") {
+    const claudeCode = connectablePersonalCli(CLAUDE_CODE_PROVIDER_ID);
+    if (claudeCode && wrappedDeploymentProvider !== CLAUDE_CODE_PROVIDER_ID) {
+      const models = registerClaudeCodeProvider(createRuntimeModels(), {
+        accessCheck: async () => {
+          if (!hostEligible()) {
+            return personalCliHostRefusal(claudeCode.descriptor);
+          }
+          return accessCheck();
+        },
+      });
+      wrapped = withRuntimeModels(wrapped, models);
+    }
     for (const descriptor of connectableAgentClis()) {
       if (descriptor.id === wrappedDeploymentProvider) continue;
       wrapped = acpAgentRuntime(wrapped, descriptor, {

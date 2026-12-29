@@ -1,6 +1,8 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { useLingui } from "@lingui/react/macro";
+
 import type { VoiceCatalogEntry } from "@krypton/contracts";
+import { speechServerOptions } from "@krypton/i18n/voice";
+import { useLingui } from "@lingui/react/macro";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef } from "react";
 import {
@@ -9,11 +11,16 @@ import {
 } from "../../lib/models/model-connection-request";
 import type { SettingsTarget } from "../../lib/query/settings-target";
 import { NativeActionButton } from "../native/native-action-button";
+import { SettingsGroup } from "../settings/settings-group";
+import { MenuPicker } from "../ui/menu-picker";
 
 export function VoiceModelConnectionActions({
   provider,
   target,
   choices,
+  speechServers: servers,
+  speechId,
+  onSpeechChange,
   signInLabel,
   linked,
   disabled,
@@ -23,6 +30,9 @@ export function VoiceModelConnectionActions({
   provider: string;
   target: SettingsTarget;
   choices: NonNullable<VoiceCatalogEntry["modelConnections"]>;
+  speechServers: VoiceCatalogEntry["speechConnections"];
+  speechId: string;
+  onSpeechChange: (id: string) => void;
   signInLabel?: string;
   linked: boolean;
   disabled: boolean;
@@ -54,6 +64,19 @@ export function VoiceModelConnectionActions({
     router.push({ pathname: "/model-connection", params: { requestId } });
   }
 
+  const speechServers = speechServerOptions(servers, speechId);
+  if (speechServers.length)
+    return (
+      <SettingsGroup>
+        <MenuPicker
+          label={t`Speech server`}
+          disabled={disabled}
+          choices={speechServers.map(({ value, label }) => ({ key: value, label }))}
+          value={speechId}
+          onChange={onSpeechChange}
+        />
+      </SettingsGroup>
+    );
   if (signInLabel) {
     return <NativeActionButton disabled={disabled} label={signInLabel} onPress={signIn} />;
   }

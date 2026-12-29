@@ -2,9 +2,11 @@
 import type { AgentRunRequest, SemanticMemoryResult } from "@krypton/adapter-kit";
 import { isModelImageBlock } from "@krypton/contracts";
 import {
+  ACTIVE_RUN_STATUSES,
   botMessageAllowsSilence,
   expandSkillReferencesInPrompt,
   isApprovalAskBlock,
+  isCallClientNonce,
   sliceWellFormed,
   userTurnMessageForRun,
 } from "@krypton/core";
@@ -15,23 +17,25 @@ import {
   readMessageBlocks,
   storedMessageBlocks,
 } from "@krypton/db";
+import { liveMemory } from "../../memory/live-memory.js";
 import { loadAgentMemory } from "../../memory/memory-context.js";
 import { latestEndedDate } from "../../memory/memory-expiry.js";
 import { reportRecallFailure } from "../../memory/memory-failures.js";
 import { runRecallQuery } from "../../memory/recall-query.js";
-import { PARTIAL_REPLY_NOTE } from "../../messaging/automated-messages.prompt.js";
+import { OTHER_TURN_NOTE, PARTIAL_REPLY_NOTE } from "../../messaging/automated-messages.prompt.js";
 import { loadJoinedPeerUpdates } from "../../messaging/bot-messages.js";
 import {
   historyWindowSize,
   selectCompactedHistory,
 } from "../../runtime/context/history-compaction.js";
 import { MAX_RECALLED_MEMORIES } from "../../runtime/context/history-compaction.prompt.js";
-import { sentImageNote } from "../../runtime/context/history-replay.prompt.js";
+import { sentCardsNote } from "../../runtime/context/history-replay.prompt.js";
 import {
   historySpeaker,
   loadSpacePeople,
   loadThreadSpeakers,
   neutralizeSpeakerLabels,
+  personSpeaker,
 } from "../../runtime/context/history-speakers.js";
 import { loadAgentScratchpadContext } from "../../runtime/context/scratchpad-context.js";
 import { mapTurnTranscript } from "../../runtime/pi/pi-runtime-transcript.js";
@@ -64,23 +68,14 @@ function historyTurn(
   if (!runId) return {};
   if (transcript) return { turn: { runId, kind: "reply" } };
   const { blocks, intact } = readMessageBlocks(message);
-  if (!intact || blocks.length !== 1) return {};
-  const block = blocks[0]!;
+  if (!intact) return {};
   const outbound = { runId, kind: "outbound" } as const;
-  // Tools publish these alongside their result. Keep the visible description
-  // with the final reply without splitting the tool call from its result.
-  switch (block.kind) {
-    case "image":
-      // Keep attachment metadata out of the examples of what the bot wrote.
-      return { turn: outbound, notice: sentImageNote(block.name) };
-    case "bot_message_sent":
-    case "page":
-    case "file":
-    case "chart":
-    case "products":
-    case "app":
-      return { turn: outbound };
-  }
+  // Keep card metadata out of the examples of what the bot wrote.
+  const notice = sentCardsNote(blocks);
+  if (notice) return { turn: outbound, notice };
+  if (blocks.length !== 1) return {};
+  const block = blocks[0]!;
+  if (block.kind === "bot_message_sent") return { turn: outbound };
   // A display-only card contributes no message to the model. Steps can still
   // carry structured calls even without text.
   if (block.kind !== "steps" && !content.trim()) return { turn: outbound };
@@ -184,6 +179,28 @@ export async function readThreadHistory(hold: RunHold, parts: { records: RunReco
     readable,
     people,
   );
+  // Krypton fork: a person's turn and one for another bot can work in the chat side by side. Each
+  // sees what the other was asked, and must not do it a second time.
+  // Found by source: a held message's `runId` names the run it waited for, not the one that has it.
+  const askedIds = readable.flatMap((message) =>
+    message.role === "user" && message.id !== run.sourceMessageId ? [message.id] : [],
+  );
+  const otherTurns = new Set(
+    askedIds.length
+      ? (
+          await deps.prisma.run.findMany({
+            where: {
+              sourceMessageId: { in: askedIds },
+              id: { notIn: [run.id, ...(conversationRun ? [conversationRun.id] : [])] },
+              threadId: thread.id,
+              botId: bot.id,
+              status: { in: [...ACTIVE_RUN_STATUSES] },
+            },
+            select: { sourceMessageId: true },
+          })
+        ).map((other) => other.sourceMessageId)
+      : [],
+  );
   const threadContext = threadContextForRun(
     run.trigger,
     {
@@ -230,6 +247,7 @@ export async function readThreadHistory(hold: RunHold, parts: { records: RunReco
         const { turn, notice } =
           m.role === "bot" && !speaker && !partial ? historyTurn(m, content, transcript) : {};
         const historyText = notice ?? content;
+        const shown = boundedReplay ? clipRoutineReplay(historyText) : historyText;
         return {
           ...(turn && { turn }),
           id: m.id,
@@ -242,7 +260,7 @@ export async function readThreadHistory(hold: RunHold, parts: { records: RunReco
               : "assistant") as "user" | "assistant" | "system",
           ...(speaker ? { speaker } : {}),
           waiting: m.steeringMessages.length > 0 || laterTurn(m),
-          content: boundedReplay ? clipRoutineReplay(historyText) : historyText,
+          content: otherTurns.has(m.id) ? `${shown}\n\n${OTHER_TURN_NOTE}` : shown,
           ...(segments
             ? { segments: partial ? [...segments, { text: PARTIAL_REPLY_NOTE }] : segments }
             : {}),
@@ -342,12 +360,14 @@ export async function loadTurnContext(
     peerMessage,
     routineInstructions,
     task,
+    teamChatAccess,
     thread,
     ticketBoardEnabled,
   } = parts.records;
   // Memory, the scratchpad and tickets hold text other runs and members wrote, which a routine
   // with its owner's computer never reads.
-  const savedContextHidden = nonOwnerChatRun || ownerComputerRoutine;
+  const savedContextHidden =
+    (nonOwnerChatRun && teamChatAccess === "channel") || ownerComputerRoutine;
   // Expand only the saved instructions. A watch's event data cannot select skills.
   const routinePrompt = task.routinePromptSnapshot
     ? task.prompt
@@ -415,6 +435,32 @@ export async function loadTurnContext(
   const capabilities = semanticMemory?.describe().capabilities;
   const recallsEachRun = capabilities?.recallEachRun === true;
   const compacted = thread.historyCompactedUpToSeq != null;
+  // Start the current request's check alongside normal recall without delaying the model.
+  const observer =
+    semanticMemory?.live &&
+    threadContext.includeSemanticRecall &&
+    !parts.records.storedTurnCheckpoint &&
+    !messagingChannelRun &&
+    !parts.records.unverifiedSenderRun &&
+    !parts.records.privateMemberUserId &&
+    !ownerComputerRoutine &&
+    !isCallClientNonce(parts.records.sourceMessage?.clientNonce) &&
+    deps.runtime.describe().capabilities.liveMemory
+      ? liveMemory(
+          {
+            deps,
+            run,
+            bot,
+            thread,
+            context,
+            secrets: hold.secrets,
+            memory: { semantic: semanticMemory },
+          },
+          currentTurnMessage,
+          parts.thread.speakers ? personSpeaker(parts.thread.people, run.userId) : undefined,
+        )
+      : undefined;
+  hold.closeLiveMemory = observer?.close;
   const recallPromise =
     threadContext.includeSemanticRecall &&
     !ownerComputerRoutine &&
@@ -473,7 +519,7 @@ export async function loadTurnContext(
             memberUserId: parts.records.privateMemberUserId,
           }),
         ),
-    savedContextHidden || !ticketBoardEnabled
+    savedContextHidden || nonOwnerChatRun || !ticketBoardEnabled
       ? Promise.resolve(undefined)
       : parts.timing.measure("tickets", () =>
           loadAgentTicketContext(deps, {
@@ -551,6 +597,7 @@ export async function loadTurnContext(
     routinePrompt,
     semanticMemoryEnabled,
     recalledMemories,
+    liveMemory: observer,
   };
 }
 

@@ -1,18 +1,15 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import type { BillingByokPlan, BillingProvider, SandboxProvider } from "@krypton/adapter-kit";
-import { sandboxAllowance } from "@krypton/adapters";
+import type { BillingByokPlan, BillingProvider } from "@krypton/adapter-kit";
 import type { Actor, ByokPlanQuote } from "@krypton/contracts";
-import { BYOK_TIERS } from "@krypton/contracts";
 import { ClientError } from "@krypton/core";
 import type { PrismaClient } from "@krypton/db";
-import { billingAccountForOrganization, MICROS_PER_DOLLAR } from "@krypton/db";
+import { billingAccountForOrganization } from "@krypton/db";
 import { subscribedByokPrice } from "./byok-terms.js";
 import { withCheckoutLease } from "./checkout-lease.js";
 
 type Dependencies = {
   prisma: PrismaClient;
   provider: BillingProvider;
-  sandbox?: SandboxProvider;
   managedOrganization: (actor: Actor) => Promise<{ organizationId: string }>;
   sync: (customerId: string) => Promise<void>;
 };
@@ -20,7 +17,6 @@ type Dependencies = {
 export function createByokPlanChanger({
   prisma,
   provider,
-  sandbox,
   managedOrganization,
   sync,
 }: Dependencies) {
@@ -77,16 +73,6 @@ export function createByokPlanChanger({
       )
         throw conflict();
 
-      // This period's computer use must already fit the smaller plan's allowance.
-      const allowanceCents = BYOK_TIERS[to.tier].computerAllowanceCents;
-      if (allowanceCents < BYOK_TIERS[from.tier].computerAllowanceCents && sandbox) {
-        const allowance = await sandboxAllowance({ prisma, sandbox }, organizationId);
-        if (allowance && allowance.usedMicros > (allowanceCents * MICROS_PER_DOLLAR) / 100)
-          throw new ClientError(
-            "CONFLICT",
-            "This month's computer use is more than the smaller plan includes",
-          );
-      }
       const changed = await applyChange(account.customerId, account.subscriptionId, {
         from,
         to,

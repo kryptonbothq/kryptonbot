@@ -7,6 +7,7 @@ export async function webSearchFromTool(
   search: WebSearchProvider,
   context: AdapterContext,
   args: Record<string, unknown>,
+  reportCostUsd?: (usd: number) => void,
 ) {
   const query = String(args.query ?? "").trim();
   if (!query) return { error: "query is required" };
@@ -16,6 +17,7 @@ export async function webSearchFromTool(
         query,
         maxResults: clampMaxResults(args.maxResults),
         signal: context.signal,
+        ...(reportCostUsd && { reportCostUsd }),
       },
       context,
     );

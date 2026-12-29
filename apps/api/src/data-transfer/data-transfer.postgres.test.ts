@@ -3,12 +3,12 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { JobPublisher } from "@krypton/adapter-kit";
+import type { DataTransferDeps } from "@krypton/adapters";
 import {
   archiveKey,
   createDataTransferReconciler,
   createDataTransferRunner,
   DataTransferArchiveStore,
-  type DataTransferDeps,
   instanceId,
   LocalObjectStorage,
 } from "@krypton/adapters";
@@ -27,8 +27,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 // Export, then import into a new workspace, against a real database with row security on.
 const databaseUrl = process.env.DATABASE_URL;
-const describePostgres =
-  process.env.VERIFY_DATABASE && databaseUrl ? describe : describe.skip;
+const describePostgres = process.env.VERIFY_DATABASE && databaseUrl ? describe : describe.skip;
 
 describePostgres("data transfer round trip (PostgreSQL)", () => {
   const suffix = `${process.pid}-${Date.now()}`;
@@ -421,7 +420,7 @@ describePostgres("data transfer round trip (PostgreSQL)", () => {
     // The admin got their own copies instead.
     expect(await system.bot.count({ where: { spaceId, userId: otherUserId } })).toBe(2);
     const theirs = await system.memoryDocument.findFirst({
-      where: { spaceId, userId: otherUserId, path: "notes.md" },
+      where: { spaceId, userId: otherUserId, path: "imported/notes.md" },
     });
     expect(theirs?.content).toBe("from the source v2");
   });

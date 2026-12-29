@@ -1,6 +1,7 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 
-import { useNow } from "@krypton/chat-ui/hooks";
+import { useCountdown, useNow } from "@krypton/chat-ui/hooks";
+import { timeLimitLine } from "@krypton/i18n/billing";
 import { BotAvatar, Button, cn, defaultBotAvatarValue } from "@krypton/ui-web";
 import { useLingui } from "@lingui/react/macro";
 import { Captions, ChevronDown, Mic, MicOff, PhoneOff, Settings } from "lucide-react";
@@ -40,6 +41,7 @@ export function CallCard({ onSettings }: { onSettings: () => void }) {
   const { t } = useLingui();
   const call = useCallSession();
   const elapsed = useCallElapsed(call);
+  const countdown = useCountdown(call?.endsAt);
   const navigate = useNavigate();
   const { botId } = useParams();
   const onCall = Boolean(call);
@@ -53,6 +55,11 @@ export function CallCard({ onSettings }: { onSettings: () => void }) {
   useEventListener(onCall ? window : null, "keydown", onKey);
   if (!call || call.minimized) return null;
   const onBotScreen = botId === call.botId;
+  // The card re-renders every second, so the time left stays current until the countdown.
+  const timeLimit = timeLimitLine(
+    countdown,
+    call.endsAt ? Math.max(0, (Date.parse(call.endsAt) - Date.now()) / 1000) : undefined,
+  );
   const ringing = call.phase === "ringing";
   const approval = ringing ? undefined : call.approval;
   const activity = call.reconnecting
@@ -144,6 +151,17 @@ export function CallCard({ onSettings }: { onSettings: () => void }) {
             {!ringing ? <span>{callClock(elapsed)}</span> : null}
             <span aria-live="polite">{ringing ? t`Calling…` : activity}</span>
           </span>
+          {timeLimit && !ringing ? (
+            <span
+              role={countdown === null ? undefined : "timer"}
+              className={cn(
+                "text-body-sm tabular-nums",
+                countdown === null ? "text-muted-foreground" : "text-warning",
+              )}
+            >
+              {timeLimit}
+            </span>
+          ) : null}
         </div>
         {!ringing && !approval ? (
           <div className="flex h-7 items-center gap-[4px]" aria-hidden="true">

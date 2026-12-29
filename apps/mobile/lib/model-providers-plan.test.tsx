@@ -186,7 +186,7 @@ describe("the Providers order", () => {
     await render(list, onReorder);
     expect(menus.get("anthropic")?.actions.map((action) => action.id)).toContain("down");
     expect(menus.get("anthropic")?.actions.map((action) => action.id)).not.toContain("up");
-    act(() => menus.get("DeepSeek")!.onAction("up"));
+    act(() => menus.get("deepseek")!.onAction("up"));
     expect(onReorder).toHaveBeenLastCalledWith(["b", "a"]);
   });
 });

@@ -8,6 +8,7 @@ import {
   captureScreenshot,
   chooseOption,
   completeOnboarding,
+  createBotFromPicker,
   openBotPanel,
   refocus,
   rpc,
@@ -342,6 +343,8 @@ test("an email trigger claims the bot's address and saves who can start it", asy
   const stamp = Date.now();
   await signup(page, `routine-email-${stamp}@krypton.test`, "password12", "Routine Email");
   await completeOnboarding(page);
+  // The onboarding bot is named Krypton, a reserved address, so it gets no suggestion.
+  await createBotFromPicker(page, { name: "Triage Helper" });
   const botId = activeBotId(page);
   await openBotPanel(page);
 
@@ -352,7 +355,7 @@ test("an email trigger claims the bot's address and saves who can start it", asy
   await page.getByRole("menuitem", { name: "Email" }).click();
 
   const name = page.getByRole("textbox", { name: "Email address" });
-  await expect(name).not.toHaveValue("");
+  await expect(name).toHaveValue("triage-helper");
   await name.fill("postmaster");
   await page.getByRole("button", { name: "Claim" }).click();
   await expect(page.getByRole("alert")).toHaveText("That address isn't available");
@@ -367,8 +370,7 @@ test("an email trigger claims the bot's address and saves who can start it", asy
   await captureScreenshot(page, testInfo, "routine-email-trigger-condition");
 
   expect(await saveAndReturn(page, "routines/create")).toMatchObject({
-    emailSenders: "domain",
-    eventFilters: { email: { contains: ["invoice", "past due"] } },
+    subscriptions: [{ kind: "email", senders: "domain", contains: ["invoice", "past due"] }],
   });
   await expect(page.getByRole("button", { name: /Inbox triage/ })).toContainText(
     'Email with "invoice" or "past due"',
@@ -378,8 +380,7 @@ test("an email trigger claims the bot's address and saves who can start it", asy
   expect(saved).toMatchObject({
     name: "Inbox triage",
     crons: [],
-    emailSenders: "domain",
-    eventFilters: { email: { contains: ["invoice", "past due"] } },
+    subscriptions: [{ kind: "email", senders: "domain", contains: ["invoice", "past due"] }],
   });
   expect(await rpc(page, "bots/emailAddress", { botId })).toEqual({
     domain: "bots.krypton.test",
@@ -390,7 +391,14 @@ test("an email trigger claims the bot's address and saves who can start it", asy
   if (!saved) throw new Error("The email routine was not saved");
   await rpc<Routine>(page, "routines/update", {
     routineId: saved.id,
-    eventFilters: { email: { contains: ["invoice", "past due"], where: { subject: ["billing"] } } },
+    subscriptions: [
+      {
+        kind: "email",
+        senders: "domain",
+        contains: ["invoice", "past due"],
+        where: { subject: ["billing"] },
+      },
+    ],
   });
   await page.reload();
   await openBotPanel(page);
@@ -404,9 +412,9 @@ test("an email trigger claims the bot's address and saves who can start it", asy
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await captureScreenshot(page, testInfo, "routine-email-field-condition-dark");
   await removeCondition.click();
-  expect(await saveAndReturn(page, "routines/update")).toMatchObject({
-    eventFilters: { email: { contains: ["invoice", "past due"] } },
-  });
+  expect((await saveAndReturn(page, "routines/update")).subscriptions).toEqual([
+    { kind: "email", senders: "domain", contains: ["invoice", "past due"] },
+  ]);
 });
 
 test("a successful routine create is not reported as failed when refresh fails", {

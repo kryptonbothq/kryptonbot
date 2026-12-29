@@ -1,10 +1,11 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { Trans, useLingui } from "@lingui/react/macro";
+
 import { useOAuthClientSignIn } from "@krypton/chat-ui/hooks";
 import type { McpServer, RpcInput } from "@krypton/contracts";
 import type { McpOAuthIssuerHint } from "@krypton/core";
 import { MCP_OAUTH_CLIENT_GUIDE_URL, mcpOAuthIssuerHint } from "@krypton/core";
 import { Button, Field, FieldLabel, FormActions, Input } from "@krypton/ui-web";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { ArrowUpRight, Check, Copy } from "lucide-react";
 import { useId, useState } from "react";
 import { useCopyText } from "../../lib/copy-text";
@@ -35,7 +36,7 @@ export function McpOAuthClientSetup({
   const { t } = useLingui();
   const baseId = useId();
   const boundSpaceId = useBoundSpaceId();
-  const { saveClient, storedClientId } = useOAuthClientSignIn(server, card);
+  const { saveClient, cancelSignIn, storedClientId } = useOAuthClientSignIn(server, card);
   const [clientId, setClientId] = useState(server.oauthClientId ?? "");
   const [clientSecret, setClientSecret] = useState("");
   const [cancelledNotice, setCancelledNotice] = useState<ErrorDetails | null>(null);
@@ -154,15 +155,21 @@ export function McpOAuthClientSetup({
       </Field>
       {error ? <ErrorNotice error={error} /> : null}
       <FormActions>
-        {onCancel ? (
+        {onCancel || saveAndSignIn.pending ? (
           <Button
             type="button"
             variant="ghost"
             size="sm"
-            disabled={saveAndSignIn.pending}
-            onClick={onCancel}
+            onClick={() => {
+              if (saveAndSignIn.pending) cancelSignIn();
+              else onCancel?.();
+            }}
           >
-            {card && server.accountOfId ? <Trans>Close</Trans> : <Trans>Cancel</Trans>}
+            {!saveAndSignIn.pending && card && server.accountOfId ? (
+              <Trans>Close</Trans>
+            ) : (
+              <Trans>Cancel</Trans>
+            )}
           </Button>
         ) : null}
         <Button type="submit" size="sm" disabled={!canSubmit}>
@@ -211,7 +218,18 @@ const linkClass =
 export function McpOAuthClientLinks({ hint }: { hint: McpOAuthIssuerHint | undefined }) {
   return (
     <div className="flex flex-wrap gap-x-4 gap-y-1">
-      {hint ? (
+      {hint?.personalHelpUrl ? (
+        <>
+          <a href={hint.personalHelpUrl} target="_blank" rel="noreferrer" className={linkClass}>
+            <Trans>Create {hint.name} OAuth client (personal)</Trans>
+            <ArrowUpRight className="size-3.5" aria-hidden="true" />
+          </a>
+          <a href={hint.helpUrl} target="_blank" rel="noreferrer" className={linkClass}>
+            <Trans>Multi-account client</Trans>
+            <ArrowUpRight className="size-3.5" aria-hidden="true" />
+          </a>
+        </>
+      ) : hint ? (
         <a href={hint.helpUrl} target="_blank" rel="noreferrer" className={linkClass}>
           <Trans>Create {hint.name} OAuth client</Trans>
           <ArrowUpRight className="size-3.5" aria-hidden="true" />

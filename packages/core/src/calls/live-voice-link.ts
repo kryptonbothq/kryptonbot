@@ -171,6 +171,7 @@ export class LiveVoiceLink {
       } catch {
         return;
       }
+      if (!message || typeof message !== "object" || typeof message.type !== "string") return;
       this.take(message);
     };
     socket.onerror = () => undefined;

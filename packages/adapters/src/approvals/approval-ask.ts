@@ -1,10 +1,12 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
-import type { ConnectorTool, ToolBatch } from "@krypton/adapter-kit";
+import type { ConnectorTool, OutgoingDraftDescriptor, ToolBatch } from "@krypton/adapter-kit";
 import type { AskReceipt, MessageBlock, RoutineUpdateApproval } from "@krypton/contracts";
 import {
   ALWAYS_ALLOW_BATCH_LABEL,
+  ALWAYS_ALLOW_COMMANDS_LABEL,
   BOT_INSTRUCTIONS_MAX_LENGTH,
   draftBatchEntry,
+  isValidOutgoingDraftValues,
   OutgoingDraft,
   TEAM_CHAT_RULES_MAX_LENGTH,
 } from "@krypton/contracts";
@@ -27,6 +29,10 @@ import {
   userComputerAppName,
 } from "../computers/host/user-computer-tools.js";
 import { unscopedConnectorToolName } from "../integrations/connector-tool-name.js";
+import {
+  BOT_EMAIL_SEND_RECIPIENTS_MAX,
+  BOT_EMAIL_SUBJECT_MAX_CHARS,
+} from "../providers/mail/bot/bot-mail-limits.js";
 
 export const MAX_APPROVAL_SUMMARY_LENGTH = 500;
 export const MAX_APPROVAL_DETAIL_LENGTH = 4_000;
@@ -75,6 +81,8 @@ export type ApprovalCardOptions = {
   batch?: ToolBatch;
   /** The approval asks every time, so the card never offers Always allow. */
   onceOnly?: boolean;
+  /** Consequential shell command keys eligible for a narrow `matchKind: "command"` rule. */
+  shellCommands?: string[];
   outgoingDraft?: ConnectorTool["outgoingDraft"];
   allowOutgoingDraft?: boolean;
   /** Krypton fork: rules cannot pass this call, so the card offers no "Always allow". */
@@ -109,6 +117,28 @@ function approvalAskBlock(
     Boolean(options?.mandatory);
   if (toolName === "send_email" && options?.emailPreview) {
     const { blocked, to, cc, subject, text } = options.emailPreview;
+    const draft = options.allowOutgoingDraft
+      ? previewOutgoingDraft(SEND_EMAIL_OUTGOING_DRAFT, args, secrets, { subjectFallback: subject })
+      : undefined;
+    if (draft) {
+      const reviewReason = options.reviewReason?.trim();
+      return {
+        kind: "ask",
+        approvalEffectId: effectId,
+        text: draft.source,
+        outgoingDraft: draft,
+        emailRecipients: blocked,
+        detail: reviewReason
+          ? truncate(redactSecrets(reviewReason, secrets), MAX_APPROVAL_DETAIL_LENGTH)
+          : undefined,
+        status: "pending",
+        actions: [
+          { id: "allow", label: "Send" },
+          ...(onceOnly ? [] : [{ id: "always", label: "Allow recipients for this bot" }]),
+          { id: "deny", label: "Discard" },
+        ],
+      };
+    }
     return {
       kind: "ask",
       approvalEffectId: effectId,
@@ -129,7 +159,7 @@ function approvalAskBlock(
     };
   }
   const draft = options?.allowOutgoingDraft
-    ? outgoingDraftForApproval(options, args, secrets)
+    ? outgoingDraftForApproval(toolName, options, args, secrets)
     : undefined;
   if (draft) {
     const reviewReason = options?.reviewReason?.trim();
@@ -344,9 +374,13 @@ function approvalAskBlock(
                 id: "always",
                 label: fetchSite
                   ? `Always allow ${fetchSite}`
-                  : scopedActions.length > 1
-                    ? ALWAYS_ALLOW_BATCH_LABEL
-                    : "Always allow this tool",
+                  : options?.shellCommands?.length === 1
+                    ? `Always allow ${options.shellCommands[0]}`
+                    : options?.shellCommands && options.shellCommands.length > 1
+                      ? ALWAYS_ALLOW_COMMANDS_LABEL
+                      : scopedActions.length > 1
+                        ? ALWAYS_ALLOW_BATCH_LABEL
+                        : "Always allow this tool",
               },
               { id: "deny", label: "Deny" },
             ],
@@ -694,12 +728,27 @@ function screenActionLine(value: unknown): string {
   }
 }
 
-function outgoingDraftForApproval(
+const SEND_EMAIL_OUTGOING_DRAFT: OutgoingDraftDescriptor = {
+  kind: "email",
+  source: "Email",
+  keys: { to: "to", cc: "cc", subject: "subject", body: "text" },
+  preservedKeys: ["inReplyTo", "markdown"],
+  limits: {
+    requireBody: true,
+    maxSubjectLength: BOT_EMAIL_SUBJECT_MAX_CHARS,
+    maxRecipients: BOT_EMAIL_SEND_RECIPIENTS_MAX,
+  },
+};
+
+export function outgoingDraftForApproval(
+  toolName: string,
   options: { outgoingDraft?: ConnectorTool["outgoingDraft"]; batch?: ToolBatch },
   args: Record<string, unknown>,
   secrets: string[],
 ) {
   if (options.outgoingDraft) return previewOutgoingDraft(options.outgoingDraft, args, secrets);
+  if (toolName === "send_email")
+    return previewOutgoingDraft(SEND_EMAIL_OUTGOING_DRAFT, args, secrets);
   const batch = options.batch;
   if (!batch?.outgoingDrafts) return undefined;
   const { items, action, arguments: argumentKey } = batch;
@@ -733,16 +782,26 @@ function matchesDefault(expected: string | boolean | readonly [], value: unknown
   return value === expected;
 }
 
+function formatEmailRecipientField(raw: unknown): { ok: true; value?: string } | { ok: false } {
+  if (raw === undefined) return { ok: true };
+  if (typeof raw === "string") return { ok: true, value: raw };
+  if (Array.isArray(raw) && raw.every((item) => typeof item === "string")) {
+    return { ok: true, value: raw.join(", ") };
+  }
+  return { ok: false };
+}
+
 function previewOutgoingDraft(
   descriptor: NonNullable<ConnectorTool["outgoingDraft"]>,
   args: Record<string, unknown>,
   secrets: string[],
+  extra?: { subjectFallback?: string },
 ) {
   const { kind, source, defaults = {} } = descriptor;
   const keys = draftKeys(descriptor, args);
   const editable = new Set(Object.values(keys));
   const preserved = new Set(descriptor.preservedKeys ?? []);
-  // Attachments, extra recipients, formatting and other options stay on the full approval card.
+  // Attachments, HTML bodies and other options stay on the full approval card.
   if (
     Object.entries(args).some(([key, value]) => {
       if (editable.has(key)) return false;
@@ -760,16 +819,39 @@ function previewOutgoingDraft(
     })
   )
     return undefined;
-  const rawTo = keys.to ? args[keys.to] : undefined;
-  const to =
-    kind === "email" && Array.isArray(rawTo) && rawTo.length === 1 && typeof rawTo[0] === "string"
-      ? rawTo[0]
-      : rawTo;
+  let to: unknown;
+  let cc: string | undefined;
+  let bcc: string | undefined;
+  if (kind === "email") {
+    const parsedTo = keys.to ? formatEmailRecipientField(args[keys.to]) : { ok: false as const };
+    if (!parsedTo.ok || parsedTo.value === undefined) return undefined;
+    to = parsedTo.value;
+    if (keys.cc) {
+      const parsedCc = formatEmailRecipientField(args[keys.cc]);
+      if (!parsedCc.ok) return undefined;
+      if (parsedCc.value) cc = parsedCc.value;
+    }
+    if (keys.bcc) {
+      const parsedBcc = formatEmailRecipientField(args[keys.bcc]);
+      if (!parsedBcc.ok) return undefined;
+      if (parsedBcc.value) bcc = parsedBcc.value;
+    }
+  } else {
+    to = keys.to ? args[keys.to] : undefined;
+  }
+  const subject =
+    kind === "email" && keys.subject
+      ? Object.hasOwn(args, keys.subject)
+        ? args[keys.subject]
+        : (extra?.subjectFallback ?? "")
+      : undefined;
   const values = {
     kind,
     ...(keys.to ? { to } : {}),
+    ...(cc !== undefined ? { cc } : {}),
+    ...(bcc !== undefined ? { bcc } : {}),
     body: kind === "email" && !Object.hasOwn(args, keys.body) ? "" : args[keys.body],
-    ...(keys.subject ? { subject: args[keys.subject] } : {}),
+    ...(keys.subject ? { subject } : {}),
     ...(keys.replyTo ? { replyTo: args[keys.replyTo] } : {}),
   };
   // A redacted preview must never stand in for the exact message the person reviews.
@@ -783,6 +865,16 @@ function previewOutgoingDraft(
     descriptor.kind === "post" && descriptor.postLink && typeof values.replyTo === "string"
       ? `${descriptor.postLink}${encodeURIComponent(values.replyTo)}`
       : undefined;
-  return OutgoingDraft.safeParse({ source, keys, values, ...(replyLink ? { replyLink } : {}) })
-    .data;
+  const singleRecipient =
+    descriptor.kind === "email" && descriptor.singleRecipient ? (true as const) : undefined;
+  const limits = descriptor.kind === "email" ? descriptor.limits : undefined;
+  const parsed = OutgoingDraft.safeParse({
+    source,
+    keys,
+    values,
+    ...(singleRecipient ? { singleRecipient } : {}),
+    ...(limits ? { limits } : {}),
+    ...(replyLink ? { replyLink } : {}),
+  }).data;
+  return parsed && isValidOutgoingDraftValues(parsed, parsed.values) ? parsed : undefined;
 }

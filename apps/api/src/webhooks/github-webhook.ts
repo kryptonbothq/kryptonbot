@@ -389,7 +389,7 @@ export function mountGithubWebhookRoute(
       return c.json({ ok: true, ignored: true });
     }
 
-    const candidates = await findInboundRoutines(deps.prisma, target, { githubEnabled: true });
+    const candidates = await findInboundRoutines(deps.prisma, target, { kind: "git" });
     if (candidates.length === 0) {
       return c.json({ ok: true, ignored: true });
     }

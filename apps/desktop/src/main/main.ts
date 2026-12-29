@@ -8,6 +8,7 @@ import path from "node:path";
 import type { HostScreen } from "@krypton/adapters/host-screen";
 import { startUserDeviceClient } from "@krypton/adapters/user-device-client";
 import type { DesktopLocalStackState, DesktopSetup } from "@krypton/contracts";
+import { setForkNode } from "@krypton/core/node/node-process";
 import { bestEffort } from "@krypton/logging";
 import type { Session } from "electron";
 import {
@@ -44,7 +45,7 @@ import { confirmBrowserEgress, registerUserDeviceIpc } from "./devices/user-devi
 import { createWindowDevices } from "./devices/window-devices.js";
 import { createLocaleHandler, errorDetail, startDesktopLocale, t, withDetail } from "./i18n.js";
 import { handleIpc } from "./ipc/ipc.js";
-import { registerMacApps } from "./mac-apps/mac-apps-ipc.js";
+import { registerMacApps, revokeHostAccess } from "./mac-apps/mac-apps-ipc.js";
 import { registerPageApps } from "./page-apps/page-apps-ipc.js";
 import { registerTrayAndPointAsk } from "./point-ask/point-ask.js";
 import { probeDocument, probeServer } from "./setup/probe-server.js";
@@ -77,6 +78,7 @@ import { createClipboardHandler } from "./system/clipboard.js";
 import "./system/desktop-push-install.js";
 import { liveWindowFrames, macControlHelper } from "./point-ask/point-backend.js";
 import { liveWindowTarget } from "./point-ask/point-controller.js";
+import { installGpuCrashFallback } from "./system/gpu-fallback.js";
 import {
   configureDesktopMonitoring,
   desktopReportsErrors,
@@ -87,6 +89,7 @@ import {
 } from "./system/monitoring.js";
 import { createSystemSpeech } from "./system/system-speech.js";
 import { focusDesktopComposer } from "./system/tray-quick-ask.js";
+import { forkUtility } from "./system/utility-process.js";
 import {
   confirmRemoteComputerAccess,
   createComputerAccessHandler,
@@ -128,7 +131,7 @@ import {
 import type { ServerBundle } from "./this-computer/mac-runtime.js";
 import { nativeStackEligible, readServerBundle } from "./this-computer/mac-runtime.js";
 import { NativeStackController, prefetchForUpdate } from "./this-computer/native-stack.js";
-import { registerPhoneAccessIpc } from "./this-computer/phone-access.js";
+import { registerPhoneAccessIpc } from "./this-computer/phone-access-ipc.js";
 import { stackAddressVerifier } from "./this-computer/stack-identity-request.js";
 import {
   StackStopMenuAvailability,
@@ -190,6 +193,8 @@ import { isTitleBarTheme, titleBarOverlay } from "./windows/window-options.js";
 
 process.setSourceMapsEnabled(true);
 installDesktopEarlyErrorReporting();
+// The packaged binary cannot run as Node, so Node scripts run in utility processes.
+setForkNode(forkUtility);
 const PERFORMANCE_USER_DATA = process.env.KRYPTON_PERFORMANCE_USER_DATA;
 /** Test hook: where the app-managed stack answers. Mode `new` still requires loopback. */
 const LOCAL_WEB_URL = process.env.KRYPTON_LOCAL_WEB_URL?.trim() || DEFAULT_LOCAL_WEB_URL;
@@ -204,8 +209,8 @@ const updaterEnvironment = {
   // A `--dir` build has no update feed to read.
   packaged: app.isPackaged && existsSync(path.join(process.resourcesPath, "app-update.yml")),
   version: app.getVersion(),
-  // Fork artifacts are installed from reviewed pinned builds by the operator.
   disabled: true,
+  installOnQuit: process.platform !== "win32",
   installedVersion: process.platform === "darwin" ? installedBundleVersion : undefined,
 };
 let hostScreen: HostScreen | undefined;
@@ -241,7 +246,7 @@ async function saveHostChoice(computerHost: "docker" | "this-mac") {
 }
 const localComputerChoice = createLocalComputerChoice({
   save: saveHostChoice,
-  revoke: () => desktop.hostComputer?.revoke(),
+  revoke: () => revokeHostAccess(new URL(desktop.localStack.webUrl()).origin),
   settled: syncHostComputerAccess,
 });
 const persistHostChoice = localComputerChoice.persist;
@@ -401,6 +406,7 @@ async function openAppOnce(targetUrl: string, mode: OpenMode) {
     // Kept until the caller commits (after setup.json is written) or the switch is abandoned.
     desktop.replacedAppWindow =
       previous !== null && !previous.isDestroyed() && previous !== win ? previous : null;
+    if (desktop.replacedAppWindow) refreshTray?.();
     // On launch the window stays up: the web app shows its own loading, reconnecting or error
     // screen and recovers from it. Switching to a server that is not ready keeps the previous one.
     const state = await created.loaded;
@@ -423,14 +429,14 @@ async function openAppOnce(targetUrl: string, mode: OpenMode) {
     }
     desktop.replacedAppWindow = null;
     // Keep the previous app window so Cancel / close can restore it.
-    if (previous !== null && !previous.isDestroyed()) {
-      desktop.mainWindow = previous;
+    const survivingWindow = previous?.isDestroyed() ? null : previous;
+    if (survivingWindow) {
+      desktop.mainWindow = survivingWindow;
+      refreshTray?.();
     }
     // Closing the window while it loads is the user leaving, not a failure to explain.
     if (closed) {
-      abandonAppAppearance(
-        previous !== null && !previous.isDestroyed() ? previous.webContents : null,
-      );
+      abandonAppAppearance(survivingWindow?.webContents ?? null);
       return false;
     }
     // On launch, stay in the app window with automatic reconnect instead of returning to setup.
@@ -473,9 +479,7 @@ async function openAppOnce(targetUrl: string, mode: OpenMode) {
       );
       return true;
     }
-    abandonAppAppearance(
-      previous !== null && !previous.isDestroyed() ? previous.webContents : null,
-    );
+    abandonAppAppearance(survivingWindow?.webContents ?? null);
     // Show the setup window BEFORE destroying the failed one: on Windows/Linux,
     // destroying the last window fires "window-all-closed" -> app.quit() before
     // showSetupWindow() runs, so the app silently exits instead of showing this error.
@@ -661,6 +665,7 @@ const deepLinks = hasSingleInstanceLock
     })
   : undefined;
 if (!hasSingleInstanceLock) app.quit();
+else installGpuCrashFallback(app);
 
 /** A notification's chat, kept until the page subscribes (cold start, window still loading). */
 let pendingNotificationPath: string | null = null;
@@ -712,7 +717,7 @@ app.whenReady().then(async () => {
     },
     undefined,
     () => {
-      desktop.quitting = false;
+      desktop.quitting = desktop.installingUpdate = false;
     },
     process.platform === "linux"
       ? (update) => verifyDownloadedLinuxUpdate(update, (url, signal) => net.fetch(url, { signal }))
@@ -887,7 +892,7 @@ app.whenReady().then(async () => {
       ...stackDeps,
       hostComputer: desktop.hostComputer?.connection,
       serverBundle: bundle,
-      nodeBinary: process.execPath,
+      forkNode: forkUtility,
       env: process.env,
       uid: process.getuid?.() ?? 0,
       fetch: (url, init) => net.fetch(url, { ...init, bypassCustomProtocolHandlers: true }),
@@ -987,7 +992,7 @@ app.whenReady().then(async () => {
     );
     handleIpc("desktop.speech.stop", (event, session) => speech.stop(event, session));
     handleIpc("desktop.speech.abort", (event, session) => speech.abort(event, session));
-    registerMacApps();
+    registerMacApps(userDataDir, installApplicationMenu);
   }
   handleIpc("desktop.checkout.open", (_event, url) => openCheckout(url, shell.openExternal));
   handleIpc(
@@ -1037,7 +1042,7 @@ app.whenReady().then(async () => {
   handleIpc("desktop.offline.state", (event) => offlineStateFor(event.sender));
   handleIpc("desktop.offline.retry", (event) => retryOfflineWindow(event.sender));
   handleIpc("desktop.offline.changeServer", () => {
-    showSetupWindow();
+    void showSetupWindow();
   });
   registerSetupIpc({
     userDataDir,
@@ -1081,11 +1086,9 @@ app.whenReady().then(async () => {
       void desktop.localStack.start();
       showSetupWindow();
     }
-  } else if (target.source !== "env") {
+  } else {
     // A stack an earlier session left running is taken back when it answers at the saved address.
     if (target.source === "saved") await desktop.localStack.servesAddress(target.url);
-    await openInitialServer(target.url);
-  } else {
     await openInitialServer(target.url);
   }
   // Krypton fork: Windows and Linux already get createAppTray() (close-to-tray, update check); a second icon would duplicate it.

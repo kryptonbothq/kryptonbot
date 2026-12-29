@@ -287,7 +287,7 @@ describe.skipIf(!enabled)("private chats per member (API, PostgreSQL)", () => {
     const groupThread = await system.thread.create({
       data: { spaceId, userId: alice, groupId: group.id },
     });
-    const groupTask = await system.task.create({
+    await system.run.create({
       data: {
         spaceId,
         userId: alice,
@@ -295,29 +295,18 @@ describe.skipIf(!enabled)("private chats per member (API, PostgreSQL)", () => {
         threadId: groupThread.id,
         prompt: "group",
         status: "running",
-      },
-    });
-    await system.run.create({
-      data: {
-        spaceId,
-        userId: alice,
-        botId,
-        threadId: groupThread.id,
-        taskId: groupTask.id,
-        status: "running",
         trigger: "chat",
       },
     });
-    const task = await system.task.create({
-      data: {
-        spaceId,
-        userId: bob,
-        botId,
-        threadId: sharedThreadId,
-        prompt: "busy",
-        status: "running",
-      },
-    });
+    const task = {
+      id: crypto.randomUUID(),
+      spaceId,
+      userId: bob,
+      botId,
+      threadId: sharedThreadId,
+      prompt: "busy",
+      status: "running",
+    };
     const run = await system.run.create({
       data: {
         spaceId,
@@ -325,6 +314,7 @@ describe.skipIf(!enabled)("private chats per member (API, PostgreSQL)", () => {
         botId,
         threadId: sharedThreadId,
         taskId: task.id,
+        prompt: task.prompt,
         status: "running",
         trigger: "chat",
       },
@@ -352,7 +342,7 @@ describe.skipIf(!enabled)("private chats per member (API, PostgreSQL)", () => {
     } finally {
       await setMode(alice, "shared");
       await system.chatGroup.deleteMany({ where: { id: group.id } });
-      await system.task.deleteMany({ where: { id: task.id } });
+      await system.run.deleteMany({ where: { taskId: task.id } });
     }
   });
 
@@ -427,9 +417,9 @@ describe.skipIf(!enabled)("private chats per member (API, PostgreSQL)", () => {
       const { runId } = await as(alice).routines.testRun({ routineId: routine.id });
       const run = await system.run.findUniqueOrThrow({
         where: { id: runId },
-        include: { task: true },
+        omit: { prompt: false },
       });
-      expect(run.task.prompt).toContain("Review the overnight report.");
+      expect(run.prompt).toContain("Review the overnight report.");
       expect(run.threadId).toBe(await chatOf(alice));
       expect(run.threadId).not.toBe(sharedThreadId);
     } finally {
@@ -622,10 +612,8 @@ describe.skipIf(!enabled)("private chats per member (API, PostgreSQL)", () => {
       const threadId = (await chatOf(alice))!;
       const trigger =
         source === "email"
-          ? { emailSenders: "owner" }
-          : source === "github"
-            ? { githubEnabled: true }
-            : { webhookEnabled: true };
+          ? { kind: "email", senders: "owner" }
+          : { kind: source === "github" ? "git" : "webhook" };
       const routine = await system.routine.create({
         data: {
           spaceId,
@@ -637,7 +625,7 @@ describe.skipIf(!enabled)("private chats per member (API, PostgreSQL)", () => {
           prompt: "Private notes",
           crons: [],
           active: true,
-          ...trigger,
+          subscriptions: [trigger],
         },
       });
       const lookup = (id: string) =>
@@ -646,7 +634,7 @@ describe.skipIf(!enabled)("private chats per member (API, PostgreSQL)", () => {
             id: routine.id,
             botId,
             active: true,
-            ...trigger,
+            subscriptions: { array_contains: [trigger] },
             ...inboundRoutineOwnerWhere(alice, id),
           },
         });
@@ -795,11 +783,14 @@ describe.skipIf(!enabled)("private chats per member (API, PostgreSQL)", () => {
     expect(await texts(alice)).toContain("shared kickoff");
   });
 
-  it("refuses a send, call turn, card answer or upload from a private chat the bot has since left for shared", async () => {
+  it("refuses a read receipt, send, call turn, card answer or upload from a private chat the bot has since left for shared", async () => {
     await setMode(alice, "private");
     const privateChat = (await chatOf(bob))!;
     await setMode(alice, "shared");
     const moved = { code: "CHAT_MOVED", message: "This chat changed. Open it again to send." };
+    await expect(
+      as(bob).threads.markRead({ botId, displayedSeq: 10, expectedThreadId: privateChat }),
+    ).rejects.toMatchObject({ code: "CHAT_MOVED" });
     await expect(
       as(bob).threads.send({ botId, text: "meant privately", expectedThreadId: privateChat }),
     ).rejects.toMatchObject(moved);
@@ -898,23 +889,13 @@ describe.skipIf(!enabled)("private chats per member (API, PostgreSQL)", () => {
     });
     await setMode(alice, "private");
     const aliceChat = (await chatOf(alice))!;
-    const task = await system.task.create({
-      data: {
-        spaceId,
-        userId: alice,
-        botId,
-        threadId: aliceChat,
-        prompt: "Sum up",
-        status: "completed",
-      },
-    });
     const run = await system.run.create({
       data: {
         spaceId,
         userId: alice,
         botId,
         threadId: aliceChat,
-        taskId: task.id,
+        prompt: "Sum up",
         routineId: routine.id,
         status: "completed",
         trigger: "routine",
@@ -1016,7 +997,7 @@ describe.skipIf(!enabled)("private chats per member (API, PostgreSQL)", () => {
         prompt: "p",
         crons: ["0 9 * * *"],
         active: true,
-        webhookEnabled: index === 0,
+        subscriptions: index === 0 ? [{ kind: "webhook" }] : [],
       })),
     });
 

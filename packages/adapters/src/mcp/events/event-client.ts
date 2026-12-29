@@ -1,10 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import {
-  OAuthError,
-  ServerError,
-  TemporarilyUnavailableError,
-  TooManyRequestsError,
-} from "@modelcontextprotocol/sdk/server/auth/errors.js";
+
 import type { SecretStore } from "@krypton/adapter-kit";
 import { SecretStoreUnavailableError } from "@krypton/adapter-kit";
 import type { McpRoutineEvent, RoutineWatch } from "@krypton/contracts";
@@ -17,6 +12,12 @@ import {
 import { cancelResponseBody, deadlineSignal, isConnectionFailure, withAbort } from "@krypton/core";
 import type { McpServer, Prisma, PrismaClient } from "@krypton/db";
 import { mcpServerIn, serverSecretIn, usableMcpServerIn } from "@krypton/db";
+import {
+  OAuthError,
+  ServerError,
+  TemporarilyUnavailableError,
+  TooManyRequestsError,
+} from "@modelcontextprotocol/sdk/server/auth/errors.js";
 import type { z } from "zod";
 import { redactConnectorPayload } from "../../integrations/connector-safety.js";
 import { isEgressRefused } from "../../network/network-address.js";
@@ -133,7 +134,7 @@ export async function validateMcpRoutineEvent(
   scope: Scope,
   watch: RoutineWatch,
 ): Promise<void> {
-  if (!watch.mcpEvent || !deps.mcpEvents) {
+  if (watch.kind !== "mcp" || !deps.mcpEvents) {
     throw new McpEventRequestError("MCP events are unavailable.");
   }
   return deps.mcpEvents.validate(scope, watch.mcpEvent);

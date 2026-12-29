@@ -9,6 +9,7 @@ import { NATIVE_CALENDAR_WINDOW_MS, NATIVE_DEVICE_START_WINDOW_MS } from "@krypt
 import type { WebContents } from "electron";
 import { t } from "../i18n.js";
 import type { IpcCaller } from "../ipc/ipc.js";
+import type { MacAppConsent } from "./mac-app-consent.js";
 import type { MacHelperAnswer } from "./mac-helper.js";
 
 /** An outside label must not add lines or reorder the native confirmation. */
@@ -33,6 +34,8 @@ export interface MacAppContext {
   helper: (command: string, input?: unknown) => Promise<MacHelperAnswer>;
   /** The native confirmation over the app window: true only when the person picks `action`. */
   confirm: (prompt: MacAppPrompt) => Promise<boolean>;
+  /** The native confirm before sending a text. Resolves true only when the person clicks Send. */
+  confirmSend: (recipient: string, text: string) => Promise<boolean>;
 }
 
 type MacAppPrepared =
@@ -52,6 +55,13 @@ export type MacAppHandlers = Record<KryptonDesktopMacAppRequest["kind"], MacAppH
 
 export const ok = (data: unknown) => ({ status: "ok", data }) as const;
 export const UNAVAILABLE = { status: "unavailable" } as const;
+export const CANCELLED = { status: "cancelled" } as const;
+
+/**
+ * How long the Send confirm may stay open. The server gives up 115 seconds after it hands over a
+ * write, so a late answer must never send; this leaves the send itself time to finish.
+ */
+export const SEND_CONFIRM_MS = 60_000;
 
 /** The result contract's limit for names and titles; the Mac's own can run longer. */
 const LABEL_MAX = 512;
@@ -99,6 +109,16 @@ export function createMacApps(deps: {
   ) => Promise<boolean | undefined>;
   /** Asked again after the confirmation, since the window can move to another server meanwhile. */
   stillFromApp: (event: IpcCaller) => boolean;
+  /** The server the page shows; consent is per server. */
+  origin: (page: IpcCaller) => string | null;
+  consent: Pick<MacAppConsent, "authorize" | "allows">;
+  /** Closes the dialog when `signal` aborts. */
+  confirmSend: (
+    origin: string,
+    recipient: string,
+    text: string,
+    signal: AbortSignal,
+  ) => Promise<boolean>;
   report: (error: unknown) => void;
 }) {
   const pending = new Map<string, { page: IpcCaller; controller: AbortController }>();
@@ -107,6 +127,8 @@ export function createMacApps(deps: {
     {
       page: IpcCaller;
       request: unknown;
+      origin: string;
+      kind: string;
       controller: AbortController;
       signal: AbortSignal;
       perform: () => Promise<KryptonDesktopMacAppResponse>;
@@ -135,6 +157,8 @@ export function createMacApps(deps: {
         return { status: "unsupported" };
       if (typeof remainingMs !== "number" || !Number.isInteger(remainingMs) || remainingMs <= 0)
         return UNAVAILABLE;
+      const origin = deps.origin(event);
+      if (origin === null) return UNAVAILABLE;
       const duration = Math.min(remainingMs, NATIVE_CALENDAR_WINDOW_MS);
       const expiresAt = Date.now() + duration;
       const { id } = request as { id?: unknown };
@@ -153,6 +177,11 @@ export function createMacApps(deps: {
           signal.aborted ||
           !deps.stillFromApp(event)
         )
+          return UNAVAILABLE;
+        // The server's own claim is no consent: macOS grants these apps to the desktop app as a
+        // whole, whichever server it shows.
+        if (!(await deps.consent.authorize(origin, kind))) return CANCELLED;
+        if (signal.aborted || !deps.stillFromApp(event) || deps.origin(event) !== origin)
           return UNAVAILABLE;
         prepared = await deps.handlers[kind]!.prepare(operation, {
           signal,
@@ -189,6 +218,14 @@ export function createMacApps(deps: {
             }
             return true;
           },
+          confirmSend: async (recipient, text) => {
+            const deadline = AbortSignal.timeout(SEND_CONFIRM_MS);
+            const sent = await deps.confirmSend(origin, recipient, text, deadline);
+            // The window can move to another server while the dialog is open.
+            return (
+              sent && !deadline.aborted && deps.stillFromApp(event) && deps.origin(event) === origin
+            );
+          },
         });
         if (unavailable) return UNAVAILABLE;
       } catch (error) {
@@ -211,6 +248,8 @@ export function createMacApps(deps: {
       tickets.set(ticket, {
         page: event,
         request,
+        origin,
+        kind,
         controller,
         signal: startSignal,
         perform: prepared.perform,
@@ -241,7 +280,13 @@ export function createMacApps(deps: {
       } finally {
         pending.delete(ticket);
       }
-      if (entry.signal.aborted || Date.now() >= entry.expiresAt || !deps.stillFromApp(entry.page))
+      if (
+        entry.signal.aborted ||
+        Date.now() >= entry.expiresAt ||
+        !deps.stillFromApp(entry.page) ||
+        deps.origin(entry.page) !== entry.origin ||
+        !deps.consent.allows(entry.origin, entry.kind)
+      )
         return UNAVAILABLE;
       try {
         return await entry.perform();

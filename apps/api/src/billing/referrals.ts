@@ -2,10 +2,10 @@
 import { randomInt } from "node:crypto";
 import type { BillingProvider } from "@krypton/adapter-kit";
 import type { BillingStatus } from "@krypton/contracts";
-import { BYOK_TIERS } from "@krypton/contracts";
 import type { PrismaClient } from "@krypton/db";
 import {
   billingAccountForOrganization,
+  byokTierPriceCents,
   extendByokFreePeriod,
   FREE_MONTH_DAYS,
   hasBillingAccess,
@@ -30,7 +30,7 @@ export function createReferrals(deps: {
   webOrigin: string;
 }) {
   const { prisma, provider } = deps;
-  const rewardCents = BYOK_TIERS.standard.monthlyPriceCents;
+  const rewardCents = byokTierPriceCents("standard", "month");
   const enabled = rewardCents !== null && Boolean(provider.grantBalanceCredit);
 
   async function codeFor(organizationId: string): Promise<string> {

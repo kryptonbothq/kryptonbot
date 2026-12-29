@@ -2,7 +2,6 @@
 import { randomBytes } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { createRouterClient } from "@orpc/server";
 import { memberComputerCleanupJob, memberComputerCleanupJobKey } from "@krypton/adapter-kit";
 import {
   createBackgroundJobHandlers,
@@ -29,6 +28,7 @@ import {
   runsOnComputer,
 } from "@krypton/db";
 import { MarkdownMemoryStore } from "@krypton/memory";
+import { createRouterClient } from "@orpc/server";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { teachingHoldsChat } from "../bots/taught-skills.js";
@@ -321,15 +321,13 @@ describe.skipIf(!enabled)("each member's own computer with a private bot (Postgr
       scope: "member",
     });
     // Whoever started it, a run in Bob's chat keeps his computer busy, and no other run does.
-    const task = await system.task.create({
-      data: { spaceId, botId, threadId: bobChat.id, userId: alice, prompt: "", status: "queued" },
-    });
+
     const bobsRun = await system.run.create({
       data: {
         spaceId,
         botId,
         threadId: bobChat.id,
-        taskId: task.id,
+        prompt: "",
         userId: alice,
         status: "running",
         trigger: "routine",
@@ -357,7 +355,7 @@ describe.skipIf(!enabled)("each member's own computer with a private bot (Postgr
         spaceId,
         botId,
         threadId: carolChat.id,
-        taskId: task.id,
+        prompt: "",
         userId: carol,
         status: "waiting_takeover",
         trigger: "chat",
@@ -384,9 +382,6 @@ describe.skipIf(!enabled)("each member's own computer with a private bot (Postgr
         where: { memberBotId_memberUserId: { memberBotId: botId, memberUserId: userId } },
       });
     const [bobChat, carolChat] = await Promise.all([chatOf(bob), chatOf(carol)]);
-    const task = await system.task.create({
-      data: { spaceId, botId, threadId: bobChat.id, userId: bob, prompt: "", status: "queued" },
-    });
     const leaseExpiresAt = new Date(Date.now() + 60_000);
     const running = (threadId: string, userId: string, trigger: string) =>
       system.run.create({
@@ -394,7 +389,7 @@ describe.skipIf(!enabled)("each member's own computer with a private bot (Postgr
           spaceId,
           botId,
           threadId,
-          taskId: task.id,
+          prompt: "",
           userId,
           status: "running",
           trigger,
@@ -418,7 +413,6 @@ describe.skipIf(!enabled)("each member's own computer with a private bot (Postgr
     expect(lease).toMatchObject({ computerId: bobs.id, runId: bobsRoutine.id });
     await system.computerExecutionLease.deleteMany({ where: { computerId: bobs.id } });
     await system.run.deleteMany({ where: { id: { in: [bobsRoutine.id, carolsChat.id] } } });
-    await system.task.delete({ where: { id: task.id } });
   });
 
   const backupJob = async (computerId: string) => {
@@ -542,15 +536,12 @@ describe.skipIf(!enabled)("each member's own computer with a private bot (Postgr
     const bobChat = await system.thread.findUniqueOrThrow({
       where: { memberBotId_memberUserId: { memberBotId: botId, memberUserId: bob } },
     });
-    const task = await system.task.create({
-      data: { spaceId, botId, threadId: bobChat.id, userId: bob, prompt: "", status: "queued" },
-    });
     const waiting = await system.run.create({
       data: {
         spaceId,
         botId,
         threadId: bobChat.id,
-        taskId: task.id,
+        prompt: "",
         userId: bob,
         status: "waiting_takeover",
         trigger: "chat",

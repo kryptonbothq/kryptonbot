@@ -23,6 +23,7 @@ import {
 import { EXPERIMENTS } from "@krypton/contracts";
 import { createDb } from "@krypton/db";
 import { bestEffort } from "@krypton/logging";
+import { TEST_BILLING_CONFIGURATION } from "../billing-configuration.js";
 import { disposableDatabaseEnv } from "../cli/postgres.js";
 import { runProcess } from "../cli/process.js";
 import { createModelConnectionFixtureFetch } from "../model-connection-fixture.js";
@@ -189,6 +190,8 @@ async function startOnboardingBackend(input: {
     SIGNUP_ALLOWLIST: "",
     EXPERIMENTS: "onboarding-walkthrough",
     PAYMENT_WALLET_PROVIDER: "emulator",
+    // The emulator bills, so it needs plans to sell.
+    BILLING_CONFIGURATION: JSON.stringify(TEST_BILLING_CONFIGURATION),
     LOG_LEVEL: "warn",
     CI: "1",
   });
@@ -328,7 +331,9 @@ async function captureWebWalkthroughVariant(input: {
         await snap(page, "07-survey-team-size");
         await page.getByRole("button", { name: "2–10", exact: true }).click();
 
-        await page.getByLabel("How did you hear about us?").waitFor({ timeout: 10_000 });
+        await page
+          .getByRole("heading", { name: "How did you hear about us?" })
+          .waitFor({ timeout: 10_000 });
         await snap(page, "08-survey-source");
         await page.getByRole("button", { name: "Continue", exact: true }).click();
 

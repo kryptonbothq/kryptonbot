@@ -75,7 +75,9 @@ describe("live catalog merge and execution", () => {
   });
 
   it("recomputes recommendations for live IDs instead of inheriting a sibling's flag", () => {
-    expect(liveCatalogEntry("openai-codex", "gpt-6.2-sol")?.recommended).toBe(true);
+    // A ChatGPT sign-in starts on Luna, so Luna is the recommended Codex model.
+    expect(liveCatalogEntry("openai-codex", "gpt-6-luna")?.recommended).toBe(true);
+    expect(liveCatalogEntry("openai-codex", "gpt-6.2-sol")?.recommended).toBe(false);
     expect(liveCatalogEntry("openai-codex", "gpt-future-chat")?.recommended).toBe(false);
   });
 

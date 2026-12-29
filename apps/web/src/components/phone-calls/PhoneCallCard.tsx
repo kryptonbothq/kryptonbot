@@ -1,11 +1,12 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { Trans, useLingui } from "@lingui/react/macro";
-import { useSecondsSince } from "@krypton/chat-ui/hooks";
+
+import { useCountdown, useSecondsSince } from "@krypton/chat-ui/hooks";
 import { PHONE_CALL_SAY_MAX_CHARS } from "@krypton/contracts";
 import { displayPhoneNumber } from "@krypton/core";
 import type { PhoneCallBlock } from "@krypton/i18n/phone-call";
 import { phoneCallLive, phoneCallSpeaker, phoneCallStatusLine } from "@krypton/i18n/phone-call";
 import { Button, Collapsible, CollapsibleContent, cn, Input } from "@krypton/ui-web";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUp, ChevronDown, PhoneOff, PhoneOutgoing } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -19,6 +20,7 @@ import { ErrorNotice } from "../ErrorNotice";
 export function PhoneCallCard({ block }: { block: PhoneCallBlock }) {
   const { t } = useLingui();
   const live = phoneCallLive(block);
+  const countdown = useCountdown(live ? block.endsAt : null);
   const seconds = useSecondsSince(
     block.status,
     block.status === "connected" || block.status === "on_hold",
@@ -54,7 +56,7 @@ export function PhoneCallCard({ block }: { block: PhoneCallBlock }) {
             </span>
           </div>
           <div className="truncate text-label tabular-nums text-muted-foreground">
-            {phoneCallStatusLine(block, seconds)}
+            {phoneCallStatusLine(block, seconds, countdown)}
           </div>
         </div>
         {live ? (

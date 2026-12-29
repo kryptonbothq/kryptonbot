@@ -36,6 +36,8 @@ describe("meeting media bridge", () => {
     // Recall delivers meeting audio to getUserMedia through a blob: worker.
     expect(page.headers.get("content-security-policy")).toContain("worker-src 'self' blob:;");
     expect(await page.text()).toContain('alt="Krypton"');
+    // Krypton fork: no font is served; the tile uses the system font.
+    expect((await app.request(`${MEETING_MEDIA_PATH}/font.woff`)).status).toBe(404);
     expect(await (await session()).json()).toEqual({ botName: "Atlas", voice: true });
 
     const response = await turn();

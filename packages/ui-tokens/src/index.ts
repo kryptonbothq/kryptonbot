@@ -1,4 +1,13 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
+
+export const proactiveStar = {
+  viewBox: "0 0 24 24",
+  path: "M12 2 15 8.4 22 9.4 17 14.4 18.2 21.5 12 18.2 5.8 21.5 7 14.4 2 9.4 9 8.4Z",
+  fill: "#FFD428",
+  stroke: "#D9AB00",
+  size: (avatarSize: number) => Math.max(11, Math.round(avatarSize * 0.43)),
+} as const;
+
 export const APPEARANCE_PREFERENCES = ["system", "light", "dark"] as const;
 
 export type AppearancePreference = (typeof APPEARANCE_PREFERENCES)[number];

@@ -1,6 +1,9 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { readFile, stat } from "node:fs/promises";
-import type { KryptonDesktopPointAskSettings, KryptonDesktopPointAskState } from "@krypton/contracts";
+import type {
+  KryptonDesktopPointAskSettings,
+  KryptonDesktopPointAskState,
+} from "@krypton/contracts";
 import { isPointAccelerator, LiveConsentSchema } from "@krypton/contracts";
 import { secureHttpOrigin } from "@krypton/contracts/network-host";
 import { bestEffort } from "@krypton/logging";
@@ -15,10 +18,11 @@ import {
   screen,
   systemPreferences,
 } from "electron";
+import { desktopBot } from "../desktop-bot.js";
 import { appWindowTargets, desktop, pointAskTarget, pointAskWindow } from "../desktop-state.js";
 import { t } from "../i18n.js";
 import { handleIpc, sentFrom } from "../ipc/ipc.js";
-import { desktopBot, registerDesktopTrayQuickAsk } from "../system/tray-quick-ask.js";
+import { registerDesktopTrayQuickAsk } from "../system/tray-quick-ask.js";
 import type { ScreenPermissionApi } from "../this-computer/host-screen.js";
 import { sessionLoading } from "../windows/app-window.js";
 import { navigateWindowToDeepLink } from "../windows/deep-link.js";

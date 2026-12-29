@@ -845,6 +845,7 @@ describe("OIDC callbacks", () => {
     });
     expect(owner.status).toBe(200);
   });
+  // compat-shim(after v0.46.0): mobile builds that send no challenge.
   it("hands the native browser callback to Expo with a valid bearer session", async () => {
     setup();
     const context = await auth.$context;
@@ -879,73 +880,6 @@ describe("OIDC callbacks", () => {
     const session = await request("/get-session", undefined, decodeURIComponent(signed));
     expect(session.status).toBe(200);
     expect(await session.json()).toMatchObject({ user: { email: "sso@example.test" } });
-  });
-  describe("Exact alpha sign-in", () => {
-    const verifier = "exact-verifier-with-enough-entropy-for-the-test";
-    const challenge = createHash("sha256").update(verifier).digest("base64url");
-
-    async function exactReturn() {
-      setup();
-      const callback = await start(
-        undefined,
-        false,
-        `${EXACT_SIGN_IN_CALLBACK_URL}?${new URLSearchParams({ attempt: "a1", challenge })}`,
-      );
-      const returned = new URL((await request(callback)).headers.get("location")!);
-      cookies = "";
-      return returned;
-    }
-    const exchange = (code: string | null, proof = verifier) =>
-      request("/exact-sign-in/exchange", { code, verifier: proof });
-
-    it("returns only an attempt and a code, which its verifier exchanges once", async () => {
-      const returned = await exactReturn();
-      expect(returned.protocol).toBe("krypton-exact:");
-      expect([...returned.searchParams.keys()].sort()).toEqual(["attempt", "code"]);
-      expect(returned.searchParams.get("attempt")).toBe("a1");
-      const code = returned.searchParams.get("code");
-      const first = await exchange(code);
-      expect(first.status).toBe(200);
-      const { token } = (await first.json()) as { token: string };
-      const session = await request("/get-session", undefined, token);
-      expect(await session.json()).toMatchObject({ user: { email: "sso@example.test" } });
-      expect((await exchange(code)).status).toBe(400);
-    });
-    it("keeps fresh identity proof when Exact exchanges a Vault confirmation code", async () => {
-      setup();
-      await signIn();
-      const original = String(rows("session")[0]!.token);
-      cookies = "";
-      const callback = await start(
-        undefined,
-        false,
-        `krypton-exact://vault-confirm?${new URLSearchParams({ attempt: "a1", challenge })}`,
-        true,
-        {},
-        { authorization: `Bearer ${signedBearer(original)}`, "x-skip-oauth-proxy": "true" },
-      );
-      const destination = new URL((await request(callback)).headers.get("location")!);
-      expect(destination.host).toBe("vault-confirm");
-      cookies = "";
-      const exchanged = await exchange(destination.searchParams.get("code"));
-      expect(exchanged.status).toBe(200);
-      const { token } = (await exchanged.json()) as { token: string };
-      expect(await (await request("/account-security", undefined, token)).json()).toMatchObject({
-        freshOidcAuth: true,
-      });
-    });
-
-    it("refuses a wrong verifier and spends the code", async () => {
-      const code = (await exactReturn()).searchParams.get("code");
-      expect((await exchange(code, "someone-elses-verifier")).status).toBe(400);
-      expect((await exchange(code)).status).toBe(400);
-    });
-    it("refuses an expired code", async () => {
-      const code = (await exactReturn()).searchParams.get("code");
-      vi.useFakeTimers({ toFake: ["Date"] });
-      vi.setSystemTime(Date.now() + 5 * 60_000 + 1);
-      expect((await exchange(code)).status).toBe(400);
-    });
   });
   describe("Desktop single sign-on return", () => {
     const verifier = "desktop-verifier-with-enough-entropy-for-the-test";
@@ -993,6 +927,102 @@ describe("OIDC callbacks", () => {
         verifier: "someone-elses-verifier",
       });
       expect(exchanged.status).toBe(400);
+    });
+  });
+  describe("Mobile single sign-on return", () => {
+    const verifier = "mobile-verifier-with-enough-entropy-for-the-test";
+    const challenge = createHash("sha256").update(verifier).digest("base64url");
+    const exchange = (code: string | null, proof = verifier) =>
+      request("/exact-sign-in/exchange", { code, verifier: proof });
+    async function mobileReturn() {
+      setup();
+      const callback = await start(
+        undefined,
+        false,
+        `krypton://sign-in?${new URLSearchParams({ challenge })}`,
+      );
+      const returned = new URL((await request(callback)).headers.get("location")!);
+      cookies = "";
+      return returned;
+    }
+
+    it("keeps fresh identity proof when the app exchanges a confirmation code", async () => {
+      setup();
+      await signIn();
+      const original = String(rows("session")[0]!.token);
+      cookies = "";
+      const callback = await start(
+        undefined,
+        false,
+        `krypton://account?${new URLSearchParams({ challenge })}`,
+        true,
+        {},
+        { authorization: `Bearer ${signedBearer(original)}`, "x-skip-oauth-proxy": "true" },
+      );
+      const destination = new URL((await request(callback)).headers.get("location")!);
+      expect(destination.host).toBe("account");
+      cookies = "";
+      const exchanged = await exchange(destination.searchParams.get("code"));
+      expect(exchanged.status).toBe(200);
+      const { token } = (await exchanged.json()) as { token: string };
+      expect(await (await request("/account-security", undefined, token)).json()).toMatchObject({
+        freshOidcAuth: true,
+      });
+    });
+
+    it("refuses an expired code", async () => {
+      const code = (await mobileReturn()).searchParams.get("code");
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(Date.now() + 5 * 60_000 + 1);
+      expect((await exchange(code)).status).toBe(400);
+    });
+
+    it("refuses the Exact app's scheme, which Krypton does not ship", async () => {
+      setup();
+      const response = await request("/sign-in/social", {
+        provider: "oidc",
+        callbackURL: `${EXACT_SIGN_IN_CALLBACK_URL}?${new URLSearchParams({ challenge })}`,
+        disableRedirect: true,
+      });
+      expect(response.status).toBe(403);
+      expect(await response.json()).toMatchObject({ code: "INVALID_CALLBACK_URL" });
+    });
+
+    it("returns a code in place of the session cookie, which only the started verifier redeems once", async () => {
+      setup();
+      const started = await request("/exact-sign-in/start", {});
+      expect(started.status).toBe(200);
+      const { verifier, challenge } = (await started.json()) as Record<string, string>;
+      const callback = await start(
+        undefined,
+        false,
+        `krypton://sign-in?${new URLSearchParams({ challenge: challenge! })}`,
+      );
+      const returned = new URL((await request(callback)).headers.get("location")!);
+      cookies = "";
+      expect(`${returned.protocol}//${returned.host}`).toBe("krypton://sign-in");
+      expect([...returned.searchParams.keys()]).toEqual(["code"]);
+      const code = returned.searchParams.get("code");
+      const exchange = (proof: string) =>
+        request("/exact-sign-in/exchange", { code, verifier: proof });
+      expect((await exchange("someone-elses-verifier")).status).toBe(400);
+      // The wrong verifier spent the code, so a fresh sign-in shows the right one redeems once.
+      const again = await start(
+        undefined,
+        false,
+        `krypton://sign-in?${new URLSearchParams({ challenge: challenge! })}`,
+      );
+      const second = new URL((await request(again)).headers.get("location")!).searchParams.get(
+        "code",
+      );
+      cookies = "";
+      const redeem = () => request("/exact-sign-in/exchange", { code: second, verifier });
+      const first = await redeem();
+      expect(first.status).toBe(200);
+      const { token } = (await first.json()) as { token: string };
+      const session = await request("/get-session", undefined, token);
+      expect(await session.json()).toMatchObject({ user: { email: "sso@example.test" } });
+      expect((await redeem()).status).toBe(400);
     });
   });
   it.each([

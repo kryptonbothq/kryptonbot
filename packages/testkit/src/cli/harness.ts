@@ -8,10 +8,11 @@ import { pipeline } from "node:stream/promises";
 import type { createApp } from "@krypton/api/app";
 import { loadRootEnv } from "@krypton/core/node/load-root-env";
 import type { runAsSystem as RunAsSystem } from "@krypton/db";
+import { TEST_BILLING_CONFIGURATION } from "../billing-configuration.js";
 import { createModelConnectionFixtureFetch } from "../model-connection-fixture.js";
 import { pinLocalSecretStore } from "../pin-secret-store.js";
 import { PluginMarketplaceFixture } from "../plugin-marketplace-fixture.js";
-import { selectBalancedE2eShard } from "./e2e-shards.js";
+import { selectBalancedE2eShard, selectBalancedIntegrationShard } from "./e2e-shards.js";
 import { startPostgres } from "./postgres.js";
 import { runProcess } from "./process.js";
 
@@ -95,6 +96,7 @@ async function main() {
     process.env.AGENT_RUNTIME = agentRuntime;
     process.env.KRYPTON_LIVE_MODEL_CATALOG = "off";
     process.env.KRYPTON_ONBOARDING_STEPS = "off"; // Krypton fork hook: upstream specs open Chief right after the model step
+    process.env.BILLING_CONFIGURATION = JSON.stringify(TEST_BILLING_CONFIGURATION);
     if (!integration) {
       process.env.PHONE_CALLS_ENABLED = "true";
       process.env.INBOUND_EMAIL_DOMAIN = "bots.krypton.test";
@@ -181,9 +183,20 @@ async function main() {
         for (const suite of matches) selected.add(suite);
       }
       // Files run in parallel, each on its own copy of the migrated database (pin-test-env.ts).
+      // Balance suites with LPT bin packing instead of Vitest's contiguous `--shard`, which
+      // piles all heavy `packages/testkit/src/product/*.test.ts` suites onto the last shard.
+      const selectedList = [...selected];
+      const balancedSuites = shard ? selectBalancedIntegrationShard(selectedList, shard) : null;
       await runProcess(
         "pnpm",
-        ["exec", "vitest", "run", ...(shard ? ["--shard", shard] : []), ...selected],
+        [
+          "exec",
+          "vitest",
+          "run",
+          ...(balancedSuites
+            ? balancedSuites
+            : [...(shard ? ["--shard", shard] : []), ...selectedList]),
+        ],
         {
           ...process.env,
           COPY_TEST_DATABASE: "1",

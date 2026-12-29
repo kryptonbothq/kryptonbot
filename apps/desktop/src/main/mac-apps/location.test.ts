@@ -10,7 +10,11 @@ function context(commands: Record<string, MacHelperAnswer>) {
     async (command: string): Promise<MacHelperAnswer> =>
       commands[command] ?? { ok: false, error: "failed" },
   );
-  return { helper, confirm: vi.fn(async () => true) } satisfies MacAppContext;
+  return {
+    helper,
+    confirm: vi.fn(async () => true),
+    confirmSend: async () => true,
+  } satisfies MacAppContext;
 }
 
 async function run(ctx: MacAppContext) {

@@ -14,6 +14,7 @@ import {
   grantModelCredit,
   hasBillingAccess,
   isOwnerRole,
+  isUnifiedPlanSubscription,
   modelCreditGrantId,
 } from "@krypton/db";
 import { getLogger } from "@krypton/logging";
@@ -46,7 +47,15 @@ async function needsModelConnection(prisma: PrismaClient, target: Target): Promi
     prisma.organization.findUnique({
       where: { id: target.organizationId },
       select: {
-        billing: { select: { status: true, creditAmountCents: true } },
+        billing: {
+          select: {
+            status: true,
+            creditAmountCents: true,
+            byokTier: true,
+            byokInterval: true,
+            byokPriceCents: true,
+          },
+        },
         modelCredits: {
           select: {
             mode: true,
@@ -67,7 +76,11 @@ async function needsModelConnection(prisma: PrismaClient, target: Target): Promi
   ]);
   if (!organization?.billing || connection || organization.modelConnections.length > 0)
     return false;
-  if (!hasBillingAccess(organization.billing.status) || organization.billing.creditAmountCents)
+  if (
+    !hasBillingAccess(organization.billing.status) ||
+    organization.billing.creditAmountCents ||
+    isUnifiedPlanSubscription(organization.billing)
+  )
     return false;
   const credits = organization.modelCredits;
   if (credits?.lots.length) return false;

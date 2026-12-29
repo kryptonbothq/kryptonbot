@@ -41,6 +41,7 @@ import {
 import { WebView } from "react-native-webview";
 import { ComputerKeyboardBar } from "../components/computers/computer-keyboard-bar";
 import { ComputerModePicker } from "../components/computers/computer-mode-picker";
+import { ComputerTimeLimit } from "../components/computers/computer-time-limit";
 import { useKryptonComputerSleep } from "../components/krypton-computer-sleep-view"; // Krypton fork hook
 import { GlassIconButton } from "../components/native/glass-icon-button";
 import { NativeActionButton } from "../components/native/native-action-button";
@@ -609,7 +610,7 @@ export default function Computer() {
             onRelease={releaseComputer}
             disabled={releasing}
           />
-        ) : (
+        ) : computer?.canControl === false ? null : (
           <NativeActionButton
             label={t`Take control`}
             prominence="secondary"
@@ -619,6 +620,7 @@ export default function Computer() {
           />
         )}
       </View>
+      <ComputerTimeLimit status={computer} refresh={refresh} />
       {backup ? (
         <View style={{ marginTop: 16, alignItems: "flex-start" }}>
           <Text style={{ color: tokens.warning }}>{backup.summary}</Text>
@@ -714,7 +716,7 @@ export default function Computer() {
                     onRelease={releaseComputer}
                     disabled={releasing}
                   />
-                ) : (
+                ) : computer?.canControl === false ? null : (
                   <NativeActionButton
                     label={t`Take control`}
                     prominence="secondary"

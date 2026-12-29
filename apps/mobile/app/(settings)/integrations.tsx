@@ -39,8 +39,7 @@ import { ph } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Platform, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { AddCustomForm, AddCustomMenu } from "../../components/integrations/add-custom-integration";
 import {
   ConnectedApps,
@@ -77,6 +76,7 @@ import {
   managedPluginParams,
   pluginParams,
 } from "../../lib/integrations/plugin-marketplace";
+import { useContentBottomInset } from "../../lib/layout/content-bottom-inset";
 import { useSideInsets } from "../../lib/layout/side-insets";
 import { useThemedStyles } from "../../lib/native/native";
 import { useHeaderSearch, useScreenHeader } from "../../lib/navigation/screen-header";
@@ -87,6 +87,7 @@ import { activeOrganization, useOrganizations } from "../../lib/spaces/organizat
 
 export default function Integrations() {
   const sideInsets = useSideInsets();
+  const contentBottomInset = useContentBottomInset();
   const router = useRouter();
   // A merged brand's plugin page sends people back here to manage the app's accounts.
   const { app: appToOpen } = useLocalSearchParams<{ app?: string }>();
@@ -555,10 +556,13 @@ export default function Integrations() {
   });
 
   return (
-    <SafeAreaView edges={["bottom"]} style={styles.screen}>
+    <View style={styles.screen}>
       <ScrollView
         style={sideInsets}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: contentBottomInset + (Platform.OS === "ios" ? 76 : 20) },
+        ]}
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
       >
@@ -846,6 +850,6 @@ export default function Integrations() {
           </>
         )}
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }

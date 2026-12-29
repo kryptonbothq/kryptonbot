@@ -1,6 +1,5 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 import { MenuView } from "@expo/ui/community/menu";
-import { useLingui } from "@lingui/react/macro";
 import type { ActionApprovalRule } from "@krypton/contracts";
 import {
   APPROVAL_RULE_EFFECTS,
@@ -10,6 +9,7 @@ import {
   withSavedApprovalRule,
 } from "@krypton/core";
 import { approvalRuleTitle } from "@krypton/i18n/approval-action";
+import { useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useMemo } from "react";
@@ -47,6 +47,8 @@ export default function ApprovalRules() {
   // The approval mode, which decides which rules apply. Dims only once a fresh read confirms it,
   // so a failed one never leaves stale dimming.
   const mode = modeQuery.isFetching || modeQuery.isError ? null : (modeQuery.data?.mode ?? null);
+  const awayMode =
+    modeQuery.isFetching || modeQuery.isError ? null : (modeQuery.data?.awayMode ?? null);
   const loadError = rulesQuery.error
     ? errorText(rulesQuery.error, t`Something went wrong. Try again.`)
     : null;
@@ -169,7 +171,7 @@ export default function ApprovalRules() {
                   <SettingsRow
                     accessible
                     accessibilityRole="button"
-                    dimmed={pending || !approvalRuleApplies(mode, effect)}
+                    dimmed={pending || !approvalRuleApplies(mode, effect, awayMode)}
                     title={title}
                     detail={approvalRulePath(rule)}
                   />

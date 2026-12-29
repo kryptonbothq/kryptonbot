@@ -50,6 +50,7 @@ function fakeWindow() {
     reload: vi.fn(),
     show: vi.fn(),
     focus: vi.fn(),
+    setAlwaysOnTop: vi.fn(), // the Windows foreground flip
     hide: vi.fn(),
     webContents,
     event: { sender: webContents, senderFrame: frame } as unknown as IpcCaller,

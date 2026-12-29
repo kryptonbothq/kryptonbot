@@ -12,7 +12,7 @@ import type {
   CacheCapabilities,
 } from "@krypton/adapter-kit";
 import type { AutoReviewJudgeDecision } from "@krypton/core";
-import { isTimeoutError, redactSecrets } from "@krypton/core";
+import { isTimeoutError, redactSecrets, shellCommandArg } from "@krypton/core";
 import { sitesInText } from "@krypton/core/egress";
 import { z } from "zod";
 import { resolveDeploymentModel } from "../models/deployment-model.js";
@@ -374,11 +374,11 @@ export function ownComputerReviewArgs(
   // A browser script is cut and its addresses listed the same way.
   const given =
     toolName === "shell"
-      ? (args.command ?? args.cmd)
-      : toolName === "browser_run"
+      ? shellCommandArg(args)
+      : toolName === "browser_run" && typeof args.code === "string"
         ? args.code
         : undefined;
-  if (typeof given !== "string") return args;
+  if (given === undefined) return args;
   const { cmd: _alias, code: _code, ...named } = args;
   const shellArgs = { ...named, command: given };
   const command = given;

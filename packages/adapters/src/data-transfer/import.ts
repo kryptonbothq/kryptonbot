@@ -17,6 +17,7 @@ import {
   DATA_TRANSFER_LINE_SCHEMAS,
   DataTransferImportOptionsSchema,
   MessageBlock,
+  RoutineSubscriptionsSchema,
   RoutineWatchSchema,
 } from "@krypton/contracts";
 import type { ZipReader } from "@krypton/core";
@@ -730,16 +731,17 @@ async function importRoutine(
   // The archive's watch passes the same checks as one typed here, minimum interval included.
   const parsedWatch = line.watch ? RoutineWatchSchema.safeParse(line.watch) : null;
   const watch = parsedWatch?.success ? parsedWatch.data : null;
-  const data = {
+  // Typed on purpose: a column the schema no longer has must fail the type check, not the import.
+  const data: Omit<
+    Prisma.RoutineUncheckedCreateInput,
+    "spaceId" | "botId" | "userId" | "subscriptions"
+  > = {
     name: line.name,
     prompt: line.prompt,
     crons: valid ? line.crons : [],
     timezone: line.timezone,
     active,
     notify: line.notify,
-    // Webhook and GitHub triggers need a new secret on this side.
-    webhookEnabled: false,
-    githubEnabled: false,
     modelProvider: line.modelProvider,
     modelId: line.modelId,
     thinkingLevel: line.thinkingLevel,
@@ -748,7 +750,18 @@ async function importRoutine(
   };
   const reason: DataTransferReason | undefined = !valid ? "invalid_schedule" : undefined;
   if (decision.action === "update" && found) {
-    await db.routine.update({ where: { id: found.targetId }, data });
+    const current = await db.routine.findUniqueOrThrow({
+      where: { id: found.targetId },
+      select: { subscriptions: true },
+    });
+    // Webhook and GitHub triggers need a new secret on this side.
+    const subscriptions = RoutineSubscriptionsSchema.parse(current.subscriptions).filter(
+      ({ kind }) => kind !== "webhook" && kind !== "git",
+    );
+    await db.routine.update({
+      where: { id: found.targetId },
+      data: { ...data, subscriptions: subscriptions as Prisma.InputJsonValue },
+    });
     return {
       outcome: "updated",
       reason,
@@ -916,12 +929,18 @@ async function importMemoryDocument(
     });
     if (target) path = target.path;
   } else {
-    // A seeded, never-edited document (MEMORY.md) takes the import; an edited one is kept.
-    const existing = await db.memoryDocument.findFirst({
-      where: { spaceId, userId: ctx.userId, scope, botId: scope === "bot" ? botId : null, path },
-      select: { revision: true },
-    });
-    if (existing && existing.revision > 1) path = `imported/${path}`.slice(0, 512);
+    // A seeded, never-edited document (MEMORY.md) takes the import; an edited one is kept, and so
+    // is any other member's: a Space's notes are shared, so a save there would replace theirs.
+    const isTaken = async (candidate: string) => {
+      const existing = await db.memoryDocument.findFirst({
+        where: { spaceId, scope, botId: scope === "bot" ? botId : null, path: candidate },
+        select: { revision: true, userId: true },
+      });
+      return Boolean(existing && (existing.revision > 1 || existing.userId !== ctx.userId));
+    };
+    if (await isTaken(path)) path = `imported/${line.path}`.slice(0, 512);
+    if (path !== line.path && (await isTaken(path)))
+      path = `imported/${ctx.job.id}/${line.path}`.slice(0, 512);
   }
   try {
     const revision = await ctx.deps.memory.commit(

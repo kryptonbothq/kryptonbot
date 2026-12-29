@@ -265,23 +265,14 @@ describeIntegration("reusable credential lifecycle", () => {
 
         const nextRun = async (nextCalls: typeof calls) => {
           calls = nextCalls;
-          const task = await db.task.create({
-            data: {
-              userId: seeded.me.userId,
-              spaceId: seeded.me.spaceId,
-              botId: seeded.bot.id,
-              threadId: seeded.thread.id,
-              prompt: "Use the saved credential",
-              status: "queued",
-            },
-          });
+
           const run = await db.run.create({
             data: {
               userId: seeded.me.userId,
               spaceId: seeded.me.spaceId,
               botId: seeded.bot.id,
               threadId: seeded.thread.id,
-              taskId: task.id,
+              prompt: "Use the saved credential",
               trigger: "user",
               status: "queued",
             },
@@ -424,7 +415,7 @@ describeIntegration("reusable credential lifecycle", () => {
           db.message.findMany({ where: { threadId: seeded.thread.id } }),
           db.event.findMany({ where: { threadId: seeded.thread.id } }),
           db.externalEffect.findMany({ where: { spaceId: seeded.me.spaceId } }),
-          db.task.findMany({ where: { botId: seeded.bot.id } }),
+          db.run.findMany({ where: { botId: seeded.bot.id } }),
         ]);
         expect(JSON.stringify({ seen, messages, events, effects, tasks, used })).not.toContain(key);
       } finally {
@@ -513,23 +504,14 @@ describeIntegration("reusable credential lifecycle", () => {
         name: "shell",
         args: { command },
       }));
-      const task = await db.task.create({
-        data: {
-          userId: seeded.me.userId,
-          spaceId: seeded.me.spaceId,
-          botId: seeded.bot.id,
-          threadId: seeded.thread.id,
-          prompt: "Deploy",
-          status: "queued",
-        },
-      });
+
       const run = await db.run.create({
         data: {
           userId: seeded.me.userId,
           spaceId: seeded.me.spaceId,
           botId: seeded.bot.id,
           threadId: seeded.thread.id,
-          taskId: task.id,
+          prompt: "Deploy",
           trigger: "user",
           status: "queued",
         },
@@ -1101,23 +1083,14 @@ describeIntegration("reusable credential lifecycle", () => {
 
       const nextRun = async (owner: typeof seeded, nextCalls: typeof calls) => {
         calls = nextCalls;
-        const task = await db.task.create({
-          data: {
-            userId: owner.me.userId,
-            spaceId: owner.me.spaceId,
-            botId: owner.bot.id,
-            threadId: owner.thread.id,
-            prompt: "Sign in again",
-            status: "queued",
-          },
-        });
+
         const run = await db.run.create({
           data: {
             userId: owner.me.userId,
             spaceId: owner.me.spaceId,
             botId: owner.bot.id,
             threadId: owner.thread.id,
-            taskId: task.id,
+            prompt: "Sign in again",
             trigger: "user",
             status: "queued",
           },
@@ -1224,23 +1197,14 @@ describeIntegration("reusable credential lifecycle", () => {
         notifyOnFinish: false,
       });
       const thread = await db.thread.findUniqueOrThrow({ where: { botId: bot.id } });
-      const task = await db.task.create({
-        data: {
-          userId,
-          spaceId,
-          botId: bot.id,
-          threadId: thread.id,
-          prompt: "Sign in",
-          status: "queued",
-        },
-      });
+
       const run = await db.run.create({
         data: {
           userId,
           spaceId,
           botId: bot.id,
           threadId: thread.id,
-          taskId: task.id,
+          prompt: "Sign in",
           trigger: "user",
           status: "queued",
         },
@@ -1344,22 +1308,12 @@ describeIntegration("reusable credential lifecycle", () => {
       notifyOnFinish: false,
     });
     const thread = await db.thread.findUniqueOrThrow({ where: { botId: bot.id } });
-    const task = await db.task.create({
-      data: {
-        spaceId: me.spaceId,
-        botId: bot.id,
-        threadId: thread.id,
-        userId: me.userId,
-        prompt,
-        status: "queued",
-      },
-    });
     const run = await db.run.create({
       data: {
         spaceId: me.spaceId,
         botId: bot.id,
         threadId: thread.id,
-        taskId: task.id,
+        prompt,
         userId: me.userId,
         status: runState.status ?? "queued",
         trigger: "user",
@@ -1370,7 +1324,7 @@ describeIntegration("reusable credential lifecycle", () => {
         completedAt: runState.completedAt,
       },
     });
-    return { cookie, me, bot, thread, task, run };
+    return { cookie, me, bot, thread, run };
   }
 
   async function signup(email: string, name: string) {

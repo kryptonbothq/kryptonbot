@@ -13,6 +13,7 @@ import {
   readFileSync,
   readlinkSync,
   rmSync,
+  symlinkSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -1141,6 +1142,14 @@ describe("shared Linux desktop lifecycle", () => {
       };
       const botDir = path.join(profiles, "chromium-bot-abc");
       const primaryDir = path.join(profiles, "chromium");
+      // A Team computer keeps a profile per bot; idle ones must not each walk all of /proc.
+      const idleDirs = Array.from({ length: 60 }, (_, i) =>
+        path.join(profiles, `chromium-bot-idle${i}`),
+      );
+      for (const dir of idleDirs) {
+        mkdirSync(dir, { recursive: true });
+        symlinkSync("gone-host-999999", path.join(dir, "SingletonLock"));
+      }
       const python = spawnSync("python3", ["-c", "import sys; print(sys.executable)"], {
         encoding: "utf8",
       }).stdout.trim();
@@ -1198,6 +1207,9 @@ describe("shared Linux desktop lifecycle", () => {
           },
         });
         expect(result.status, result.stderr).toBe(0);
+        for (const dir of idleDirs) {
+          expect(readdirSync(dir)).not.toContain("SingletonLock");
+        }
         const closed = readFileSync(log, "utf8").trim().split("\n");
         expect(closed).toEqual(
           expect.arrayContaining([

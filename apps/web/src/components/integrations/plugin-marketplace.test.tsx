@@ -125,9 +125,9 @@ vi.mock("@krypton/ui-web", () => {
   };
 });
 
-import { PluginDetail, PluginLogo, PluginRow } from "./plugin-marketplace";
 import type { TileContext } from "../../pages/plugins/parts";
 import { CatalogTile } from "../../pages/plugins/parts";
+import { PluginDetail, PluginLogo, PluginRow } from "./plugin-marketplace";
 
 const source = "https://github.com/example/notes";
 const preview = {
@@ -493,9 +493,15 @@ describe("plugin detail", () => {
     ) as HTMLButtonElement;
     await act(async () => copyButton.click());
     expect(api.copy).toHaveBeenCalledWith("https://deploy.example.test/mcp/oauth/callback");
-    const helpLink = form?.querySelector("a");
-    expect(helpLink?.textContent).toContain("Create Google OAuth client");
-    expect(helpLink?.getAttribute("href")).toContain("https://console.cloud.google.com/auth/");
+    const links = [...(form?.querySelectorAll("a") ?? [])];
+    expect(links[0]?.textContent).toContain("Create Google OAuth client (personal)");
+    expect(links[0]?.getAttribute("href")).toContain(
+      "https://console.cloud.google.com/auth/overview/personal",
+    );
+    expect(links[1]?.textContent).toContain("Multi-account client");
+    expect(links[1]?.getAttribute("href")).toBe(
+      "https://console.cloud.google.com/auth/clients/create",
+    );
 
     const inputs = [
       ...(form?.querySelectorAll("input:not([readonly])") ?? []),
@@ -550,6 +556,70 @@ describe("plugin detail", () => {
       }),
     );
     expect(onChanged).toHaveBeenCalled();
+  });
+
+  it("aborts an in-flight OAuth sign-in when Cancel is clicked so the user can retry", async () => {
+    let connectSignal: AbortSignal | undefined;
+    api.updateServer.mockResolvedValue({
+      ...server,
+      revision: 2,
+      oauthClientId: "client-id-1",
+      hasOAuthClientSecret: true,
+    });
+    api.connect.mockImplementation(
+      (_id, _spaceId, _card, options?: { signal?: AbortSignal }) =>
+        new Promise((resolve) => {
+          connectSignal = options?.signal;
+          options?.signal?.addEventListener("abort", () => resolve("cancelled"), { once: true });
+        }),
+    );
+
+    const googleInstall = {
+      ...install,
+      config: {
+        ...preview,
+        mcpServers: [
+          {
+            ...preview.mcpServers[0],
+            oauthClientRequired: true,
+            oauthAuthorizationServer: "https://accounts.google.com",
+          },
+        ],
+      },
+    } as CapabilityInstall;
+    const needsClientServer = {
+      ...server,
+      revision: 1,
+      oauthRedirectUri: "https://deploy.example.test/mcp/oauth/callback",
+      health: {
+        status: "error",
+        message: "Incompatible auth server: does not support dynamic client registration",
+        code: MCP_OAUTH_CLIENT_REQUIRED,
+        toolCount: null,
+        checkedAt: null,
+      },
+    } as McpServer;
+
+    await render({ install: googleInstall, servers: [needsClientServer] });
+    const form = container.querySelector('[data-testid="mcp-oauth-client-setup"]')!;
+    const inputs = [...form.querySelectorAll("input:not([readonly])")] as HTMLInputElement[];
+    const setInput = (input: HTMLInputElement, value: string) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    await act(async () => setInput(inputs[0]!, "client-id-1"));
+    await act(async () => setInput(inputs[1]!, "client-secret-1"));
+    await act(async () => button("Save and sign in").click());
+
+    await vi.waitFor(() => expect(connectSignal).toBeDefined());
+    expect(button("Connecting…").disabled).toBe(true);
+
+    const cancelButton = button("Cancel");
+    expect(cancelButton.disabled).toBe(false);
+    await act(async () => cancelButton.click());
+
+    expect(connectSignal?.aborted).toBe(true);
+    await vi.waitFor(() => expect(button("Save and sign in").disabled).toBe(false));
   });
 
   it("hides inline OAuth client setup when the server is not manageable", async () => {
@@ -623,7 +693,9 @@ describe("more than one account of an app", () => {
     expect(container.querySelector<HTMLInputElement>("input")?.value).toBe("Account 2");
     await click("Continue");
     expect(api.addAccount).toHaveBeenCalledWith({ id: "server-1", label: "Account 2" });
-    expect(api.connect).toHaveBeenCalledWith("server-2", { redirectIfBlocked: false });
+    expect(api.connect).toHaveBeenCalledWith("server-2", undefined, undefined, {
+      redirectIfBlocked: false,
+    });
     expect(onChanged).toHaveBeenCalled();
   });
 
@@ -835,10 +907,7 @@ describe("integration fallback icons", () => {
       ),
     );
     const buttons = [...container.querySelectorAll("button")];
-    expect(buttons.map((node) => node.getAttribute("aria-label"))).toEqual([
-      null,
-      "Add Slack",
-    ]);
+    expect(buttons.map((node) => node.getAttribute("aria-label"))).toEqual([null, "Add Slack"]);
     expect(buttons.slice(1).map((node) => node.textContent)).toEqual(["Add"]);
     const initials = [...container.querySelectorAll(".place-items-center")];
     expect(initials).toHaveLength(1);

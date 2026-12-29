@@ -2,7 +2,7 @@
 import { GraphileJobPublisher } from "@krypton/adapters";
 import { emailCopyAvailable } from "@krypton/auth";
 import type { PrismaClient } from "@krypton/db";
-import { organizationOwnerId } from "@krypton/db";
+import { isUnifiedPlanSubscription, organizationOwnerId } from "@krypton/db";
 import type { ScheduleLifecycleEmail } from "../../email/lifecycle-email.js";
 import { lifecycleEmailScheduler } from "../../email/lifecycle-email.js";
 import type { AdminCommand, AdminResult } from "./admin-command.js";
@@ -51,15 +51,23 @@ async function requeueModelCredit(
   { since, until }: { since: Date; until?: Date },
   schedule: ScheduleLifecycleEmail | "dry-run",
 ): Promise<AdminResult> {
-  const plans = await prisma.billingAccount.findMany({
-    where: {
-      subscribedAt: { gte: since, lt: until },
-      byokPriceCents: { not: null },
-      creditAmountCents: null,
-      organization: { modelConnections: { none: {} } },
-    },
-    select: { organizationId: true },
-  });
+  const plans = (
+    await prisma.billingAccount.findMany({
+      where: {
+        subscribedAt: { gte: since, lt: until },
+        byokPriceCents: { not: null },
+        creditAmountCents: null,
+        organization: { modelConnections: { none: {} } },
+      },
+      select: {
+        organizationId: true,
+        creditAmountCents: true,
+        byokTier: true,
+        byokInterval: true,
+        byokPriceCents: true,
+      },
+    })
+  ).filter((plan) => !isUnifiedPlanSubscription(plan));
   let queued = 0;
   for (const { organizationId } of plans) {
     const userId = await organizationOwnerId(prisma, organizationId);

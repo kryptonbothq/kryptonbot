@@ -9,7 +9,7 @@ import type { PrismaClient, UsageRecord } from "@krypton/db";
 import { IsolationError } from "@krypton/db";
 
 type Actor = { spaceId: string; userId: string };
-type Prisma = Pick<PrismaClient, "usageRecord" | "modelCreditEntry">;
+type Prisma = Pick<PrismaClient, "usageRecord" | "billingEntry">;
 
 const MICROS = 1_000_000;
 // Provider lookups are cached per generation and capped per member, so a script cannot turn
@@ -31,7 +31,7 @@ function lookupAllowed(userId: string, now: number): boolean {
 async function creditsByCall(prisma: Prisma, actor: Actor, rows: UsageRecord[]) {
   const callIds = rows.flatMap((row) => (row.callId ? [row.callId] : []));
   if (callIds.length === 0) return new Map<string, number>();
-  const entries = await prisma.modelCreditEntry.findMany({
+  const entries = await prisma.billingEntry.findMany({
     where: {
       callId: { in: callIds },
       spaceId: actor.spaceId,

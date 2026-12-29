@@ -1,3 +1,4 @@
+import { mobileRadius, typeScale } from "@krypton/ui-tokens";
 import { StyleSheet } from "react-native";
 import { mobileTokens } from "../../lib/appearance/appearance";
 import { native } from "../../lib/native/native";
@@ -124,4 +125,17 @@ export function createIntegrationsStyles() {
       justifyContent: "center",
     },
   });
+}
+
+export function connectionInputStyle(tokens: ReturnType<typeof mobileTokens>) {
+  return {
+    color: native.label,
+    ...typeScale.body,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    borderRadius: mobileRadius.input,
+    borderWidth: 1,
+    borderColor: tokens.input,
+    backgroundColor: tokens.background,
+  };
 }

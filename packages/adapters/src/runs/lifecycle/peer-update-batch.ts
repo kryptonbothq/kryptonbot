@@ -58,7 +58,6 @@ export async function joinWaitingPeerUpdates(
     spaceId: string;
     botId: string;
     threadId: string;
-    taskId: string;
     userId: string;
     trigger: string;
     sourceMessageId: string | null;
@@ -82,21 +81,20 @@ export async function joinWaitingPeerUpdates(
     select: {
       id: true,
       userId: true,
-      taskId: true,
       sourceMessageId: true,
       startedAt: true,
       checkpoint: true,
       retryOfRunId: true,
-      task: { select: { prompt: true } },
+      prompt: true,
       sourceMessage: { select: { id: true, blocks: true } },
     },
   });
   if (waiting.length === 0) return 0;
   const first = await loadBotMessageContext(deps.prisma, run.sourceMessageId);
   if (!first || !isUpdate(first)) return 0;
-  const { prompt } = await deps.prisma.task.findUniqueOrThrow({
-    where: { id: run.taskId },
-    select: { prompt: true },
+  const { prompt, taskId } = await deps.prisma.run.findUniqueOrThrow({
+    where: { id: run.id },
+    select: { prompt: true, taskId: true },
   });
 
   // A sender's older message can still be waiting while this update starts ahead of it.
@@ -135,7 +133,7 @@ export async function joinWaitingPeerUpdates(
       heldSenders.add(message.fromBotId);
       continue;
     }
-    chars += next.task.prompt.length;
+    chars += next.prompt.length;
     if (chars > PEER_UPDATE_BATCH_MAX_CHARS) break;
     joined.push(next);
   }
@@ -172,16 +170,13 @@ export async function joinWaitingPeerUpdates(
     });
     // One was stopped or started meanwhile: undo, and let each take its own turn.
     if (ended.count !== joined.length) throw new PeerUpdatesMovedError();
-    await tx.task.updateMany({
-      where: { id: { in: joined.map(({ taskId }) => taskId) } },
-      data: { status: "completed" },
-    });
-    await tx.task.update({
-      where: { id: run.taskId },
+    await tx.run.update({
+      // Encrypted run content is sealed per task, so the write names it.
+      where: { id: run.id, taskId },
       data: {
         prompt: batchedPeerUpdatesPrompt(
           prompt,
-          joined.map(({ task }) => task.prompt),
+          joined.map((update) => update.prompt),
         ),
       },
     });

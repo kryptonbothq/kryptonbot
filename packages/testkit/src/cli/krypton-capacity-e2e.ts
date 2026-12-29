@@ -170,10 +170,10 @@ async function main() {
     async function workspace() {
       workspaces += 1;
       const identity = await runAsSystem("kcap e2e", () =>
-        provisionMessagingIdentity(
-          db.prisma,
-          { provider: "email", address: `${stamp}-${workspaces}@example.test` },
-        ),
+        provisionMessagingIdentity(db.prisma, {
+          provider: "email",
+          address: `${stamp}-${workspaces}@example.test`,
+        }),
       );
       const bot = await system.bot.findUniqueOrThrow({
         where: { id: identity.botId },
@@ -204,11 +204,8 @@ async function main() {
       );
       /** A run holding this workspace's computer, as a task the bot is executing. */
       const startRun = async () => {
-        const task = await system.task.create({
-          data: { ...ids, prompt: "kcap", status: "running" } as never,
-        });
         return system.run.create({
-          data: { ...ids, taskId: task.id, trigger: "user", status: "running" } as never,
+          data: { ...ids, prompt: "kcap", trigger: "user", status: "running" } as never,
         });
       };
       const context = (extra: Partial<AdapterContext> = {}): AdapterContext => ({

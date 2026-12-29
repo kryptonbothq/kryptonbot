@@ -1,6 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import type { RealtimeVoiceSession, RealtimeVoiceSessionRequest } from "@krypton/adapter-kit";
 import type { PhoneCallOwner } from "@krypton/adapters";
+import { voiceCatalogEntry } from "@krypton/adapters";
 import { runAsTenant } from "@krypton/db";
 import type { VoiceDeps } from "../calls/voice.js";
 import {
@@ -21,6 +22,9 @@ export async function openPhoneCallRealtime(
     const loaded = await loadDefaultVoiceCredential(deps, actor, undefined, request.signal);
     if (!loaded || loaded.deployment) throw new Error("No voice connection of the user's own");
     const { provider: providerId } = loaded.cred;
+    if (voiceCatalogEntry(providerId)?.realtimeOnly) {
+      throw new Error("The voice provider only supports calls in the app");
+    }
     const provider = await voiceProviderFor(deps, providerId);
     if (!provider.openRealtimeSession) throw new Error("The voice provider has no live sessions");
     return withVoiceConnection(providerId, loaded.linked, () =>

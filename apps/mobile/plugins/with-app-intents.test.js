@@ -106,7 +106,7 @@ describe("withAppIntents prebuild", () => {
     expect(plist.modResults.UIBackgroundModes).toEqual(["audio"]);
     expect(copied).toContainEqual([
       join(mobile, "ios-intents/KryptonIntents.swift"),
-      "/project/ios/Krypton/KryptonIntents.swift",
+      join("/project/ios/Krypton", "KryptonIntents.swift"),
     ]);
     expect(added.map((input) => input.filepath)).toEqual([
       "Krypton/KryptonIntents.swift",

@@ -1,8 +1,7 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 // Modified for the Krypton fork, November 2026: Continue with Google / Apple, Apple first on iOS.
 // Modified for the Krypton fork, October 2026: animated Krypton mark, sign-ups closed state, no server picker in the cloud app, resend code countdown; a clear choice between an emailed code and a password, remembered per device.
-import { ph } from "@lingui/core/macro";
-import { useLingui } from "@lingui/react/macro";
+
 import { signInProviders } from "@krypton/contracts";
 import {
   authCapabilities,
@@ -14,6 +13,8 @@ import {
   suggestEmailCorrection,
 } from "@krypton/core";
 import { fetchFresh } from "@krypton/core/query";
+import { ph } from "@lingui/core/macro";
+import { useLingui } from "@lingui/react/macro";
 import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import {
   useCallback,
@@ -24,6 +25,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import type { TextInputInstance } from "react-native";
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -37,7 +39,6 @@ import {
   TouchableWithoutFeedback,
   View,
 } from "react-native";
-import type { TextInputInstance } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { KryptonMark } from "../components/krypton-mark"; // Krypton fork hook
@@ -65,13 +66,13 @@ import { passkeySignInAvailable, signInWithPasskey } from "../lib/auth/passkey";
 import { continueWithSso } from "../lib/auth/sso";
 import { CallKeyboardContext } from "../lib/calls/call-keyboard-context";
 import { hasIncomingShare } from "../lib/composer/incoming-share";
+import { signupsClosedError } from "../lib/krypton-signup"; // Krypton fork hook
 import { FORM_COLUMN_WIDTH } from "../lib/layout/adaptive-layout";
 import { useMobileTokens } from "../lib/native/native";
 import { queryClient, rpcQuery } from "../lib/query/query";
-import { confirmUnsentSendLoss } from "../lib/thread/send/unsent-send-warning";
-import { signupsClosedError } from "../lib/krypton-signup"; // Krypton fork hook
 import type { SignInMethod } from "../lib/sign-in-method";
 import { loadSignInMethod, saveSignInMethod } from "../lib/sign-in-method";
+import { confirmUnsentSendLoss } from "../lib/thread/send/unsent-send-warning";
 
 const CODE_LENGTH = 6;
 
@@ -487,17 +488,15 @@ export default function SignIn() {
                   {signupsClosed
                     ? t`Sign-ups are currently closed`
                     : resetSent || codeStep
-                    ? t`Check your email`
-                    : chooser
-                      ? t`Welcome to Krypton`
-                      : presented && mode === "in"
-                        ? t`Welcome back`
-                        : presented && mode === "up"
-                          ? t`Create your account`
-                          : mode === "in"
-                            ? t`Sign in to Krypton`
-                            : mode === "up"
-                              ? t`Sign up for Krypton`
+                      ? t`Check your email`
+                      : chooser
+                        ? t`Welcome to Krypton`
+                        : presented && mode === "in"
+                          ? t`Welcome back`
+                          : mode === "up"
+                            ? t`Create your account`
+                            : mode === "in"
+                              ? t`Sign in to Krypton`
                               : t`Reset your password`}
                 </Text>
                 {chooser ? (
@@ -618,7 +617,9 @@ export default function SignIn() {
                           style={{ marginTop: 16 }}
                         />
                         <NativeActionButton
-                          label={mode === "in" ? t`Use password instead` : t`Set a password instead`}
+                          label={
+                            mode === "in" ? t`Use password instead` : t`Set a password instead`
+                          }
                           prominence="secondary"
                           fill
                           disabled={pending}
@@ -851,7 +852,7 @@ export default function SignIn() {
                                 : mode === "in"
                                   ? t`Sign in`
                                   : mode === "up"
-                                    ? t`Sign up`
+                                    ? t`Create account`
                                     : t`Send reset link`
                           }
                           onPress={() => void submit()}

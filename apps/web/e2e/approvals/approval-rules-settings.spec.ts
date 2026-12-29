@@ -1,6 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { expect, test } from "@playwright/test";
+
 import { connectionToolRuleValue } from "@krypton/contracts";
+import { expect, test } from "@playwright/test";
 import {
   captureScreenshot,
   completeOnboarding,
@@ -17,7 +18,7 @@ test("picks a tool for a rule and moves it from Always ask to Blocked", async ({
   const settings = await openUserSettings(page);
   await settings.getByTestId("settings-nav-confirmations").click();
   await settings.getByRole("button", { name: "Add rule", exact: true }).click();
-  await page.getByRole("combobox", { name: "Search tools" }).fill("write");
+  await page.getByRole("combobox", { name: "Search tools or commands" }).fill("write");
   await page.getByRole("option", { name: "Write file", exact: true }).click();
   const asking = settings.getByTestId("approval-rules-require_approval");
   await expect(asking).toContainText("Write file");

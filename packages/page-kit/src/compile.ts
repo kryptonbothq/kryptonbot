@@ -62,6 +62,9 @@ const SOURCES_PRAGMA =
 
 const encoder = new TextEncoder();
 
+const STRICT = '"use strict";';
+const SOURCES_GLOBAL = "globalThis.__kryptonPageSources=";
+
 function declaredObject(source: string): Record<string, unknown> | null {
   const match = SOURCES_PRAGMA.exec(source);
   if (!match) return null;
@@ -191,7 +194,7 @@ export function declaredSources(source: string): string {
       return [id, { ...rest, live: { refreshSeconds: live.refreshSeconds } }];
     }),
   );
-  return `globalThis.__kryptonPageSources=${JSON.stringify(visible)};`;
+  return `${SOURCES_GLOBAL}${JSON.stringify(visible)};`;
 }
 
 /**
@@ -201,8 +204,14 @@ export function declaredSources(source: string): string {
  */
 export function pageViewerCode(source: string, compiled?: string): string {
   try {
-    return `"use strict";${declaredSources(source)}${compiled ?? compilePageSource(source)}`;
+    return `${STRICT}${declaredSources(source)}${compiled ?? compilePageSource(source)}`;
   } catch (error) {
     return `throw new Error(${JSON.stringify(error instanceof Error ? error.message : String(error))});`;
   }
+}
+
+/** Viewer code without the fixed text put before it, which no page author wrote. */
+export function authoredViewerCode(code: string): string {
+  const body = code.startsWith(STRICT) ? code.slice(STRICT.length) : code;
+  return body.startsWith(SOURCES_GLOBAL) ? body.slice(SOURCES_GLOBAL.length) : body;
 }

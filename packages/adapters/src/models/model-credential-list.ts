@@ -1,14 +1,22 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import type { SecretStore } from "@krypton/adapter-kit";
 import type { Actor, ModelCredential } from "@krypton/contracts";
+import { canonicalPiProviderId, ThinkingLevelSchema } from "@krypton/contracts";
 import type { PrismaClient } from "@krypton/db";
 import { comparePreferenceOrder, modelCredentialPriorityOrder, personalModelIn } from "@krypton/db";
+import type { CodexLiveCatalog } from "../runtime/pi/models/pi-codex-catalog.js";
+import { codexLiveSupportsOptionalDaybreak } from "../runtime/pi/models/pi-codex-catalog.js";
+import { CHATGPT_OAUTH_PROVIDER } from "../runtime/pi/models/pi-oauth.js";
 import { modelCredentialDto } from "./model-connect.js";
 import { loadModelDetails } from "./model-display.js";
 import { modelProviderAllowed, modelProviderAllowlist } from "./model-provider-allowlist.js";
 import { resolveMemberMainModel } from "./model-roles.js";
 
-type ListDeps = { prisma: PrismaClient; secretStore: Pick<SecretStore, "load"> };
+type ListDeps = {
+  prisma: PrismaClient;
+  secretStore: Pick<SecretStore, "load">;
+  codexCatalog?: CodexLiveCatalog;
+};
 
 async function loadConnections(
   deps: ListDeps,
@@ -84,6 +92,26 @@ export async function listModelCredentials(
       .sort(comparePreferenceOrder)
       .map((preference, index) => [preference.credentialId, index]),
   );
+  const daybreakControls = deps.codexCatalog
+    ? new Set(
+        (
+          await Promise.all(
+            rows.map(async (row) => {
+              if (canonicalPiProviderId(row.provider) !== CHATGPT_OAUTH_PROVIDER) return null;
+              const source = details.get(row.secretId);
+              if (source?.kind !== "oauth" || source.reconnectRequired) return null;
+              return (await codexLiveSupportsOptionalDaybreak(
+                deps.codexCatalog,
+                actor.userId,
+                source,
+              ))
+                ? row.id
+                : null;
+            }),
+          )
+        ).filter((id): id is string => id !== null),
+      )
+    : undefined;
   const listed = rows.map(({ userPreferences, ...row }) => {
     const preference = userPreferences[0];
     const own = {
@@ -117,8 +145,12 @@ export async function listModelCredentials(
     );
     return {
       ...credential,
+      ...(daybreakControls?.has(row.id) ? { daybreakControl: true as const } : {}),
       ...(runsMain && own.defaultModel !== shown.defaultModel
         ? { preferenceModelId: own.defaultModel }
+        : {}),
+      ...(runsMain && source?.kind === "openai_compatible"
+        ? { preferenceThinkingLevel: ThinkingLevelSchema.safeParse(own.thinkingLevel).data ?? null }
         : {}),
       ...(runsMain &&
       shown.defaultModel &&

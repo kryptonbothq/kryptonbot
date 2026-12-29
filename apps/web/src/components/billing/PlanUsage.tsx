@@ -1,9 +1,9 @@
-import { Trans, useLingui } from "@lingui/react/macro";
 import type { BillingStatus, PlanLimits, PlanLimitWindow } from "@krypton/contracts";
 import { modelCreditsUsd, planUsagePercent, planWindowRemainingPercent } from "@krypton/contracts";
 import { writeSaved } from "@krypton/core/query";
 import { formatResetWait } from "@krypton/i18n/billing";
 import { Button, Progress } from "@krypton/ui-web";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
 import { useSave, useSpaceQueries } from "../../lib/query/query";
@@ -28,7 +28,6 @@ export function usePlanUsage() {
     planUsage,
     planEnding: status?.cancelAtPeriodEnd === true,
     creditsUsd: planUsage ? null : modelCreditsUsd(status),
-    media: status?.media,
   };
 }
 
@@ -184,7 +183,7 @@ export function IncludedUsageMeter({
 /** Each subscription's allowances and the credit balance; the caller frames them. */
 export function PlanUsageRows() {
   const { t } = useLingui();
-  const { plans, planUsage, planEnding, creditsUsd, media } = usePlanUsage();
+  const { plans, planUsage, planEnding, creditsUsd } = usePlanUsage();
   const usd = useFormatUsd();
   return (
     <div className="divide-y divide-border">
@@ -205,25 +204,14 @@ export function PlanUsageRows() {
           <span className="text-body tabular-nums text-foreground">{t`${usd(creditsUsd)} left`}</span>
         </div>
       ) : null}
-      {media ? (
-        <div
-          data-testid="media-balance"
-          className="flex items-baseline justify-between gap-3 px-4 py-3"
-        >
-          <span className="text-body font-medium text-foreground">{t`Images and video`}</span>
-          <span className="text-body tabular-nums text-foreground">
-            {t`${usd(media.leftCents / 100)} of ${usd(media.limitCents / 100)} left`}
-          </span>
-        </div>
-      ) : null}
     </div>
   );
 }
 
 /** Settings > Usage; renders nothing for a member with no subscription or credits. */
 export function PlanUsage() {
-  const { plans, planUsage, creditsUsd, media } = usePlanUsage();
-  if (!plans.length && !planUsage && creditsUsd === null && !media) return null;
+  const { plans, planUsage, creditsUsd } = usePlanUsage();
+  if (!plans.length && !planUsage && creditsUsd === null) return null;
   return (
     <SettingsGroup className="mb-3">
       <PlanUsageRows />

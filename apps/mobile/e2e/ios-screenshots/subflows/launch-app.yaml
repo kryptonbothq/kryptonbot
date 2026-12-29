@@ -5,7 +5,7 @@ appId: bot.krypton.app
 - launchApp:
     stopApp: true
 - extendedWaitUntil:
-    visible: "Account|Settings|Sign up for Krypton|Sign in to Krypton"
+    visible: "Account|Settings|Create your account|Sign in to Krypton"
     timeout: 40000
 - runFlow:
     when:
@@ -19,5 +19,5 @@ appId: bot.krypton.app
           timeout: 30000
       - tapOn: "Sign out"
 - extendedWaitUntil:
-    visible: "Sign up for Krypton|Sign in to Krypton"
+    visible: "Create your account|Sign in to Krypton"
     timeout: 20000

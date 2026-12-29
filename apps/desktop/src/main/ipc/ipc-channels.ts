@@ -142,6 +142,8 @@ export const ipcChannels = {
   "desktop.macApps.prepare": appPage<Desktop["macApps"]["prepare"]>({ status: "unavailable" }),
   "desktop.mcpBrowser.clear": appPage<Desktop["mcpBrowser"]["clear"]>(REJECTS),
   "desktop.mcpBrowser.open": appPage<NonNullable<Desktop["mcpBrowser"]["open"]>>(REJECTS),
+  "desktop.miniChat.space": backgroundPage<(space: string | null) => void>(undefined),
+  "desktop.miniChat.alert": appPage<Desktop["previewReply"]>(false),
   "desktop.monitoring.enabled": appPage<Desktop["monitoring"]["enabled"]>(false),
   // Krypton fork: the desktop's own chat notifications (preload.cjs `notifications`).
   "desktop.notifications.show": appPage<Desktop["notifications"]["show"]>(false),

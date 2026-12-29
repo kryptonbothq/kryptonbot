@@ -31,9 +31,9 @@ import {
   modelProviderAllowlist,
 } from "../../../models/model-provider-allowlist.js";
 import { modelProviderDefinition } from "../../../models/model-provider-registry.js";
+import { supplementPiModels } from "../../../pi-current-models.js";
 import { MODEL_CONNECT_TIMEOUT_MS } from "../pi-runtime-limits.js";
 import { maximumModelCallCost } from "../usage/pi-usage.js";
-import { supplementPiModels } from "../../../pi-current-models.js";
 import { piBuiltinModels } from "./pi-builtin-models.js";
 import { LOCAL_PROVIDER_ID, registerLocalProvider } from "./pi-local-provider.js";
 import { applyPiModelCompatibility } from "./pi-model-compat.js";
@@ -97,7 +97,8 @@ const RECOMMENDED_MODELS: Readonly<Record<string, { id: string; thinking: Thinki
   google: { id: "gemini-4-hydrogen", thinking: "medium" },
   "google-vertex": { id: "gemini-4-hydrogen", thinking: "medium" },
   xai: { id: "grok-4.7", thinking: "medium" },
-  mistral: { id: "mistral-large-latest", thinking: "off" },
+  // The registry's mistral-large-latest now reasons (low to high, no "off"), so start at low.
+  mistral: { id: "mistral-large-latest", thinking: "low" },
   moonshotai: { id: "kimi-k3", thinking: "high" },
   zai: { id: "glm-5.3", thinking: "high" },
   groq: { id: "openai/gpt-oss-120b", thinking: "medium" },
@@ -110,7 +111,7 @@ const RECOMMENDED_MODELS: Readonly<Record<string, { id: string; thinking: Thinki
   together: { id: "deepseek-ai/DeepSeek-V4.1-Flash", thinking: "high" },
   huggingface: { id: "deepseek-ai/DeepSeek-V4.1-Flash", thinking: "high" },
   fireworks: { id: "accounts/fireworks/models/deepseek-v4p1-flash", thinking: "high" },
-  nvidia: { id: "deepseek-ai/deepseek-v4.1-flash", thinking: "high" },
+  // nvidia lists no DeepSeek model any more, so it keeps the registry's recommended model.
   baseten: { id: "deepseek-ai/DeepSeek-V4.1-Flash", thinking: "high" },
   "cloudflare-workers-ai": { id: "@cf/deepseek-ai/deepseek-v4.1-flash-1017", thinking: "high" },
   // First-party DeepSeek, cloud and gateway providers, and regional or plan variants.
@@ -123,8 +124,8 @@ const RECOMMENDED_MODELS: Readonly<Record<string, { id: string; thinking: Thinki
   "ant-ling": { id: "Ling-3.2-flash", thinking: "off" },
   "kimi-coding": { id: "k3", thinking: "high" },
   "opencode-go": { id: "minimax-m3", thinking: "medium" },
-  "qwen-token-plan": { id: "deepseek-v4-flash", thinking: "high" },
-  "qwen-token-plan-cn": { id: "deepseek-v4-flash", thinking: "high" },
+  "qwen-token-plan": { id: "deepseek-v4.1-flash", thinking: "high" },
+  "qwen-token-plan-cn": { id: "deepseek-v4.1-flash", thinking: "high" },
   "qwen-token-plan-individual": { id: "deepseek-v4-flash-0731", thinking: "high" },
   xiaomi: { id: "mimo-v2.6-flash", thinking: "high" },
   "xiaomi-token-plan-ams": { id: "mimo-v2.6-flash", thinking: "high" },

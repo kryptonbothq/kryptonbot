@@ -1,7 +1,8 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
+
+import { MCP_OAUTH_CLIENT_GUIDE_URL, mcpOAuthIssuerHint } from "@krypton/core";
 import { ph } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { MCP_OAUTH_CLIENT_GUIDE_URL, mcpOAuthIssuerHint } from "@krypton/core";
 import { native } from "../../lib/native/native";
 import { openExternalUrl } from "../../lib/platform/open-url";
 import { NativeSymbol } from "../native/native-symbol";
@@ -53,11 +54,32 @@ export function McpOAuthClientGroup({
           onPress={() => copy(redirectUri)}
         />
       ) : null}
+      {issuerHint?.personalHelpUrl ? (
+        <SettingsRow
+          key="issuer-personal-help"
+          accessibilityRole="link"
+          title={t`Create ${ph({ name: issuerHint.name })} OAuth client (personal)`}
+          tinted
+          trailing={
+            <NativeSymbol
+              ios="arrow.up.right"
+              android="open-outline"
+              color={native.tertiaryLabel}
+              size={15}
+            />
+          }
+          onPress={() => void openExternalUrl(issuerHint.personalHelpUrl!)}
+        />
+      ) : null}
       {issuerHint?.helpUrl ? (
         <SettingsRow
           key="issuer-help"
           accessibilityRole="link"
-          title={t`Create ${ph({ name: issuerHint.name })} OAuth client`}
+          title={
+            issuerHint.personalHelpUrl
+              ? t`Multi-account client`
+              : t`Create ${ph({ name: issuerHint.name })} OAuth client`
+          }
           tinted
           trailing={
             <NativeSymbol

@@ -1,5 +1,6 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import type { AgentUsage } from "@krypton/adapter-kit";
+import { customerPriceUsd } from "@krypton/db";
 import { z } from "zod";
 import {
   modelProviderAllowed,
@@ -82,6 +83,15 @@ export function cheapestModelCreditOffering(env: NodeJS.ProcessEnv = process.env
       (cheapest, entry) => (cheapest && total(cheapest) <= total(entry) ? cheapest : entry),
       undefined,
     );
+}
+
+/** Provider-priced model usage at the deployment's `model` multiple. */
+export function atModelMultiple(usage: AgentUsage): AgentUsage;
+export function atModelMultiple(usage: AgentUsage | null): AgentUsage | null;
+export function atModelMultiple(usage: AgentUsage | null): AgentUsage | null {
+  if (usage?.costUsd == null) return usage;
+  const costUsd = customerPriceUsd("model", usage.costUsd);
+  return costUsd === usage.costUsd ? usage : { ...usage, costUsd };
 }
 
 /** Price measured buckets at the snapshotted customer tariff, or pass through provider cost when no tariff is set. */

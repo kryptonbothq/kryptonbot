@@ -31,6 +31,7 @@ vi.mock("electron", () => ({
     getAppPath: () => "/fake/desktop",
     name: "Krypton",
     focus: vi.fn(),
+    setAlwaysOnTop: vi.fn(), // the Windows foreground flip
     once: native.onQuit,
     setBadgeCount: native.setBadgeCount,
   },
@@ -64,6 +65,7 @@ function testWindow(executeJavaScript = vi.fn<(script: string) => Promise<unknow
     restore: vi.fn(),
     show: vi.fn(),
     focus: vi.fn(),
+    setAlwaysOnTop: vi.fn(), // the Windows foreground flip
     webContents: Object.assign(new EventEmitter(), {
       isDestroyed: () => false,
       executeJavaScript,

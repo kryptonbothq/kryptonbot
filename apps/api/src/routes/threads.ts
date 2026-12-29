@@ -15,6 +15,7 @@ import { FIRST_BOT_SPAWN_KEY, MAC_DEVICE_PREFIX, sendHasContent } from "@krypton
 import {
   CALL_CLIENT_NONCE_PREFIX,
   ClientError,
+  PERSON_PASSES_RUN_TRIGGERS,
   QUEUE_HOLDING_RUN_STATUSES,
   resolveAskChoice,
 } from "@krypton/core";
@@ -23,10 +24,12 @@ import {
   AnswerTooLongError,
   answerToolQuestion,
   appendEventInTransaction,
+  assertCanDeleteGroup,
   assertEditableBotInSpace,
   canViewBot,
   createExternalConversationRepos,
   createThreadMessageInTransaction,
+  HOLDS_CHAT,
   IsolationError,
   isUniqueViolation,
   loadMessageAuthor,
@@ -53,6 +56,7 @@ import {
 } from "../routines/routines.js";
 import { exportChat } from "../threads/chat-export.js";
 import { assertShownThread } from "../threads/chat-moved.js";
+import { listDashboardCards } from "../threads/dashboard.js";
 import {
   addThreadCartItem,
   assertCartCheckoutTarget,
@@ -66,6 +70,7 @@ import {
   createThreadRunClassifier,
   loadMessagePage,
   loadPeerMessagePage,
+  loadReplyChain,
   loadWaitingAskMessages,
   shouldForwardBackgroundThreadEvent,
   shouldForwardPeerThreadEvent,
@@ -298,6 +303,12 @@ export function threadsRoutes(ctx: RouterContext) {
         return report && revision && /^[0-9a-f]{7,40}$/.test(revision)
           ? `${report}\nRevision: ${revision.slice(0, 12)}`
           : report;
+      }),
+      replies: authed.threads.replies.handler(async ({ context, input }) => {
+        const { threadId } = await resolveThreadTarget(deps.prisma, context.actor, input, {
+          includeArchived: true,
+        });
+        return loadReplyChain(deps.prisma, threadId, input.messageId, input.before);
       }),
       pins: authed.threads.pins.handler(async ({ context, input }) => {
         const { threadId } = await resolveThreadTarget(deps.prisma, context.actor, input, {
@@ -591,9 +602,12 @@ export function threadsRoutes(ctx: RouterContext) {
           target.kind === "bot" && target.bot.thread?.memberUserId
             ? target.bot.thread.memberUserId
             : undefined;
-        // Clearing a shared bot thread erases history for everyone; require edit permission.
+        // Clearing a shared thread erases history for everyone.
         if (target.kind === "bot" && !memberUserId) {
           await assertEditableBotInSpace(deps.prisma, context.actor, target.botId);
+        }
+        if (target.kind === "group") {
+          await assertCanDeleteGroup(deps.prisma, context.actor, target.groupId);
         }
         const { cancelledRunIds, historyCompactionGeneration, removedStorageKeys } =
           await deps.events.clearThread({
@@ -676,6 +690,8 @@ export function threadsRoutes(ctx: RouterContext) {
               threadId: target.threadId,
               botId,
               status: { in: [...QUEUE_HOLDING_RUN_STATUSES] },
+              ...HOLDS_CHAT,
+              trigger: { notIn: [...PERSON_PASSES_RUN_TRIGGERS] },
             },
             select: { id: true, userId: true },
           });
@@ -684,22 +700,12 @@ export function threadsRoutes(ctx: RouterContext) {
           // accounts, rather than joining the one under way.
           const ownRunId = active?.userId === context.actor.userId ? active.id : null;
           if (!active) {
-            const task = await tx.task.create({
-              data: {
-                spaceId: context.actor.spaceId,
-                botId,
-                threadId: target.threadId,
-                userId: context.actor.userId,
-                prompt: input.text,
-                status: "queued",
-              },
-            });
             run = await tx.run.create({
               data: {
                 spaceId: context.actor.spaceId,
                 botId,
                 threadId: target.threadId,
-                taskId: task.id,
+                prompt: input.text,
                 userId: context.actor.userId,
                 status: "queued",
                 trigger: "follow_up",
@@ -902,6 +908,7 @@ export function threadsRoutes(ctx: RouterContext) {
       }),
       markRead: authed.threads.markRead.handler(async ({ context, input }) => {
         const target = await resolveThreadTarget(deps.prisma, context.actor, input);
+        assertShownThread(target, input.expectedThreadId);
         const read = await markThreadRead(deps.prisma, context.actor, target, {
           displayedSeq: input.displayedSeq,
         });
@@ -975,6 +982,11 @@ export function threadsRoutes(ctx: RouterContext) {
         );
         return answerCard(context.actor, threadId, input);
       }),
+    },
+    dashboard: {
+      list: authed.dashboard.list.handler(({ context, input }) =>
+        listDashboardCards(deps.prisma, context.actor, input),
+      ),
     },
   };
 }

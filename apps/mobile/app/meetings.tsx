@@ -1,5 +1,6 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 
+import { useCountdown } from "@krypton/chat-ui/hooks";
 import type { MeetingBot } from "@krypton/chat-ui/in-person-meeting";
 import { canLeaveMeeting } from "@krypton/contracts";
 import {
@@ -7,6 +8,7 @@ import {
   refreshQueriesAfterInFlight,
   showCalendarStatusRetry,
 } from "@krypton/core";
+import { countdownLabel, timeAvailableLabel } from "@krypton/i18n/billing";
 import {
   meetingLinkNotice,
   meetingPlatformLabel,
@@ -141,6 +143,9 @@ function OnlineMeetings({
     enabled: Boolean(botId && list.data?.enabled),
   });
   const calendarStatusRetry = list.data?.enabled && showCalendarStatusRetry(calendar);
+  // Bots rarely overlap, so only the newest one with a time limit counts down.
+  const endingAt = list.data?.meetings.find((meeting) => meeting.endsAt)?.endsAt;
+  const countdown = useCountdown(endingAt);
   const focused = useIsFocused();
   useSpaceChanges(
     "meetings",
@@ -174,7 +179,13 @@ function OnlineMeetings({
         <>
           <SettingsGroup
             label={t`Meeting link`}
-            footer={url.trim() ? meetingLinkNotice() : undefined}
+            footer={
+              url.trim()
+                ? meetingLinkNotice()
+                : list.data.availableSeconds !== undefined
+                  ? timeAvailableLabel(list.data.availableSeconds)
+                  : undefined
+            }
           >
             <SettingsInputRow
               accessibilityLabel={t`Meeting link`}
@@ -259,7 +270,14 @@ function OnlineMeetings({
               <SettingsRow
                 key={meeting.id}
                 title={meetingPlatformLabel(meeting.platform)}
-                detail={canRead ? time : (meeting.error ?? meetingStatusLabel(meeting.status))}
+                detail={
+                  canRead
+                    ? time
+                    : (meeting.error ??
+                      (countdown !== null && meeting.endsAt === endingAt
+                        ? countdownLabel(countdown)
+                        : meetingStatusLabel(meeting.status)))
+                }
                 value={canRead ? undefined : time}
                 chevron={canRead ? "right" : undefined}
                 accessibilityRole={canRead ? "button" : undefined}

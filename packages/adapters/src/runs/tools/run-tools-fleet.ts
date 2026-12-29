@@ -272,7 +272,7 @@ export const fleetTools: ToolHandlers = {
       ),
     );
   },
-  async list_fleet(ctx, call) {
+  async list_bots(ctx, call) {
     const { deps } = ctx;
     const { args } = call;
     return call.finish(await listFleet(await fleetPrepareDeps(deps, ctx.run), ctx.fleetRun, args));

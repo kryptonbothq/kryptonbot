@@ -9,6 +9,7 @@ const rpcMock = vi.hoisted(() => ({
 vi.mock("../query/rpc", () => ({
   rpc: rpcMock,
   rpcForSpace: () => rpcMock,
+  createSpaceRpc: () => rpcMock,
   selectedSpaceId: () => null,
 }));
 

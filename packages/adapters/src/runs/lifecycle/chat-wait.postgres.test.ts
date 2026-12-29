@@ -79,22 +79,24 @@ describePostgres("queued turns share a chat one at a time (PostgreSQL)", () => {
     clientNonce?: string;
   }) {
     const userId = data.userId ?? identity.userId;
-    const task = await system.task.create({
-      data: {
-        ...identity,
-        userId,
-        prompt: data.prompt ?? "work",
-        routinePromptPluginFree: data.routinePromptPluginFree,
-        routinePromptSnapshot: data.routinePromptSnapshot,
-        status: "queued",
-      },
-    });
+    const task = {
+      id: crypto.randomUUID(),
+      ...identity,
+      userId,
+      prompt: data.prompt ?? "work",
+      routinePromptPluginFree: data.routinePromptPluginFree,
+      routinePromptSnapshot: data.routinePromptSnapshot,
+      status: "queued",
+    };
     return system.run.create({
       data: {
         spaceId: identity.spaceId,
         botId: identity.botId,
         threadId: identity.threadId,
         taskId: task.id,
+        prompt: task.prompt,
+        routinePromptSnapshot: task.routinePromptSnapshot,
+        routinePromptPluginFree: task.routinePromptPluginFree,
         userId,
         trigger: data.trigger,
         status: data.status,
@@ -171,39 +173,39 @@ describePostgres("queued turns share a chat one at a time (PostgreSQL)", () => {
     );
   });
 
-  it.each([
-    [false, "starts"],
-    [true, "waits"],
-  ])("a user's follow-up beside a routine with inChat %s %s", async (inChat, outcome) => {
-    await createRun({
-      trigger: "routine",
-      status: "running",
-      startedAt: new Date(),
-      routineId: (await routine(undefined, inChat)).id,
-    });
-    const { id: messageId } = await createThreadMessage(system, {
-      threadId: identity.threadId,
-      role: "user",
-      blocks: [{ kind: "text", text: "Are you there?" }],
-      botId: identity.botId,
-    });
-    await system.steeringMessage.create({
-      data: { messageId, botId: identity.botId, userId: identity.userId },
-    });
-    try {
-      const followUp = await system.$transaction((tx) =>
-        createPendingSteeringRun(tx, {
-          spaceId: identity.spaceId,
-          threadId: identity.threadId,
-          botId: identity.botId,
-        }),
-      );
-      expect(followUp ? "starts" : "waits").toBe(outcome);
-    } finally {
-      await system.steeringMessage.deleteMany({ where: { messageId } });
-      await system.message.deleteMany({ where: { id: messageId } });
-    }
-  });
+  it.each([false, true])(
+    "a user's follow-up starts beside a routine with inChat %s",
+    async (inChat) => {
+      await createRun({
+        trigger: "routine",
+        status: "running",
+        startedAt: new Date(),
+        routineId: (await routine(undefined, inChat)).id,
+      });
+      const { id: messageId } = await createThreadMessage(system, {
+        threadId: identity.threadId,
+        role: "user",
+        blocks: [{ kind: "text", text: "Are you there?" }],
+        botId: identity.botId,
+      });
+      await system.steeringMessage.create({
+        data: { messageId, botId: identity.botId, userId: identity.userId },
+      });
+      try {
+        const followUp = await system.$transaction((tx) =>
+          createPendingSteeringRun(tx, {
+            spaceId: identity.spaceId,
+            threadId: identity.threadId,
+            botId: identity.botId,
+          }),
+        );
+        expect(followUp).toBeTruthy();
+      } finally {
+        await system.steeringMessage.deleteMany({ where: { messageId } });
+        await system.message.deleteMany({ where: { id: messageId } });
+      }
+    },
+  );
 
   it("answers a person's waiting message before another bot's message queued for the chat", async () => {
     const now = Date.now();
@@ -342,6 +344,37 @@ describePostgres("queued turns share a chat one at a time (PostgreSQL)", () => {
     }
   });
 
+  // Krypton fork: such a turn cannot read the message and may work for an hour.
+  it.each(["bot_message", "routine", "webhook"])(
+    "answers a person beside a %s turn under way, but not beside their own",
+    async (trigger) => {
+      await createRun({ trigger, status: "running", startedAt: new Date() });
+      const message = await createThreadMessage(system, {
+        threadId: identity.threadId,
+        role: "user",
+        blocks: [{ kind: "text", text: "Are you there?" }],
+        botId: identity.botId,
+      });
+      await system.steeringMessage.create({
+        data: { messageId: message.id, botId: identity.botId, userId: identity.userId },
+      });
+      const pending = () => system.$transaction((tx) => createPendingSteeringRun(tx, identity));
+      try {
+        const own = await createRun({ trigger: "user", status: "running", startedAt: new Date() });
+        expect(await pending()).toBeNull();
+        await system.run.update({ where: { id: own.id }, data: { status: "completed" } });
+        const id = await pending();
+        expect(await system.run.findUniqueOrThrow({ where: { id: id! } })).toMatchObject({
+          trigger: "follow_up",
+          sourceMessageId: message.id,
+        });
+      } finally {
+        await system.steeringMessage.deleteMany({ where: { messageId: message.id } });
+        await system.message.deleteMany({ where: { id: message.id } });
+      }
+    },
+  );
+
   it("answers a channel message when an earlier webhook is waiting behind a queued bot", async () => {
     await createRun({ trigger: "bot_message", status: "queued" });
     const webhook = await createThreadMessage(system, {
@@ -418,13 +451,11 @@ describePostgres("queued turns share a chat one at a time (PostgreSQL)", () => {
     });
     async function memberTurn(botId: string, messageId = sourceMessageId) {
       const member = { spaceId, userId, botId, threadId };
-      const task = await system.task.create({
-        data: { ...member, prompt: "work", status: "running" },
-      });
+
       return system.run.create({
         data: {
           ...member,
-          taskId: task.id,
+          prompt: "work",
           sourceMessageId: messageId,
           trigger: "user",
           groupReplyOptional: messageId === sourceMessageId,
@@ -514,13 +545,11 @@ describePostgres("queued turns share a chat one at a time (PostgreSQL)", () => {
         blocks: [{ kind: "handoff", fromBotId: botId, toBotId: sender.id, text: "Draft", hop }],
       });
       const member = { spaceId, userId, threadId, botId: sender.id };
-      const task = await system.task.create({
-        data: { ...member, prompt: "Draft", status: "running" },
-      });
+
       const run = await system.run.create({
         data: {
           ...member,
-          taskId: task.id,
+          prompt: "Draft",
           trigger: "follow_up",
           status: "running",
           sourceMessageId: source.id,
@@ -830,10 +859,10 @@ describePostgres("queued turns share a chat one at a time (PostgreSQL)", () => {
 
       const ended = await system.run.findUniqueOrThrow({
         where: { id: scheduled.id },
-        include: { task: true, sourceMessage: true },
+        include: { sourceMessage: true },
       });
       expect(ended.status).toBe("completed");
-      expect(ended.task.status).toBe("completed");
+      expect(ended.status).toBe("completed");
       expect(ended.sourceMessage).toMatchObject({ role: "user", runId: working.id });
       expect(ended.sourceMessage?.blocks).toEqual([
         { kind: "delivery" },
@@ -892,10 +921,10 @@ describePostgres("queued turns share a chat one at a time (PostgreSQL)", () => {
       const followUpId = finalized ? finalized.continuationRunId : null;
       const followUp = await system.run.findUniqueOrThrow({
         where: { id: followUpId! },
-        include: { task: true },
+        omit: { prompt: false },
       });
       expect(followUp.trigger).toBe("routine");
-      expect(followUp.task.prompt).toContain("Send the digest");
+      expect(followUp.prompt).toContain("Send the digest");
     },
   );
 

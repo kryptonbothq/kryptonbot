@@ -1,11 +1,12 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { createRouterClient, onError } from "@orpc/server";
-import { RPCHandler } from "@orpc/server/fetch";
+
 import { screenLeaseIdForRun } from "@krypton/adapters";
 import type { Actor, Bot } from "@krypton/contracts";
 import { FIRST_BOT_SPAWN_KEY } from "@krypton/contracts";
 import type { PrismaClient } from "@krypton/db";
 import { deploymentModelChangesScope } from "@krypton/db";
+import { createRouterClient, onError } from "@orpc/server";
+import { RPCHandler } from "@orpc/server/fetch";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RouterDeps } from "../router.js";
 import { botIntroPrompt } from "../router.js";
@@ -43,7 +44,6 @@ describe("bot intro run", () => {
     const enqueue = vi.fn().mockResolvedValue(undefined);
     const tx = {
       $queryRaw: vi.fn().mockResolvedValue([]),
-      task: { create },
       run: {
         create,
         findFirst: vi.fn().mockResolvedValue(options.existingRun ? { id: "run-0" } : null),
@@ -95,18 +95,15 @@ describe("bot intro run", () => {
         }),
       }),
     );
-    const [taskCall, runCall] = create.mock.calls as Array<
+    const [runCall] = create.mock.calls as Array<
       [{ data: { prompt?: string; trigger?: string; taskId?: string } }]
     >;
-    expect(taskCall?.[0].data.prompt).toBe(
+    expect(runCall?.[0].data.prompt).toBe(
       botIntroPrompt({ userName: "Ada Lovelace", spaceName: null, disabledBuiltinTools: [] }),
     );
     expect(runCall?.[0].data.trigger).toBe("created");
-    // The Run must reference the Task this same call created, not a stale or
-    // mismatched id, and the enqueued job must target that Run.
-    expect(runCall?.[0].data.taskId).toBe("record-1");
     expect(enqueue).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ payload: { runId: "record-2" } }),
+      expect.objectContaining({ payload: { runId: "record-1" } }),
     );
     // The intro locks the thread row, which snapshot reads hold for up to 15s.
     expect(deps.prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
@@ -122,8 +119,8 @@ describe("bot intro run", () => {
 
     await enqueueBotIntroRun(deps, actor, bot);
 
-    const [taskCall] = create.mock.calls as Array<[{ data: { prompt?: string } }]>;
-    expect(taskCall?.[0].data.prompt).toBe(
+    const [runCall] = create.mock.calls as Array<[{ data: { prompt?: string } }]>;
+    expect(runCall?.[0].data.prompt).toBe(
       botIntroPrompt({ userName: "", spaceName: null, disabledBuiltinTools: [] }),
     );
   });
@@ -174,8 +171,8 @@ describe("bot intro run", () => {
       spawnKey: FIRST_BOT_SPAWN_KEY,
     } as unknown as Bot);
 
-    const [taskCall] = create.mock.calls as Array<[{ data: { prompt?: string } }]>;
-    expect(taskCall?.[0].data.prompt).toBe(
+    const [runCall] = create.mock.calls as Array<[{ data: { prompt?: string } }]>;
+    expect(runCall?.[0].data.prompt).toBe(
       botIntroPrompt({
         userName: "Ada Lovelace",
         spaceName: null,
@@ -209,6 +206,7 @@ describe("group restore with archived bots", () => {
       chatGroupMember: {
         findMany: vi.fn(async () =>
           archivedBots.map(({ id, computerId }) => ({
+            botId: id,
             bot: { id, computer: computerId ? { id: computerId, userId: "user-1" } : null },
           })),
         ),
@@ -216,13 +214,11 @@ describe("group restore with archived bots", () => {
       computer: {
         count: vi.fn(async (args: { where: { id?: string } }) => (args.where.id ? 0 : inUse)),
       },
-      $queryRaw: vi.fn(async () => [{ id: "group-1", lock: "1" }]),
+      // The group lock, then each bot's settings lock: the caller owns every bot.
+      $queryRaw: vi.fn(async () => [{ id: "group-1", lock: "1", userId: "user-1" }]),
     };
     const routine = { findMany: vi.fn(async () => []) };
     const prisma = {
-      chatGroupMember: {
-        findMany: vi.fn(async () => archivedBots.map(({ id }) => ({ botId: id }))),
-      },
       routine,
       botTemplateShare: { findFirst: vi.fn(async () => (shared ? { id: "share-1" } : null)) },
       $transaction: vi.fn(async (callback: (client: unknown) => Promise<unknown>) => callback(tx)),
@@ -340,7 +336,6 @@ describe("groups.archive", () => {
         ),
       },
       attempt: { updateMany: vi.fn() },
-      task: { updateMany: vi.fn() },
       secret: { deleteMany: vi.fn() },
       computerExecutionLease: {
         findMany: vi
@@ -458,6 +453,7 @@ describe("groups.remove", () => {
         findUnique: vi.fn().mockResolvedValue({ id: "thread-1", historyCompactionGeneration: 3 }),
       },
       chatGroup: {
+        findFirst: vi.fn().mockResolvedValue({ userId: "user-1" }),
         findUnique: vi.fn().mockResolvedValue({
           artifacts: [],
           members: [{ botId: "bot-1" }],
@@ -476,7 +472,6 @@ describe("groups.remove", () => {
         }),
       },
       attempt: { updateMany: vi.fn() },
-      task: { updateMany: vi.fn() },
       // No page in the group had a link, so there are no tokens to delete.
       pageImage: { findMany: vi.fn(async () => []) },
       page: { updateMany: vi.fn(async () => ({ count: 0 })) },
@@ -595,6 +590,7 @@ describe("groups.remove", () => {
         findUnique: vi.fn().mockResolvedValue({ id: "thread-1", historyCompactionGeneration: 3 }),
       },
       chatGroup: {
+        findFirst: vi.fn().mockResolvedValue({ userId: "user-1" }),
         findUnique: vi.fn().mockResolvedValue({
           artifacts: [{ storageKey: "artifacts/group-1/report.pdf" }],
           members: [{ botId: "bot-1" }],
@@ -610,7 +606,6 @@ describe("groups.remove", () => {
         ),
       },
       attempt: { updateMany: vi.fn() },
-      task: { updateMany: vi.fn() },
       pageImage: { findMany: vi.fn(async () => []) },
       page: { updateMany: vi.fn(async () => ({ count: 1 })) },
       secret: {

@@ -8,6 +8,7 @@ import { performance } from "node:perf_hooks";
 import { brotliCompressSync, gzipSync } from "node:zlib";
 import { serve } from "@hono/node-server";
 import type { createApp } from "@krypton/api/app";
+import { FIRST_BOT_SPAWN_KEY } from "@krypton/contracts";
 import { abortableDelay } from "@krypton/core";
 import { loadRootEnv } from "@krypton/core/node/load-root-env";
 import type { PrismaClient } from "@krypton/db";
@@ -252,7 +253,7 @@ async function prepareAuthenticatedProfile(benchmark: BenchmarkContext, profile:
 
 async function seedBenchmarkThread(prisma: PrismaClient) {
   const bot = await prisma.bot.findFirst({
-    where: { name: "Chief" },
+    where: { spawnKey: FIRST_BOT_SPAWN_KEY },
     select: { thread: { select: { id: true } } },
   });
   const threadId = bot?.thread?.id;

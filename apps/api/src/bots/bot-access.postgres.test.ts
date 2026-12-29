@@ -1,6 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { createHash, randomBytes } from "node:crypto";
-import { createRouterClient } from "@orpc/server";
 import { readPublicTask } from "@krypton/adapters";
 import type { Actor } from "@krypton/contracts";
 import { BOT_AVATAR_FILE_PATH } from "@krypton/contracts";
@@ -20,6 +19,7 @@ import {
   setBotAccess,
 } from "@krypton/db";
 import { MarkdownMemoryStore } from "@krypton/memory";
+import { createRouterClient } from "@orpc/server";
 import { Hono } from "hono";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
@@ -526,17 +526,16 @@ describe.skipIf(!enabled)("per-bot access control & edit roles (PostgreSQL)", ()
     expect(await system.artifact.findUnique({ where: { id: botlessArtifact.id } })).toBeNull();
 
     // Revocation: create a task owned by bob on restrictedA, verify bob can read it, then revoke bob -> null.
-    const task = await system.task.create({
-      data: {
-        id: `task-${suffix}`,
-        spaceId: spaceA,
-        botId: restrictedA,
-        threadId: threadA,
-        userId: bob,
-        prompt: "hi",
-        status: "completed",
-      },
-    });
+    const task = {
+      id: `task-${suffix}`,
+      spaceId: spaceA,
+      botId: restrictedA,
+      threadId: threadA,
+      userId: bob,
+      prompt: "hi",
+      status: "completed",
+    };
+    await system.run.create({ data: { ...task, taskId: task.id, trigger: "user" } });
     const beforeRevoke = await runAsTenant(actor(bob), () =>
       readPublicTask(db, { taskId: task.id, userId: bob, spaceId: spaceA }),
     );

@@ -9,6 +9,7 @@ import {
   captureScreenshot,
   chooseOption,
   completeOnboarding,
+  createBotFromPicker,
   openBotPanel,
   openEmailSignIn,
   realSandboxTimeout,
@@ -400,7 +401,7 @@ test("takeover, routine, plugins, and export are reachable", async ({ page }, te
 
   await page.getByRole("button", { name: "Close integrations" }).click();
 
-  await page.getByText("Chief").first().click();
+  await sidebarBotButton(page, /^Chief/).click();
   await openBotPanel(page);
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: "More actions" }).click();
@@ -409,9 +410,7 @@ test("takeover, routine, plugins, and export are reachable", async ({ page }, te
   expect(download.suggestedFilename()).toMatch(/chief-export\.json/i);
   await page.getByRole("button", { name: "Close panel" }).click();
 
-  await page.locator("aside").first().getByRole("button", { name: /Chief/ }).first().click({
-    button: "right",
-  });
+  await sidebarBotButton(page, /^Chief$/).click({ button: "right" });
   const botMenu = page.getByRole("menu", { name: "Actions for Chief" });
   await expect(botMenu.getByRole("menuitem", { name: "Archive" })).toBeVisible();
   await botMenu.getByRole("menuitem", { name: "Delete" }).click();
@@ -433,7 +432,8 @@ test("sign-in, spawn, and stop work in the shell", async ({ page }, testInfo) =>
     if (message.type() === "error") browserErrors.push(message.text());
   });
   page.on("requestfailed", (request) => {
-    // Leaving a page closes its live streams and can cancel a voice status read the shell starts again.
+    // Switching bots closes the previous thread stream. Leaving the page also closes
+    // notification streams and can cancel a voice status read the shell starts again.
     // Refetching can replace in-flight account and skill reads.
     const pathname = new URL(request.url()).pathname;
     // A replacement read of the same endpoint must succeed after navigation cancels a lookup.
@@ -448,7 +448,8 @@ test("sign-in, spawn, and stop work in the shell", async ({ page }, testInfo) =>
       return;
     }
     if (
-      (pathname === "/rpc/notifications/subscribe" ||
+      (pathname === "/rpc/threads/subscribe" ||
+        pathname === "/rpc/notifications/subscribe" ||
         pathname === "/rpc/notifications/subscribeCalls" ||
         pathname === "/rpc/me" ||
         pathname === "/rpc/agentSkills/list" ||
@@ -465,6 +466,9 @@ test("sign-in, spawn, and stop work in the shell", async ({ page }, testInfo) =>
   const email = `shell-${stamp}@krypton.test`;
   await signup(page, email, "password12", "Shell");
   await completeOnboarding(page);
+  // Stay in the shell so a full navigation cannot cancel onboarding requests.
+  await createBotFromPicker(page, { name: "Coordinator" });
+  await expect(page.getByPlaceholder("Message Coordinator")).toBeEditable();
   await page.evaluate(() => {
     Object.defineProperty(globalThis.crypto, "randomUUID", {
       value: undefined,
@@ -487,6 +491,7 @@ test("sign-in, spawn, and stop work in the shell", async ({ page }, testInfo) =>
     .locator("[data-sidebar-group]")
     .getByRole("button", { name: /^Chief/ })
     .click();
+  await expect(composer).toHaveAttribute("placeholder", /^Message Chief/);
   await composer.fill("keep working until I stop you");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("button", { name: "Stop", exact: true })).toBeVisible({

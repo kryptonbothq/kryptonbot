@@ -275,7 +275,8 @@ describe("Pi model catalog", () => {
         .map(({ provider, id }) => ({ provider, id })),
     ).toEqual(
       expect.arrayContaining([
-        { provider: "openai-codex", id: "gpt-6.2-sol" },
+        // A ChatGPT sign-in starts on Luna, not the registry's Sol.
+        { provider: "openai-codex", id: "gpt-6-luna" },
         { provider: "openai", id: "gpt-6-luna" },
         { provider: "openrouter", id: OPENROUTER_DEFAULT_MODEL_ID },
         { provider: "anthropic", id: "claude-haiku-5-5" },

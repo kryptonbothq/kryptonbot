@@ -12,7 +12,7 @@ const base = readFileSync(path.join(root, pkg.build.mac.entitlements), "utf8");
 
 describe("associatedPasskeyRpIds", () => {
   const resourcesPath = "/Applications/Krypton.app/Contents/Resources";
-  const profile = "/Applications/Krypton.app/Contents/embedded.provisionprofile";
+  const profile = path.join(resourcesPath, "..", "embedded.provisionprofile");
 
   it("lists the hosted domain only for a packaged macOS app with an embedded profile", () => {
     const exists = (file: string) => file === profile;

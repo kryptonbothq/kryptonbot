@@ -21079,7 +21079,6 @@ msgstr "Kupluk"
 msgid "Saving…"
 msgstr "Menyimpan…"
 
-
 #: apps/mobile/components/inbox/account-inboxes.tsx
 msgid "Account actions for {name}"
 msgstr "Tindakan akun untuk {name}"
@@ -21355,3 +21354,440 @@ msgstr "Sinkronisasi gagal"
 #: apps/web/src/pages/krypton-admin/AppCapsPanel.tsx
 msgid "App"
 msgstr "Aplikasi"
+
+
+#: apps/web/src
+msgid "Always allow these commands"
+msgstr "Always allow these commands"
+
+#: apps/web/src
+msgid "Paid services"
+msgstr "Paid services"
+
+#: apps/web/src
+msgid "Images"
+msgstr "Images"
+
+#: apps/web/src
+msgid "Meeting bots"
+msgstr "Meeting bots"
+
+#: apps/web/src
+msgid "Phone calls"
+msgstr "Phone calls"
+
+#: apps/web/src
+msgid "Web search"
+msgstr "Web search"
+
+#: apps/web/src
+msgid "This plan's included usage is used up until {date}. Added credits still pay for it."
+msgstr "This plan's included usage is used up until {date}. Added credits still pay for it."
+
+#: apps/web/src
+msgid "This plan's included usage is used up until {date}."
+msgstr "This plan's included usage is used up until {date}."
+
+#: apps/web/src
+msgid "{minutes, plural, one {About # minute available} other {About # minutes available}}"
+msgstr "{minutes, plural, one {About # minute available} other {About # minutes available}}"
+
+#: apps/web/src
+msgid "{clock} left"
+msgstr "{clock} left"
+
+#: apps/web/src
+msgid "The model returned a valid tool call."
+msgstr "The model returned a valid tool call."
+
+#: apps/web/src
+msgid "The model replied without the expected tool call."
+msgstr "The model replied without the expected tool call."
+
+#: apps/web/src
+msgid "The server denied access. Check the connection credentials."
+msgstr "The server denied access. Check the connection credentials."
+
+#: apps/web/src
+msgid "The server returned an error. Check the model, thinking level and protocol or try again later."
+msgstr "The server returned an error. Check the model, thinking level and protocol or try again later."
+
+#: apps/web/src
+msgid "The server accepted the request but the reply was incomplete."
+msgstr "The server accepted the request but the reply was incomplete."
+
+#: apps/web/src
+msgid "The model test timed out."
+msgstr "The model test timed out."
+
+#: apps/web/src
+msgid "{label} (speech only)"
+msgstr "{label} (speech only)"
+
+#: apps/web/src
+msgid "Unavailable connection"
+msgstr "Unavailable connection"
+
+#: apps/web/src
+msgid "Enter a URL"
+msgstr "Enter a URL"
+
+#: apps/web/src
+msgid "Dashboard"
+msgstr "Dashboard"
+
+#: apps/web/src
+msgid "Review and answer pending approval cards across your bots in one place"
+msgstr "Review and answer pending approval cards across your bots in one place"
+
+#: apps/web/src
+msgid "Bot message"
+msgstr "Bot message"
+
+#: apps/web/src
+msgid "Follow-up"
+msgstr "Follow-up"
+
+#: apps/web/src
+msgid "Approval"
+msgstr "Approval"
+
+#: apps/web/src
+msgid "Choice"
+msgstr "Choice"
+
+#: apps/web/src
+msgid "App connection"
+msgstr "App connection"
+
+#: apps/web/src
+msgid "Question"
+msgstr "Question"
+
+#: apps/web/src
+msgid "AI (ChatGPT, Claude, etc.)"
+msgstr "AI (ChatGPT, Claude, etc.)"
+
+#: apps/web/src
+msgid "App Store / Google Play"
+msgstr "App Store / Google Play"
+
+#: apps/web/src
+msgid "Friend or colleague"
+msgstr "Friend or colleague"
+
+#: apps/web/src
+msgid "View thread"
+msgstr "View thread"
+
+#: apps/web/src
+msgid "{label}, Thread"
+msgstr "{label}, Thread"
+
+#: apps/web/src
+msgid "In your chats, every bot runs actions without asking you. A few guard checks still ask: trading orders and X posts, commands on your own computer, and new spaces, agent connections or bot and group changes that another bot or outside content asked for."
+msgstr "In your chats, every bot runs actions without asking you. A few guard checks still ask: trading orders and X posts, commands on your own computer, and new spaces, agent connections or bot and group changes that another bot or outside content asked for."
+
+#: apps/web/src
+msgid "Routines, webhooks, and messages from others."
+msgstr "Routines, webhooks, and messages from others."
+
+#: apps/web/src
+msgid "When you’re away"
+msgstr "When you’re away"
+
+#: apps/web/src
+msgid "Daybreak"
+msgstr "Daybreak"
+
+#: apps/web/src
+msgid "Call model ID"
+msgstr "Call model ID"
+
+#: apps/web/src
+msgid "Speech server"
+msgstr "Speech server"
+
+#: apps/web/src
+msgid "Create {name} OAuth client (personal)"
+msgstr "Create {name} OAuth client (personal)"
+
+#: apps/web/src
+msgid "Multi-account client"
+msgstr "Multi-account client"
+
+#: apps/web/src
+msgid "Personal client"
+msgstr "Personal client"
+
+#: apps/web/src
+msgid "Use this account"
+msgstr "Use this account"
+
+#: apps/web/src
+msgid "Use {account}"
+msgstr "Use {account}"
+
+#: apps/web/src
+msgid "Use connected account"
+msgstr "Use connected account"
+
+#: apps/web/src
+msgid "Continue to sign in"
+msgstr "Continue to sign in"
+
+#: apps/web/src
+msgid "OAuth setup"
+msgstr "OAuth setup"
+
+#: apps/web/src
+msgid "Choose an account"
+msgstr "Choose an account"
+
+#: apps/web/src
+msgid "Nickname (optional)"
+msgstr "Nickname (optional)"
+
+#: apps/web/src
+msgid "Nickname"
+msgstr "Nickname"
+
+#: apps/web/src
+msgid "Nickname, e.g. Work"
+msgstr "Nickname, e.g. Work"
+
+#: apps/web/src
+msgid "Use original account"
+msgstr "Use original account"
+
+#: apps/web/src
+msgid "Bcc"
+msgstr "Bcc"
+
+#: apps/web/src
+msgid "Plan started"
+msgstr "Plan started"
+
+#: apps/web/src
+msgid "Image and video generation starts when your trial ends."
+msgstr "Image and video generation starts when your trial ends."
+
+#: apps/web/src
+msgid "Image and video generation starts with the paid plan."
+msgstr "Image and video generation starts with the paid plan."
+
+#: apps/web/src
+msgid "Your trial ends and Google Play charges {price} today."
+msgstr "Your trial ends and Google Play charges {price} today."
+
+#: apps/web/src
+msgid "Ask your workspace owner to start the paid plan."
+msgstr "Ask your workspace owner to start the paid plan."
+
+#: apps/web/src
+msgid "Primary bot"
+msgstr "Primary bot"
+
+#: apps/web/src
+msgid "Proactive suggestions"
+msgstr "Proactive suggestions"
+
+#: apps/web/src
+msgid "Pending ({pendingCount})"
+msgstr "Pending ({pendingCount})"
+
+#: apps/web/src
+msgid "Could not load cards."
+msgstr "Could not load cards."
+
+#: apps/web/src
+msgid "All caught up"
+msgstr "All caught up"
+
+#: apps/web/src
+msgid "No resolved cards yet"
+msgstr "No resolved cards yet"
+
+#: apps/web/src
+msgid "Pending approval cards from your bots will appear here."
+msgstr "Pending approval cards from your bots will appear here."
+
+#: apps/web/src
+msgid "Cards you approve or answer will appear here."
+msgstr "Cards you approve or answer will appear here."
+
+#: apps/web/src
+msgid "This prompt is no longer awaiting an answer."
+msgstr "This prompt is no longer awaiting an answer."
+
+#: apps/web/src
+msgid "Open chat"
+msgstr "Open chat"
+
+#: apps/web/src
+msgid "{0, plural, one {{1} run} other {{2} runs}}"
+msgstr "{0, plural, one {{1} run} other {{2} runs}}"
+
+#: apps/web/src
+msgid "{tokens} tokens"
+msgstr "{tokens} tokens"
+
+#: apps/web/src
+msgid "{0, plural, one {{1} call} other {{2} calls}}"
+msgstr "{0, plural, one {{1} call} other {{2} calls}}"
+
+#: apps/web/src
+msgid "Search tools or commands"
+msgstr "Search tools or commands"
+
+#: apps/web/src
+msgid "Shell commands"
+msgstr "Shell commands"
+
+#: apps/web/src
+msgid "Trial ends"
+msgstr "Trial ends"
+
+#: apps/web/src
+msgid "Could not test model"
+msgstr "Could not test model"
+
+#: apps/web/src
+msgid "Test model"
+msgstr "Test model"
+
+#: apps/web/src
+msgid "Test model?"
+msgstr "Test model?"
+
+#: apps/web/src
+msgid "Send a sample request to the saved model. Your provider may charge for it. No tools will run."
+msgstr "Send a sample request to the saved model. Your provider may charge for it. No tools will run."
+
+#: apps/web/src
+msgid "Where did you hear about us?"
+msgstr "Where did you hear about us?"
+
+#: apps/web/src
+msgid "This room only"
+msgstr "This room only"
+
+#: apps/web/src
+msgid "Bot knowledge"
+msgstr "Bot knowledge"
+
+#: apps/web/src
+msgid "Knowledge & apps"
+msgstr "Knowledge & apps"
+
+#: apps/web/src
+msgid "Others can use"
+msgstr "Others can use"
+
+#: apps/web/src
+msgid "People in this room can read {bot}’s memory, skills, and pages."
+msgstr "People in this room can read {bot}’s memory, skills, and pages."
+
+#: apps/web/src
+msgid "People in this room can read {bot}’s memory, skills, and pages, and use its connected apps."
+msgstr "People in this room can read {bot}’s memory, skills, and pages, and use its connected apps."
+
+#: apps/web/src
+msgid "API keys must contain at least {ORGANIZATION_MODEL_API_KEY_MIN_LENGTH} characters."
+msgstr "API keys must contain at least {ORGANIZATION_MODEL_API_KEY_MIN_LENGTH} characters."
+
+#: apps/web/src
+msgid "Check for duplicate or reserved header names and invalid characters."
+msgstr "Check for duplicate or reserved header names and invalid characters."
+
+#: apps/web/src
+msgid "Approval queue"
+msgstr "Approval queue"
+
+#: apps/web/src
+msgid "Back to chats"
+msgstr "Back to chats"
+
+#: apps/web/src
+msgid "Could not load cards right now."
+msgstr "Could not load cards right now."
+
+#: apps/web/src
+msgid "Card context"
+msgstr "Card context"
+
+#: apps/web/src
+msgid "Select a card"
+msgstr "Select a card"
+
+#: apps/web/src
+msgid "When a bot asks for your approval, its conversation context and card appear here."
+msgstr "When a bot asks for your approval, its conversation context and card appear here."
+
+#: apps/web/src
+msgid "Pick a resolved card on the left to review its context."
+msgstr "Pick a resolved card on the left to review its context."
+
+#: apps/web/src
+msgid "View thread: {excerpt}"
+msgstr "View thread: {excerpt}"
+
+#: apps/web/src
+msgid "Start your plan in the mobile app's Billing settings."
+msgstr "Start your plan in the mobile app's Billing settings."
+
+#: apps/web/src
+msgid "Name your bot"
+msgstr "Name your bot"
+
+#: apps/web/src
+msgid "People in this room can read {botName}’s memory, skills, and pages."
+msgstr "People in this room can read {botName}’s memory, skills, and pages."
+
+#: apps/web/src
+msgid "People in this room can read {botName}’s memory, skills, and pages, and use its connected apps."
+msgstr "People in this room can read {botName}’s memory, skills, and pages, and use its connected apps."
+
+#: apps/web/src
+msgid "Or use an API key"
+msgstr "Or use an API key"
+
+#: apps/web/src
+msgid "Get code"
+msgstr "Get code"
+
+#: apps/web/src
+msgid "Tools and commands"
+msgstr "Tools and commands"
+
+#: apps/web/src
+msgid "Live thoughts"
+msgstr "Live thoughts"
+
+#: apps/web/src
+msgid "Recall details while the bot works. The session keeps your request, tool names and outcomes even if you stop the bot."
+msgstr "Recall details while the bot works. The session keeps your request, tool names and outcomes even if you stop the bot."
+
+#: apps/web/src
+msgid "Include tool excerpts"
+msgstr "Include tool excerpts"
+
+#: apps/web/src
+msgid "Also send short text from tool results. It may contain private data."
+msgstr "Also send short text from tool results. It may contain private data."
+
+#: apps/web/src
+msgid "Create {0} OAuth client (personal)"
+msgstr "Create {0} OAuth client (personal)"
+
+#: apps/web/src
+msgid "Using Krypton credits. Free plan ends {freeUntil}."
+msgstr "Using Krypton credits. Free plan ends {freeUntil}."
+
+#: apps/web/src
+msgid "Using Krypton credits"
+msgstr "Using Krypton credits"
+
+#: ../../apps/web/src/components/settings/ApprovalRulesSettings.tsx
+msgid "In your chats, every bot runs actions without asking you. A few guard checks still ask: new spaces, agent connections or bot and group changes that another bot or outside content asked for."
+msgstr "In your chats, every bot runs actions without asking you. A few guard checks still ask: new spaces, agent connections or bot and group changes that another bot or outside content asked for."

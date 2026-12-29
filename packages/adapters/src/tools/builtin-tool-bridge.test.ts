@@ -60,6 +60,7 @@ describe("built-in tool bridge", () => {
       "attach_file",
       "connect_app",
       "find_tool",
+      "list_bots",
       "list_files",
       "message_bot",
       "message_user",
@@ -72,6 +73,7 @@ describe("built-in tool bridge", () => {
       "schedule_list",
       "scratchpad_add", // Krypton fork hook
       "scratchpad_list", // Krypton fork hook
+      "scratchpad_update",
       "search_history",
       "shell",
       "show_chart", // Krypton fork hook
@@ -96,7 +98,7 @@ describe("built-in tool bridge", () => {
         "show_products",
         "create_space",
         "generate_secret",
-        "scratchpad_update",
+        "scratchpad_remove",
         "schedule_create",
         "update_bot",
         "update_preferences",
@@ -246,8 +248,8 @@ describe("built-in tool bridge", () => {
     expect(await names("chart")).toContain("render_plot");
     expect((await names("new space"))[0]).toBe("create_space");
     expect((await names("generate password"))[0]).toBe("generate_secret");
-    expect((await names("scratchpad update"))[0]).toBe("scratchpad_update");
-    expect((await names("scratchpad")).length).toBe(2); // Krypton: add/list are listed, update/remove deferred
+    expect((await names("scratchpad remove"))[0]).toBe("scratchpad_remove");
+    expect(await names("scratchpad")).toContain("scratchpad_remove"); // Krypton: add/list/update are listed
     expect(await find(deferred, { query: "zzzz" })).toMatchObject({
       tools: [],
       hint: expect.any(String),

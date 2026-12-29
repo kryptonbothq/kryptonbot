@@ -99,6 +99,7 @@ describe("createExternalConversationRepos", () => {
     const policy = {
       teamChatAmbientEnabled: false,
       teamChatRules: null,
+      teamChatAccess: "channel" as const,
       automatedSenderPolicies: {},
     };
     await expect(repos.updatePolicy(actor, "ext-1", policy)).resolves.toEqual(policy);
@@ -113,6 +114,7 @@ describe("createExternalConversationRepos", () => {
     const previousPolicy = {
       teamChatAmbientEnabled: null,
       teamChatRules: "Reply after lunch.",
+      teamChatAccess: "channel" as const,
       automatedSenderPolicies: {},
     };
     const policy = { ...previousPolicy, teamChatRules: "Reply before lunch." };
@@ -141,6 +143,7 @@ describe("createExternalConversationRepos", () => {
       repos.updatePolicy(actor, "missing", {
         teamChatAmbientEnabled: null,
         teamChatRules: null,
+        teamChatAccess: "channel",
         automatedSenderPolicies: {},
       }),
     ).rejects.toBeInstanceOf(IsolationError);
@@ -150,6 +153,7 @@ describe("createExternalConversationRepos", () => {
     const policy = {
       teamChatAmbientEnabled: null,
       teamChatRules: null,
+      teamChatAccess: "channel" as const,
       automatedSenderPolicies: {},
     };
     const bots = [{ id: "bot-2", name: "Scout" }];

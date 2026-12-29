@@ -13,7 +13,7 @@ function context(commands: Record<string, MacHelperAnswer> = {}, confirmed = tru
       (command === "access" ? { ok: true, data: true } : { ok: false, error: "failed" }),
   );
   const confirm = vi.fn(async () => confirmed);
-  return { helper, confirm } satisfies MacAppContext;
+  return { helper, confirm, confirmSend: async () => true } satisfies MacAppContext;
 }
 
 async function run(operation: unknown, ctx: MacAppContext) {

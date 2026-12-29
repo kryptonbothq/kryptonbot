@@ -1,5 +1,5 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { createRouterClient } from "@orpc/server";
+
 import * as adapters from "@krypton/adapters";
 import {
   findConnectedModelCredential,
@@ -10,6 +10,7 @@ import {
 } from "@krypton/adapters";
 import type { Actor } from "@krypton/contracts";
 import type { PrismaClient } from "@krypton/db";
+import { createRouterClient } from "@orpc/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RouterDeps } from "../router.js";
 import {
@@ -736,6 +737,7 @@ describe("openai-compatible enabled models", () => {
       plaintexts.set("cipher-alternate", options.alternatePlaintext);
     }
     const pins = pinStores(options);
+    vi.spyOn(adapters, "probeOpenAiCompatibleModelDetails").mockResolvedValue({});
     const bot = botRow(options.botModelId ?? options.defaultModel);
     const prisma = {
       run: { updateManyAndReturn: vi.fn(async () => []) },

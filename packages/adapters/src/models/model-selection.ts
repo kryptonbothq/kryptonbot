@@ -1,7 +1,7 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 import type { SecretStore } from "@krypton/adapter-kit";
 import { SecretStoreUnavailableError } from "@krypton/adapter-kit";
-import type { Actor, ModelSettings, ThinkingLevel } from "@krypton/contracts";
+import type { Actor, ModelSettings } from "@krypton/contracts";
 import {
   ConnectionSetupError,
   canonicalPiProviderId,
@@ -22,8 +22,11 @@ import {
   personalModelIn,
 } from "@krypton/db";
 import {
-  assertPersonalCliAvailable,
+  cliThinkingLevels,
   connectablePersonalCli,
+  missingCredentialThinkingLevels,
+  personalCliAvailabilityError,
+  validateDeploymentClaudeCodeModel,
 } from "../cli-models/personal-cli-connections.js";
 import { approvedModelCreditOffering, modelCreditOfferings } from "../model-credits/offerings.js";
 import { availableModelCreditOfferings } from "../model-credits/routing.js";
@@ -686,7 +689,7 @@ export async function modelCredentialKind(
   return (await loadModelSecret(prisma, secretStore, userId, secretId))?.kind;
 }
 
-async function loadModelSecret(
+export async function loadModelSecret(
   prisma: Pick<PrismaClient, "secret">,
   secretStore: Pick<SecretStore, "load">,
   userId: string,
@@ -945,7 +948,15 @@ export async function validateBotModelChange(
           return { ok: false, error: "Unsupported thinking level" };
         return { ok: true, provider, model, thinkingLevel: input.thinkingLevel ?? null };
       }
-      return { ok: false, error: PINNED_PROVIDER_NOT_CONNECTED };
+      const fallback = { ok: false as const, error: PINNED_PROVIDER_NOT_CONNECTED };
+      return (
+        (await validateDeploymentClaudeCodeModel(deps, {
+          provider,
+          model,
+          credentialId,
+          thinkingLevel: input.thinkingLevel,
+        })) ?? fallback
+      );
     }
     const inCatalog =
       isCatalogModelChoice(provider, model) ||
@@ -960,15 +971,11 @@ export async function validateBotModelChange(
       ));
     const isPersonalCli = connectablePersonalCli(provider) !== undefined;
     if (isPersonalCli) {
-      try {
-        await assertPersonalCliAvailable(provider, {
-          prisma: deps.prisma,
-          billingEnabled: Boolean(deps.hostedProvider),
-        });
-      } catch (error) {
-        if (error instanceof ConnectionSetupError) return { ok: false, error: error.message };
-        throw error;
-      }
+      const cliError = await personalCliAvailabilityError(provider, {
+        prisma: deps.prisma,
+        billingEnabled: Boolean(deps.hostedProvider),
+      });
+      if (cliError) return { ok: false, error: cliError };
     }
     if (provider === OPENAI_COMPATIBLE_PROVIDER_ID || isPersonalCli) {
       const error = await validateConnectedModelChoice(
@@ -1057,7 +1064,16 @@ export async function prepareAllowedThinkingLevels(
     modelId,
     resolution,
   );
-  if (!credential) return { allowed: isPersonalCli ? undefined : ["off"] };
+  if (!credential) {
+    return {
+      allowed: missingCredentialThinkingLevels(
+        provider,
+        modelId,
+        resolution.credentialId,
+        isPersonalCli,
+      ),
+    };
+  }
   const secret = await loadStoredModelSecret(
     deps.prisma,
     deps.secretStore,
@@ -1092,22 +1108,6 @@ export async function prepareAllowedThinkingLevels(
         ? undefined
         : { id: credential.secretId, ciphertext: secret.ciphertext },
   };
-}
-
-/**
- * Thinking levels probed for `modelId` on a personal CLI connection: the model's own levels when
- * probed, `"off"` when the model was probed and offered none, and undefined when the model was
- * not probed (or the connection predates probing).
- */
-export function cliThinkingLevels(
-  secret: StoredModelSecret | undefined,
-  modelId: string,
-): ThinkingLevel[] | undefined {
-  if (secret?.kind !== "cli" || !secret.modelThinkingLevels) return undefined;
-  const key = modelId.trim();
-  if (!Object.hasOwn(secret.modelThinkingLevels, key)) return undefined;
-  const levels = secret.modelThinkingLevels[key] ?? [];
-  return levels.length > 0 ? [...levels] : ["off"];
 }
 
 /**

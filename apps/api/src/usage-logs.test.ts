@@ -39,7 +39,7 @@ function fake(rows: UsageRecord[], credits: { callId: string; amountMicros: bigi
   return {
     prisma: {
       usageRecord: { findMany, findFirst },
-      modelCreditEntry: { findMany: creditMany },
+      billingEntry: { findMany: creditMany },
     } as never,
     findMany,
     findFirst,

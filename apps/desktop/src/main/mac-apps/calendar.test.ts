@@ -23,7 +23,7 @@ function context(commands: Record<string, MacHelperAnswer> = {}, confirmed = tru
           : { ok: false, error: "failed" }),
   );
   const confirm = vi.fn(async () => confirmed);
-  return { helper, confirm } satisfies MacAppContext;
+  return { helper, confirm, confirmSend: async () => true } satisfies MacAppContext;
 }
 
 const create = (calendarId = "home"): CalendarOperation => ({

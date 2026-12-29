@@ -3,12 +3,13 @@ import type { DesktopSetup } from "@krypton/contracts";
 import { secureHttpOrigin } from "@krypton/contracts/network-host";
 import type { Tray, WebContents } from "electron";
 import { BrowserWindow } from "electron";
+import type { LoadingSplash } from "../loading-splash.js";
 import type { UserDeviceAccess } from "./devices/user-device.js";
+import type { MacAppConsent } from "./mac-apps/mac-app-consent.js";
 import type { prepareHostComputer } from "./this-computer/host-computer.js";
 import type { StackController } from "./this-computer/local-stack.js";
 import type { DesktopUpdateController } from "./updates/auto-update.js";
 import type { AppTarget } from "./windows/app-frame.js";
-import type { LoadingSplash } from "../loading-splash.js";
 
 export const POINT_ASK_ARGUMENT = "--point-ask";
 
@@ -22,6 +23,7 @@ export const desktop = {
   currentTargetUrl: null,
   setupError: null,
   quitting: false,
+  installingUpdate: false,
   warmWindowTimer: undefined,
   // Number of short-lived hidden probe windows currently alive. On Windows/Linux,
   // destroying the last window fires "window-all-closed" -> app.quit(); a probe
@@ -32,6 +34,7 @@ export const desktop = {
   hostComputer: undefined,
   userDevices: undefined,
   appTray: null,
+  macAppConsent: undefined,
 } as {
   mainWindow: BrowserWindow | null;
   /**
@@ -49,6 +52,7 @@ export const desktop = {
   currentTargetUrl: string | null;
   setupError: string | null;
   quitting: boolean;
+  installingUpdate: boolean;
   warmWindowTimer: NodeJS.Timeout | undefined;
   liveProbeWindows: number;
   /** Created once the app's language is known, so its first message is in it. */
@@ -60,6 +64,8 @@ export const desktop = {
   userDevices: UserDeviceAccess | undefined;
   /** Windows/Linux tray icon; the window's X hides to it (tray.ts). */
   appTray: Tray | null;
+  /** macOS only. */
+  macAppConsent: MacAppConsent | undefined;
 };
 
 export const appWindowTargets = new WeakMap<BrowserWindow, string>();

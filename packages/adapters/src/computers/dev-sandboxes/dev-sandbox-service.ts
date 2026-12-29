@@ -15,9 +15,11 @@ import {
   devSandboxTemplateDeleteJob,
   devSandboxTemplateDeleteJobKey,
   machineCleanupJobKey,
+  SandboxAllowanceUsedError,
 } from "@krypton/adapter-kit";
 import type { DevSandboxSize } from "@krypton/contracts";
 import {
+  COMPUTER_ALLOWANCE_USED_ERROR,
   COMPUTER_COMMAND_OUTPUT_MAX_CHARS,
   DevSandboxSizeSchema,
   devSandboxSizesUpTo,
@@ -39,7 +41,7 @@ import {
 } from "@krypton/db";
 import { bestEffort } from "@krypton/logging";
 import { advisoryLock } from "../../locks/advisory-lock.js";
-import { sandboxAllowanceUsedUp } from "../sandbox/sandbox-allowance.js";
+import { assertComputerTimeLeft, sandboxHourlyPriceMicros } from "../sandbox/sandbox-billing.js";
 import { observeShellCommand } from "../sandbox/shell-command-stream.js";
 
 /** Max concurrent provisioning + active + deleting dev sandboxes in one Space. */
@@ -129,25 +131,25 @@ async function resolveConnection(
   return connection;
 }
 
+/**
+ * Refuses a sandbox whose running stretch has no time left, or, between stretches, one its
+ * organization cannot fund a few minutes of.
+ */
 async function assertAllowanceAvailable(
   deps: DevSandboxDeps,
-  spaceId: string,
+  scope: { spaceId: string; userId: string },
+  sandboxId: string | null,
   connection: DevSandboxConnection,
   size: DevSandboxSize,
 ): Promise<void> {
+  const { spaceId } = scope;
   if (connection.ownConnection) return;
-  const usedUp = await runAsSystem("check dev sandbox allowance", () =>
-    sandboxAllowanceUsedUp(deps, {
-      spaceId,
-      kind: connection.kind,
-      ownConnection: connection.ownConnection,
-    }),
-  );
-  if (usedUp) {
-    throw new DevSandboxError(
-      "This organization's computer allowance for the current period is used up.",
-    );
-  }
+  const sandbox = { ...scope, ...connection, size, ...(sandboxId && { id: sandboxId }) };
+  await assertComputerTimeLeft(deps, sandbox).catch((error: unknown) => {
+    throw error instanceof SandboxAllowanceUsedError
+      ? new DevSandboxError(COMPUTER_ALLOWANCE_USED_ERROR)
+      : error;
+  });
   const space = await runAsSystem("check dev sandbox size limit", () =>
     deps.prisma.space.findUnique({
       where: { id: spaceId },
@@ -210,7 +212,7 @@ async function authorizeSandboxOperation(
       "idle",
       new Date(Math.max(row.runningSince.getTime(), cutoff)),
     );
-  await assertAllowanceAvailable(deps, scope.spaceId, ref, ref.size);
+  await assertAllowanceAvailable(deps, scope, ref.id, ref, ref.size);
   return ref;
 }
 
@@ -310,6 +312,7 @@ async function claimSandboxOperation(
         runningSize: ref.size,
         runningSizeSince: runningSince,
         ownConnection: row.ownConnection,
+        hourlyPriceMicros: sandboxHourlyPriceMicros(deps.sandbox, { ...row, size: ref.size }),
       },
       runningSince,
     );
@@ -402,7 +405,7 @@ export async function createDevSandboxForBot(
   const size =
     input.size ??
     (template ? DevSandboxSizeSchema.catch("small").parse(template.defaultSize) : "small");
-  await assertAllowanceAvailable(deps, scope.spaceId, connection, size);
+  await assertAllowanceAvailable(deps, scope, null, connection, size);
 
   const label = input.name?.trim().slice(0, SANDBOX_LABEL_MAX_CHARS) || null;
   const expiresAt = new Date(now.getTime() + DEV_SANDBOX_RETENTION_MS);
@@ -523,6 +526,7 @@ export async function createDevSandboxForBot(
       runningSize: allocated.size,
       runningSizeSince: activatedAt,
       ownConnection: allocated.ownConnection,
+      hourlyPriceMicros: sandboxHourlyPriceMicros(deps.sandbox, allocated),
     },
     activatedAt,
   );

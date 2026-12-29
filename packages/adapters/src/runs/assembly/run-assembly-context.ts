@@ -118,6 +118,7 @@ export async function createRunContext(
     channelId,
     nonOwnerMessagingRun,
     nonOwnerChatRun,
+    teamChatAccess,
     peerMessage,
     privateMemberUserId,
     task,
@@ -249,6 +250,8 @@ export async function createRunContext(
       meetingChat: parts.meetingChat,
       messagingChannelRun: nonOwnerChatRun,
       nonOwnerMessagingRun,
+      teamChatAccess,
+      senderUnverified: parts.records.unverifiedSenderRun,
       channelId,
       historySearchBeforeSeq,
       conversationThreadId: conversationThread.id,
@@ -403,6 +406,7 @@ export async function buildTurnPrompt(
     ownerComputerRoutine,
     savedSkills,
     task,
+    teamChatAccess,
     thread,
     conversationThread,
   } = parts.records;
@@ -433,10 +437,11 @@ export async function buildTurnPrompt(
   const pluginLine = ownerComputerRoutine
     ? undefined
     : connectedPluginsInstruction(connectedPlugins);
-  const runSavedSkills = nonOwnerChatRun || ownerComputerRoutine ? [] : savedSkills;
+  const skillsHidden = nonOwnerChatRun && teamChatAccess === "channel";
+  const runSavedSkills = skillsHidden || ownerComputerRoutine ? [] : savedSkills;
   const runAgentSkills = ownerComputerRoutine
     ? []
-    : nonOwnerChatRun
+    : skillsHidden
       ? builtinAgentSkillRecords()
       : agentSkills;
   const taughtSkillIndex = runSavedSkills.slice(0, 20);

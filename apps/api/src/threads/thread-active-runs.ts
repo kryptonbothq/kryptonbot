@@ -18,7 +18,6 @@ export async function loadActiveRunsForDispatch(
       taskId: true,
       status: true,
       trigger: true,
-      startedAt: true,
       userId: true,
       modelProvider: true,
       modelId: true,

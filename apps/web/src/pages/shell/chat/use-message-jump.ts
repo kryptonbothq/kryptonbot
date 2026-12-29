@@ -42,6 +42,7 @@ export function useMessageJump({
   setPanelState,
   editRoutine,
   resetRoutineTarget,
+  exitChain,
 }: {
   rpc: ReturnType<typeof createSpaceRpc>;
   queries: SpaceQueries;
@@ -59,6 +60,7 @@ export function useMessageJump({
   setPanelState: Dispatch<SetStateAction<Panel>>;
   editRoutine: (routine: Routine) => void;
   resetRoutineTarget: () => void;
+  exitChain?: () => void;
 }) {
   const {
     snapshot,
@@ -145,6 +147,7 @@ export function useMessageJump({
           }
         : null;
     if (targetInPage) initiallyScrolledThread.current = page.threadId;
+    if (targetInPage) exitChain?.();
     commitSnapshot(opened?.snapshot ?? snap);
     if (threadTarget.botId) {
       commitComputer(snap.computer ?? null);

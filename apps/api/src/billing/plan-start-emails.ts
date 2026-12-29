@@ -1,6 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import type { BillingSubscriptionSnapshot } from "@krypton/adapter-kit";
 import { retry } from "@krypton/core";
+import { isUnifiedPlanSubscription } from "@krypton/db";
 import { bestEffort } from "@krypton/logging";
 import type { ScheduleLifecycleEmail } from "../email/lifecycle-email.js";
 import {
@@ -24,7 +25,11 @@ export async function schedulePlanStartEmails(
 ): Promise<void> {
   const { schedule } = deps;
   if (!schedule) return;
-  const remind = deps.modelCredits && live.byokPlan && !live.creditAmountCents;
+  const remind =
+    deps.modelCredits &&
+    live.byokPlan &&
+    !live.creditAmountCents &&
+    !isUnifiedPlanSubscription(live);
   // If the first mail is already due, shift both together to keep them a day apart.
   const now = Date.now();
   const start = live.currentPeriodStartsAt?.getTime() ?? now;

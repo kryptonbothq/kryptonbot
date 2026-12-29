@@ -5,14 +5,19 @@ import type { PrismaClient } from "@krypton/db";
 import {
   claimFirstGrantSpend,
   creditAccount,
+  customerPriceUsd,
   memberBillingSummary,
   organizationForMember,
-  recordModelCreditReceipt,
-  reserveModelCredits,
+  recordCreditReceipt,
+  reserveCredits,
 } from "@krypton/db";
 import { bestEffort } from "@krypton/logging";
 
-import { modelCreditOfferings, offeringUsage } from "../../model-credits/offerings.js";
+import {
+  atModelMultiple,
+  modelCreditOfferings,
+  offeringUsage,
+} from "../../model-credits/offerings.js";
 import { maximumModelCallCost } from "../../runtime/pi/usage/pi-usage.js";
 
 export class HostedModelCreditsRequiredError extends Error {
@@ -76,9 +81,12 @@ export async function hostedModelCreditObserver(
             call.maxOutputTokens ?? 0,
             call.cacheWriteRetention,
           )
-        : call.maxCostUsd;
-      const reservation = await reserveModelCredits(
+        : call.maxCostUsd === undefined
+          ? undefined
+          : customerPriceUsd("model", call.maxCostUsd);
+      const reservation = await reserveCredits(
         prisma,
+        "model",
         membership.organizationId,
         maximum ?? Number.NaN,
         {
@@ -97,7 +105,7 @@ export async function hostedModelCreditObserver(
                   usageSource: "pending",
                 })!,
               }
-            : {}),
+            : { priceMultiple: customerPriceUsd("model", 1) }),
         },
       );
       if (offering?.price) snapshots.set(reservation, offering);
@@ -111,8 +119,8 @@ export async function hostedModelCreditObserver(
         costUsd: 0,
         usageSource: "not-started",
       };
-      const priced = offering?.price ? offeringUsage(offering, receipt) : receipt;
-      await recordModelCreditReceipt(prisma, reservationId, priced);
+      const priced = offering?.price ? offeringUsage(offering, receipt) : atModelMultiple(receipt);
+      await recordCreditReceipt(prisma, reservationId, priced);
       if (offering) snapshots.delete(reservationId);
       if (grantUnspent && (priced?.costUsd ?? 0) > 0) {
         grantUnspent = !(await bestEffort(
@@ -124,7 +132,7 @@ export async function hostedModelCreditObserver(
       return priced ?? undefined;
     },
     onRequestId: async (id, providerRequestId) => {
-      await prisma.modelCreditEntry.updateMany({
+      await prisma.billingEntry.updateMany({
         where: { id, providerRequestId: null },
         data: { providerRequestId },
       });

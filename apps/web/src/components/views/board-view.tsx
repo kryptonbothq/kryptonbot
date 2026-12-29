@@ -1,7 +1,7 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 
 import type { CollectionField, CollectionRecord } from "@krypton/contracts";
-import { collectionRecordTitle, formatFieldValue } from "@krypton/core";
+import { collectionBoard, collectionRecordTitle, formatFieldValue } from "@krypton/core";
 import {
   Empty,
   EmptyDescription,
@@ -27,30 +27,20 @@ type BoardProps = {
 };
 
 export function CollectionBoardView(props: BoardProps) {
-  const { fields, groupByFieldId } = props;
-  const groupField =
-    fields.find((f) => f.id === groupByFieldId && f.type === "select") ??
-    fields.find((f) => f.type === "select");
-  return <BoardColumns key={groupField?.id} {...props} groupField={groupField} />;
+  const board = collectionBoard(props.fields, props.groupByFieldId);
+  return <BoardColumns key={board.groupField?.id} {...props} board={board} />;
 }
 
 function BoardColumns({
   fields,
   records,
-  groupField,
+  board: { groupField, options, summaryField, columnKeyOf },
   changing = false,
   onSelectRecord,
   onMoveRecord,
-}: BoardProps & { groupField: CollectionField | undefined }) {
+}: BoardProps & { board: ReturnType<typeof collectionBoard> }) {
   const { t } = useLingui();
   const boardId = useId();
-  const options = groupField?.options ?? [];
-  const optionIds = new Set(options.map((o) => o.id));
-  const columnKeyOf = (record: CollectionRecord) => {
-    if (!groupField) return UNASSIGNED_COLUMN;
-    const val = record.values[groupField.id];
-    return typeof val === "string" && optionIds.has(val) ? val : UNASSIGNED_COLUMN;
-  };
   const drag = useColumnDrag<string, string>({
     dragType: RECORD_DRAG_TYPE,
     disabled: changing || !groupField,
@@ -87,9 +77,6 @@ function BoardColumns({
     ...options.map((opt) => ({ id: opt.id, label: opt.label })),
     { id: UNASSIGNED_COLUMN, label: t`Unassigned` },
   ];
-  const summaryField = fields.find(
-    (f) => !f.primary && f.id !== groupField.id && f.type !== "relation",
-  );
   const canDrag = Boolean(onMoveRecord) && !changing;
 
   return (

@@ -16,7 +16,6 @@ it("runs shared board assignments on the shared thread even for a private bot", 
     },
     bot: { findFirst: async () => bot },
     user: { findUnique: async () => ({ labs: ["board"] }) },
-    task: { create: vi.fn().mockResolvedValue({ id: "task-1" }) },
     run: { create: vi.fn().mockResolvedValue({ id: "run-1" }) },
   };
   const prisma = {
@@ -28,10 +27,10 @@ it("runs shared board assignments on the shared thread even for a private bot", 
     { spaceId: "space-1", ticketId: "ticket-1", botId: bot.id },
   );
 
-  expect(tx.task.create).toHaveBeenCalledWith({
-    data: expect.objectContaining({ threadId: bot.thread.id }),
-  });
   expect(tx.run.create).toHaveBeenCalledWith({
-    data: expect.objectContaining({ threadId: bot.thread.id, taskId: "task-1" }),
+    data: expect.objectContaining({
+      threadId: bot.thread.id,
+      prompt: expect.stringContaining("T-1"),
+    }),
   });
 });

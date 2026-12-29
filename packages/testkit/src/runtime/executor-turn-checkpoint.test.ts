@@ -35,6 +35,7 @@ function fixture(
     botId: "fixture-bot",
     threadId: "fixture-thread",
     taskId: "fixture-task",
+    prompt: "Read evidence then complete the fixture.",
     spaceId: "fixture-space",
     userId: "fixture-owner",
     status: "queued",
@@ -44,7 +45,6 @@ function fixture(
     checkpoint: null,
     sourceMessageId: null as string | null,
   };
-  const task = { id: run.taskId, prompt: "Read evidence then complete the fixture." };
   const replyBlocks = [
     {
       kind: "image",
@@ -148,6 +148,8 @@ function fixture(
       event: { ...empty, create: async ({ data }: { data: object }) => ({ seq: 1, ...data }) },
       usageRecord: { createMany: async () => ({ count: 1 }) },
       run: {
+        // Krypton reads what other turns in the chat were asked.
+        findMany: async () => [],
         findUnique: async () => ({ ...run }),
         findUniqueOrThrow: async () => ({ ...run }),
         findFirst: async () => null,
@@ -156,7 +158,6 @@ function fixture(
           return { count: 1 };
         },
       },
-      task: { findUniqueOrThrow: async () => task, updateMany: async () => ({ count: 1 }) },
       bot: {
         ...empty,
         update: async () => ({}),
@@ -385,7 +386,6 @@ function fixture(
     executor,
     prisma,
     run,
-    task,
     effects,
     finalizeRun,
     pauseRunForInput,
@@ -599,7 +599,7 @@ describe("executor paused transcript", () => {
               (call: { type: string }) => call.type === "toolCall",
             ).arguments = { content: "different-content" };
             checkpoint.result = JSON.stringify(saved);
-            state.task.prompt = "Write different-content instead.";
+            state.run.prompt = "Write different-content instead.";
             state.run.status = "queued";
             await state.executor.continueRun(state.run.id, "fixture-worker");
           }
@@ -1085,7 +1085,7 @@ describe("executor paused transcript", () => {
           if (effect.status === "intended") effect.status = "approved";
         state.run.status = "queued";
         if (pause === "request_takeover") state.run.checkpoint = "takeover" as never;
-        state.task.prompt = "Two";
+        state.run.prompt = "Two";
         await state.executor.continueRun(state.run.id, "fixture-worker");
         model.assertComplete();
         expect(model.requests).toHaveLength(3);
@@ -1106,6 +1106,7 @@ describe("executor paused transcript", () => {
       }
     },
   );
+  // Krypton lists scratchpad_add, and scratchpad_update is listed too, so a still-deferred one stands in.
   it("gates a deferred built-in run through use_tool like a direct call", async () => {
     const args = { itemId: "item-1" };
     const toolResult = (
@@ -1121,18 +1122,18 @@ describe("executor paused transcript", () => {
           expect(request) {
             const names = request.tools?.map((tool) => tool.function.name);
             expect(names).toEqual(expect.arrayContaining(["find_tool", "use_tool"]));
-            expect(names).not.toContain("scratchpad_complete");
+            expect(names).not.toContain("scratchpad_remove");
           },
           response: {
             type: "tool",
             id: "find",
             name: "find_tool",
-            arguments: { query: "scratchpad complete" },
+            arguments: { query: "scratchpad remove" },
           },
         },
         {
           expect(request) {
-            expect(toolResult(request, "find")).toContain("Mark a scratchpad item done.");
+            expect(toolResult(request, "find")).toContain("Permanently remove a scratchpad item");
           },
           response: {
             type: "tool",
@@ -1149,7 +1150,7 @@ describe("executor paused transcript", () => {
             type: "tool",
             id: "pending",
             name: "use_tool",
-            arguments: { name: "scratchpad_complete", arguments: args },
+            arguments: { name: "scratchpad_remove", arguments: args },
           },
         },
         {
@@ -1161,12 +1162,12 @@ describe("executor paused transcript", () => {
       ],
     });
     try {
-      const state = fixture(model.model, false, "scratchpad_complete");
+      const state = fixture(model.model, false, "scratchpad_remove");
       state.run.trigger = "user";
       await state.executor.continueRun(state.run.id, "fixture-worker");
       expect(state.pauseRunForInput).toHaveBeenCalledOnce();
       const pending = state.effects.filter((effect) => effect.status === "intended");
-      expect(pending.map((effect) => effect.kind)).toEqual(["scratchpad_complete"]);
+      expect(pending.map((effect) => effect.kind)).toEqual(["scratchpad_remove"]);
       expect(pending[0]!.request).toEqual(args);
       expect(state.effects.some((effect) => effect.kind === "call_user")).toBe(false);
       for (const effect of pending) effect.status = "approved";
@@ -1174,9 +1175,9 @@ describe("executor paused transcript", () => {
       await state.executor.continueRun(state.run.id, "fixture-worker");
       model.assertComplete();
       expect(state.pauseRunForInput).toHaveBeenCalledOnce();
-      expect(
-        state.effects.find((effect) => effect.kind === "scratchpad_complete")?.status,
-      ).not.toBe("intended");
+      expect(state.effects.find((effect) => effect.kind === "scratchpad_remove")?.status).not.toBe(
+        "intended",
+      );
       expect(state.finalizeRun).toHaveBeenCalledWith(
         expect.objectContaining({ outcome: "completed" }),
       );

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import type { ComputerRef } from "@krypton/adapter-kit";
 import {
   COMPUTER_DAMAGED_ERROR,
+  COMPUTER_MEMORY_FULL_ERROR,
   COMPUTER_OWN_ACCOUNT_ERROR,
   COMPUTER_PROVIDER_UNAVAILABLE_ERROR,
   COMPUTER_RATE_LIMIT_ERROR,
@@ -39,6 +40,7 @@ const COMPUTER_RUN_ERRORS = new Set([
   COMPUTER_OWN_ACCOUNT_ERROR,
   COMPUTER_UNRESPONSIVE_ERROR,
   COMPUTER_START_FAILED_ERROR,
+  COMPUTER_MEMORY_FULL_ERROR,
 ]);
 
 /** The computer cannot be used until its owner recovers it, so trying again cannot help. */

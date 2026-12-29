@@ -19,6 +19,7 @@ export function useModelConnectionFields(credential?: ModelCredential) {
   const [projectId, setProjectId] = useState("");
   const [region, setRegion] = useState("global");
   const [zeroDataRetention, setZeroDataRetention] = useState(false);
+  const [daybreak, setDaybreak] = useState(false);
   const [baseUrl, setBaseUrl] = useState("");
   const [affinityEdit, setSessionAffinity] = useState<boolean>();
   const [apiProtocol, setApiProtocol] = useState<ModelApiProtocol>("chat-completions");
@@ -35,6 +36,7 @@ export function useModelConnectionFields(credential?: ModelCredential) {
     setProjectId(fields.projectId ?? "");
     setRegion(fields.region ?? "global");
     setZeroDataRetention(fields.zeroDataRetention ?? false);
+    setDaybreak(fields.daybreak ?? false);
   }, []);
 
   return {
@@ -52,6 +54,8 @@ export function useModelConnectionFields(credential?: ModelCredential) {
     setRegion,
     zeroDataRetention,
     setZeroDataRetention,
+    daybreak,
+    setDaybreak,
     baseUrl,
     setBaseUrl,
     sessionAffinity:

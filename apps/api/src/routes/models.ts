@@ -12,8 +12,10 @@ import {
   compatibleEndpointPreset,
   connectablePersonalCli,
   connectionServesModel,
+  enabledOpenAiCompatibleModelIds,
   listModelCredentials,
   listPiCatalog,
+  loadModelSecret,
   ModelSignInError,
   mediaModelsView,
   oauthCredentialEmail,
@@ -32,6 +34,7 @@ import {
   storedOpenAiCompatibleProbeHeaders,
   storedOpenAiCompatibleProbeKey,
   subscriptionSignInChoice,
+  testCompatibleModel,
   UNAVAILABLE_MODEL_FOR_AUTH_MESSAGE,
 } from "@krypton/adapters";
 import type { Actor, ModelCredential, ThinkingLevel } from "@krypton/contracts";
@@ -51,6 +54,7 @@ import {
   deleteUnreferencedCredentialSecret,
   deploymentModelChangesScope,
   findModelCredential,
+  findModelCredentialById,
   modelCredentialPriorityOrder,
   modelCredentialProviderFilter,
   modelRoleTarget,
@@ -210,7 +214,7 @@ export function modelsRoutes(ctx: RouterContext) {
       credentials: authed.models.credentials.handler(async ({ context }) => {
         try {
           return await listModelCredentials(
-            { prisma: deps.prisma, secretStore: deps.secrets },
+            { prisma: deps.prisma, secretStore: deps.secrets, codexCatalog },
             context.actor,
             { showMainModel: true },
           );
@@ -787,6 +791,36 @@ export function modelsRoutes(ctx: RouterContext) {
           "preferences",
         );
         return { ok: true as const };
+      }),
+      testCompatibleModel: authed.models.testCompatibleModel.handler(async ({ context, input }) => {
+        await requirePersonalModels(deps, context.actor);
+        assertModelProviderAllowed(OPENAI_COMPATIBLE_PROVIDER_ID);
+        const credential = await findModelCredentialById(
+          deps.prisma,
+          context.actor,
+          input.credentialId,
+          OPENAI_COMPATIBLE_PROVIDER_ID,
+        );
+        if (!credential) throw new ORPCError("NOT_FOUND", { message: "Connection not found" });
+        const secret = await loadModelSecret(
+          deps.prisma,
+          deps.secrets,
+          context.actor.userId,
+          credential.secretId,
+        ).catch((error: unknown) => {
+          throw secretStoreOutage(error);
+        });
+        if (
+          secret?.kind !== "openai_compatible" ||
+          !enabledOpenAiCompatibleModelIds(secret, credential.defaultModel).includes(input.modelId)
+        )
+          throw new ORPCError("BAD_REQUEST", { message: "Unknown model for that connection" });
+        return testCompatibleModel(secret, input.modelId, {
+          preference: { modelId: credential.defaultModel, thinkingLevel: credential.thinkingLevel },
+          allowPrivateEndpoint: mayUsePrivateEndpoint(deps),
+          signal: context.signal,
+          fetch: deps.modelConnectionFetch,
+        });
       }),
       saveModelSettings: authed.models.saveModelSettings.handler(async ({ context, input }) => {
         await requirePersonalModels(deps, context.actor);

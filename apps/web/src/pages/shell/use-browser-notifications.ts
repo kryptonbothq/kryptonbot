@@ -1,6 +1,12 @@
 import type { Bot, ChatAlert, ProductEvent } from "@krypton/contracts";
 import { botAvatarPhoto, chatAlertNeedsAttention } from "@krypton/contracts";
-import { chatSnoozed, followStream, retry, signalSpaceAvailabilityChange } from "@krypton/core";
+import {
+  chatSnoozed,
+  followStream,
+  retry,
+  signalSpaceAvailabilityChange,
+  sliceWellFormed,
+} from "@krypton/core";
 import { notificationResumeState } from "@krypton/core/query";
 import { bestEffort } from "@krypton/logging/best-effort";
 import { useQuery } from "@tanstack/react-query"; // Krypton fork hook
@@ -12,7 +18,6 @@ import {
   deliverBrowserNotification as deliverNativeBrowserNotification,
   notificationTargetPath,
   openChatAtLatest,
-  openNotificationTarget,
   shouldNotifyBrowser,
 } from "../../lib/platform/browser-notifications";
 import type { KryptonDesktop } from "../../lib/platform/desktop";
@@ -124,11 +129,50 @@ function snoozedOrdinaryReply(
 }
 
 // A click must not reach a shell that has gone, so the shell closes what it showed.
-function openChatOnClick(
-  notification: Notification,
-  shown: Set<Notification>,
+async function showNotification(
+  title: string,
+  options: NotificationOptions & { body: string },
+  preview: { threadId: string; kind: "completion" | "message" } | undefined,
+  owner: RefObject<Set<Notification>>,
   openChat: () => void,
+  /** Krypton fork hook: where a click on a desktop main-process notice leads. */
+  path: string,
 ) {
+  const shown = owner.current;
+  const offer = desktopBridge()?.previewReply;
+  if (preview && offer) {
+    try {
+      if (
+        await offer(
+          preview.threadId,
+          sliceWellFormed(options.body, 1024),
+          preview.kind,
+          options.silent === false,
+        )
+      )
+        return;
+    } catch {
+      // The desktop panel went away. Deliver the original notification.
+    }
+  }
+  if (owner.current !== shown) return;
+  // Krypton fork hook: desktop 0.3.8+ shows it from the main process so Action Center clicks open the chat.
+  const main = window.kryptonDesktop?.notifications;
+  if (main) {
+    try {
+      if (await main.show({ title, body: options.body, tag: options.tag ?? "", path })) return;
+    } catch {
+      // The main process could not show it. Deliver it in the page.
+    }
+    if (owner.current !== shown) return;
+  }
+  let notification: Notification;
+  try {
+    notification = new Notification(title, options);
+  } catch {
+    // Some browsers only allow notifications from a service worker.
+    return;
+  }
   shown.add(notification);
   notification.onclose = () => shown.delete(notification);
   notification.onclick = () => {
@@ -194,7 +238,6 @@ export function useBrowserNotifications(
   const pendingAlerts = useRef(new Map<string, ChatAlert>());
   const showAlertRef = useRef<((alert: ChatAlert) => void) | null>(null);
   useEffect(() => {
-    let active = true; // Krypton fork hook: a desktop notice can fall back after unmount
     const show = (alert: ChatAlert) => {
       if (typeof Notification === "undefined") return;
       if (Notification.permission === "denied") return;
@@ -254,31 +297,23 @@ export function useBrowserNotifications(
         isOpen && playSound && (alert.kind === "failure" || alert.kind === "completion")
           ? alert.threadId
           : `${alert.threadId}:${isOpen && playSound && alert.kind === "help" ? "ask" : alert.kind}`;
-      const showInPage = () => {
-        if (!active) return;
-        try {
-          const bot = botsRef.current.find((candidate) => candidate.id === alert.botId);
-          const icon = bot ? iconFor(bot, icons.current) : undefined;
-          const notification = new Notification(alert.title, {
-            body: alert.body,
-            ...(icon ? { icon } : {}),
-            tag,
-            ...(isDesktop ? { silent: !playSound } : {}),
-          });
-          openChatOnClick(notification, shown.current, () => openChatRef.current(alert));
-        } catch {
-          // Some browsers only allow notifications from a service worker.
-        }
-      };
-      // Krypton fork hook: desktop 0.3.8+ shows it from the main process so Action Center clicks open the chat.
-      const desktop = window.kryptonDesktop?.notifications;
-      if (!desktop) return showInPage();
-      const path = notificationTargetPath({ botId: alert.botId, groupId: alert.groupId ?? null });
-      void desktop.show({ title: alert.title, body: alert.body, tag, path }).then(
-        (delivered) => {
-          if (!delivered) showInPage();
+      const bot = botsRef.current.find((candidate) => candidate.id === alert.botId);
+      const icon = bot ? iconFor(bot, icons.current) : undefined;
+      void showNotification(
+        alert.title,
+        {
+          body: alert.body,
+          ...(icon ? { icon } : {}),
+          // Per chat and kind: a repeat replaces its copy, but a question after a reply still pops up.
+          tag,
+          ...(isDesktop ? { silent: !playSound } : {}),
         },
-        () => showInPage(),
+        alert.kind === "completion" && !alert.groupId && !alert.externalConversationId
+          ? { threadId: alert.threadId, kind: "completion" }
+          : undefined,
+        shown,
+        () => openChatRef.current(alert),
+        notificationTargetPath({ botId: alert.botId, groupId: alert.groupId ?? null }),
       );
     };
     showAlertRef.current = show;
@@ -327,7 +362,6 @@ export function useBrowserNotifications(
       },
     );
     return () => {
-      active = false;
       stop();
       showAlertRef.current = null;
       pendingAlerts.current.clear();
@@ -335,6 +369,7 @@ export function useBrowserNotifications(
         notification.onclick = null;
         notification.close();
       }
+      shown.current = new Set();
     };
   }, [rpc]);
   // Notifications while the desktop app is closed: open the chat a click launched the app for,
@@ -401,27 +436,25 @@ export function useBrowserNotifications(
         notifiedEventIds: notifiedBrowserEvents.current,
         show: (title, body, tag) => {
           const path = notificationTargetPath({ botId: pending.botId, groupId: pending.groupId });
-          const showInPage = () => {
-            const icon = iconFor(currentBot, icons.current);
-            const notice = new Notification(title, {
+          const icon = iconFor(currentBot, icons.current);
+          void showNotification(
+            title,
+            {
               body,
               tag,
               ...(icon ? { icon } : {}),
               ...(desktopBridge() ? { silent: true } : {}),
-            });
-            // Krypton fork hook: the click opens the chat at its latest reply; the shell closes it on exit.
-            shown.current.add(notice);
-            notice.onclose = () => shown.current.delete(notice);
-            notice.onclick = () => openNotificationTarget(notice, path, navigateRef.current);
-          };
-          // Desktop 0.3.8+: the main process shows it, so Action Center clicks still open the chat.
-          const desktop = window.kryptonDesktop?.notifications;
-          if (!desktop) return showInPage();
-          void desktop.show({ title, body, tag, path }).then(
-            (delivered) => {
-              if (!delivered) showInPage();
             },
-            () => showInPage(),
+            !pending.groupId && pending.event.type === "thread.message.created"
+              ? { threadId: pending.event.threadId, kind: "message" }
+              : undefined,
+            shown,
+            // Krypton fork hook: the click opens the chat at its latest reply.
+            () => {
+              void window.kryptonDesktop?.window?.focus?.().catch(() => undefined);
+              openChatAtLatest(path, navigateRef.current);
+            },
+            path,
           );
         },
       },

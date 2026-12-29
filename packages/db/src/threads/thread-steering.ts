@@ -4,10 +4,10 @@ import {
   BACKGROUND_HELPER_TRIGGER,
   BACKGROUND_RUN_TRIGGERS,
   blocksToAgentHistoryText,
-  CHAT_WAITING_RUN_TRIGGERS,
   HELPER_RESULT_TRIGGER,
   isConversationalRun,
   messagingChannelId,
+  PERSON_PASSES_RUN_TRIGGERS,
   QUEUE_HOLDING_RUN_STATUSES,
   STEERING_CONTINUATION_PROMPT,
 } from "@krypton/core";
@@ -369,7 +369,7 @@ export async function settleFailedRunSteering(
  * Under the thread lock, queue one follow-up when this bot has unclaimed steering and no live run.
  * A Space being deleted gets it too: its messages were accepted, and the executor holds the run
  * until the deletion ends or is called off. A paused Space's steering waits until it resumes.
- * Messages from people go ahead of unstarted bot messages and scheduled tasks.
+ * Messages from people do not wait for bot messages, webhooks and scheduled tasks.
  */
 export async function createPendingSteeringRun(
   tx: Prisma.TransactionClient,
@@ -394,22 +394,14 @@ export async function createPendingSteeringRun(
     ? "private"
     : steeringOrigin(pending[0]!);
   let automatic = origin === "webhook" || origin === "routine";
-  const blockingRun = (ignoreWaitingAutomation: boolean) =>
+  const blockingRun = (forPerson: boolean) =>
     tx.run.findFirst({
       where: {
         threadId: input.threadId,
         botId: input.botId,
         status: { in: [...QUEUE_HOLDING_RUN_STATUSES] },
         ...HOLDS_CHAT,
-        AND: ignoreWaitingAutomation
-          ? {
-              NOT: {
-                status: "queued",
-                startedAt: null,
-                trigger: { in: [...CHAT_WAITING_RUN_TRIGGERS] },
-              },
-            }
-          : undefined,
+        ...(forPerson ? { trigger: { notIn: [...PERSON_PASSES_RUN_TRIGGERS] } } : {}),
       },
       select: { id: true },
     });
@@ -426,24 +418,14 @@ export async function createPendingSteeringRun(
   const batch = pending.filter((item) => steeringOrigin(item) === origin && item.userId === userId);
   const source = batch.at(-1)!;
   const modelPin = continuationModelPin(batch);
-  const task = await tx.task.create({
-    data: {
-      spaceId: input.spaceId,
-      botId: input.botId,
-      threadId: input.threadId,
-      userId,
-      prompt: automatic
-        ? blocksToAgentHistoryText(storedMessageBlocks(source.message))
-        : STEERING_CONTINUATION_PROMPT,
-      status: "queued",
-    },
-  });
   const run = await tx.run.create({
     data: {
       spaceId: input.spaceId,
       botId: input.botId,
       threadId: input.threadId,
-      taskId: task.id,
+      prompt: automatic
+        ? blocksToAgentHistoryText(storedMessageBlocks(source.message))
+        : STEERING_CONTINUATION_PROMPT,
       userId,
       status: "queued",
       // A private continuation is a follow-up the owner wrote only when every message in it came
@@ -541,7 +523,6 @@ export async function handQueuedRunToWorkingRun(
           spaceId: true,
           botId: true,
           threadId: true,
-          taskId: true,
           userId: true,
           routine: { select: { watch: true } },
         },
@@ -583,7 +564,7 @@ export async function handQueuedRunToWorkingRun(
         data: { status: "completed", startedAt: now, completedAt: now, wakeAt: null },
       });
       if (ended.count !== 1) return null;
-      await tx.task.update({ where: { id: queued.taskId }, data: { status: "completed" } });
+
       const blocks: MessageBlock[] = [{ kind: "delivery" }, { kind: "text", text: input.text }];
       const message = await createThreadMessageInTransaction(tx, {
         threadId: queued.threadId,

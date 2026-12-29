@@ -1,7 +1,7 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 import type { AgentToolExecutionResult } from "@krypton/adapter-kit";
 import { ModelOutputError } from "@krypton/adapter-kit";
-import { FLEET_WRITE_TOOL_NAMES } from "@krypton/contracts";
+import { FLEET_WRITE_TOOL_NAMES, renamedBuiltinToolName } from "@krypton/contracts";
 import { APPROVED_ACTION_NOT_RUN_ERROR } from "@krypton/core";
 import { APPROVAL_EXPIRED_RESULT } from "@krypton/db";
 import { argumentGiven } from "../bots/update-bot-patch.js";
@@ -62,7 +62,10 @@ export interface ApprovedEffectReplayQueue {
 export function createApprovedEffectReplayQueue(
   effects: readonly ApprovedEffectReplay[],
 ): ApprovedEffectReplayQueue {
-  const pending = [...effects];
+  const pending = effects.map((effect) => ({
+    ...effect,
+    kind: renamedBuiltinToolName(effect.kind),
+  }));
 
   return {
     nextToolName() {
@@ -487,7 +490,7 @@ export function resolveDuplicateEffectGate(
 
 export type UncertainEffectResult = { error: string; uncertain: true };
 
-/** Fleet writes, including `update_bot` on a child, are checked with list_fleet. */
+/** Fleet writes, including `update_bot` on a child, are checked with list_bots. */
 function changesTheFleet(toolName: string, args: Record<string, unknown> | undefined): boolean {
   return (
     (FLEET_WRITE_TOOL_NAMES as readonly string[]).includes(toolName) ||
@@ -503,7 +506,7 @@ export function uncertainEffectResult(
     toolName === "set_child_bot_model" || toolName === "create_child_routine"
       ? "Ask the owner to verify the outcome before proposing another change; do not retry automatically."
       : changesTheFleet(toolName, args)
-        ? "Call list_fleet to check whether it happened before retrying."
+        ? "Call list_bots to check whether it happened before retrying."
         : "Verify the destination before proposing another action.";
   return {
     error: `The earlier ${toolName} execution was interrupted, so its outcome is unknown. It was not replayed to avoid a duplicate side effect. ${verify}`,

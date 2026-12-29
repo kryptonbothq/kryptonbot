@@ -1,9 +1,17 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { Trans, useLingui } from "@lingui/react/macro";
+
 import type { WorkspaceAppDescriptor, WorkspaceAppId } from "@krypton/contracts";
 import { workspaceAppLabel } from "@krypton/i18n/workspace-apps";
 import { Button, buttonVariants, cn, TooltipProvider } from "@krypton/ui-web";
-import { Calendar, Mail, MessagesSquare, SquareKanban, Table2 } from "lucide-react";
+import { Trans, useLingui } from "@lingui/react/macro";
+import {
+  Calendar,
+  LayoutDashboard,
+  Mail,
+  MessagesSquare,
+  SquareKanban,
+  Table2,
+} from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 import { createContext, Suspense, use, useLayoutEffect, useMemo, useRef } from "react";
 import { Link, matchPath, Outlet, useLocation } from "react-router-dom";
@@ -103,6 +111,10 @@ function AppRail({
   const hasWindowChrome = windowChromeKind(desktop) !== "none";
   const hasApps = apps.length > 0;
   const appMeta: Record<WorkspaceAppId, { label: string; icon: ReactNode }> = {
+    dashboard: {
+      label: workspaceAppLabel("dashboard"),
+      icon: <LayoutDashboard strokeWidth={1.75} />,
+    },
     mail: { label: workspaceAppLabel("mail"), icon: <Mail strokeWidth={1.75} /> },
     calendar: { label: workspaceAppLabel("calendar"), icon: <Calendar strokeWidth={1.75} /> },
     board: { label: workspaceAppLabel("board"), icon: <SquareKanban strokeWidth={1.75} /> },

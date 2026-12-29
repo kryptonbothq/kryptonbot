@@ -503,15 +503,6 @@ export async function traceChatSendDb(
       }
 
       if (messageCount > 0) {
-        const tasks: Array<{
-          id: string;
-          threadId: string;
-          botId: string;
-          spaceId: string;
-          userId: string;
-          status: string;
-          prompt: string;
-        }> = [];
         const runs: Array<{
           id: string;
           threadId: string;
@@ -519,7 +510,7 @@ export async function traceChatSendDb(
           spaceId: string;
           userId: string;
           status: string;
-          taskId: string;
+          prompt: string;
           trigger: string;
         }> = [];
         const messages = Array.from({ length: messageCount }, (_, seq) => {
@@ -531,17 +522,7 @@ export async function traceChatSendDb(
           let toolHistory: string | undefined;
           let runId: string | undefined;
           if (isBot && withToolHistory) {
-            const taskId = randomUUID();
             runId = randomUUID();
-            tasks.push({
-              id: taskId,
-              threadId,
-              botId,
-              spaceId,
-              userId,
-              status: "completed",
-              prompt: "Review delivery dates",
-            });
             runs.push({
               id: runId,
               threadId,
@@ -549,7 +530,7 @@ export async function traceChatSendDb(
               spaceId,
               userId,
               status: "completed",
-              taskId,
+              prompt: "Review delivery dates",
               trigger: "user",
             });
             blocks.unshift({ kind: "steps", steps: [{ label: "Read page", count: 1 }] });
@@ -577,7 +558,6 @@ export async function traceChatSendDb(
           };
         });
         if (withToolHistory) {
-          await prisma.task.createMany({ data: tasks });
           await prisma.run.createMany({ data: runs });
         }
         await prisma.message.createMany({ data: messages as never });

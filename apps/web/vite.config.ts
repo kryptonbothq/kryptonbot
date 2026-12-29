@@ -7,14 +7,13 @@ import {
   contentSecurityPolicyFor,
 } from "@krypton/contracts/content-security-policy";
 import { lingui } from "@lingui/vite-plugin";
-import babel from "@rolldown/plugin-babel";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv } from "vite";
 import { wuyingScreenAssets } from "../../packages/adapters/src/providers/computer/wuying/wuying-screen-assets.ts";
 import { wuyingScreenPolicy } from "../../packages/adapters/src/providers/computer/wuying/wuying-screen-policy.ts";
 import { createServiceLogger } from "../../packages/logging/src/env.ts";
-import { apiProxy } from "./server/api-proxy.js";
+import { apiProxy, forwardsToApi } from "./server/api-proxy.js";
 import { withInstanceThemeLink } from "./server/instance-theme.js";
 import {
   attachDesktopStackProbe,
@@ -24,8 +23,8 @@ import {
   webServerSettings,
 } from "./server/preview-middleware.js";
 import { kryptonPwa } from "./server/pwa-plugin.js";
-import { remText } from "./src/rem-text.js"; // Krypton fork hook: Settings > Text size
 import { dedupeTldtsTrie } from "./server/tldts-trie.js";
+import { remText } from "./src/rem-text.js"; // Krypton fork hook: Settings > Text size
 
 export default defineConfig(({ command, mode }) => {
   // Names this build in every API request; the dev server has none, so the handshake stays off.
@@ -75,8 +74,7 @@ export default defineConfig(({ command, mode }) => {
         },
       },
       react(),
-      babel({ plugins: ["@lingui/babel-plugin-lingui-macro"] }),
-      lingui(),
+      lingui({ macroTransform: true }),
       tailwindcss(),
       remText(),
       kryptonPwa(buildId),
@@ -110,6 +108,16 @@ export default defineConfig(({ command, mode }) => {
             next();
           });
           server.middlewares.use(sharedPageHeaders);
+          const devApiDelayMs = Number(
+            process.env.KRYPTON_DEV_API_DELAY_MS ?? rootEnv.KRYPTON_DEV_API_DELAY_MS ?? 0,
+          );
+          if (Number.isFinite(devApiDelayMs) && devApiDelayMs > 0) {
+            server.middlewares.use((req, res, next) => {
+              if (!forwardsToApi(req.url)) return next();
+              const timer = setTimeout(next, devApiDelayMs);
+              res.once("close", () => clearTimeout(timer));
+            });
+          }
           if (instanceTheme) server.middlewares.use(instanceTheme);
           attachDesktopStackProbe(server, settings);
           // The hosts the running server allows, as Vite resolved them, for proxied upgrades.

@@ -11,7 +11,6 @@ import type {
 } from "@krypton/adapter-kit";
 import {
   AnalyticsVisitorId,
-  EXACT_SIGN_IN_CALLBACK_URL,
   LAST_SIGN_IN_COOKIE,
   PartnerClickId,
   SignupAttribution,
@@ -335,7 +334,7 @@ export function createAuth(prisma: PrismaClient, env: AuthEnv) {
         extraOrigins: env.extraOrigins,
       }),
       APP_SCHEME_ORIGIN,
-      EXACT_SCHEME_ORIGIN,
+      // Krypton fork hook: Krypton ships no "exact" app, so no sign-in returns to its scheme.
       ...socialTrustedOrigins(env.social, request),
     ],
     account: {
@@ -1245,7 +1244,6 @@ export function buildTrustedOrigins({
 }
 
 const APP_SCHEME_ORIGIN = "krypton://";
-const EXACT_SCHEME_ORIGIN = `${new URL(EXACT_SIGN_IN_CALLBACK_URL).protocol}//`;
 
 function requestOriginVariants(origin: string): string[] {
   const variants = loopbackTwinOrigins(origin);
@@ -1298,8 +1296,10 @@ export function isBlockedAuthPath(path: string): boolean {
     path.startsWith("/organization") ||
     path.startsWith("/api-key") ||
     path === "/oauth2/consent" ||
-    // Krypton fork hook: Krypton ships no "exact" app; its sign-in exchange stays closed.
-    path.startsWith("/exact-sign-in") ||
+    // Krypton fork hook: only the two steps the mobile app's one-time code needs are open.
+    (path.startsWith("/exact-sign-in") &&
+      path !== "/exact-sign-in/start" &&
+      path !== "/exact-sign-in/exchange") ||
     // Krypton fork hook: the browser passkey hand-off to the mobile app sends a session code to
     // the app's URL scheme, which another installed app could claim. Store apps use native passkeys.
     path.startsWith("/mobile-passkey")

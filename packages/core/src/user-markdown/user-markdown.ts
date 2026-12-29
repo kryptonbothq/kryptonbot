@@ -1,11 +1,12 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import { httpUrl } from "@krypton/contracts";
-import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
+import { chatGfm } from "./chat-gfm.js";
 import type { PlainTextPart } from "./links.js";
 import { plainTextLinkParts } from "./links.js";
 
+export { chatGfm } from "./chat-gfm.js";
 export {
   linkifyExplicitUrls,
   normalizeMarkdownUrl,
@@ -14,7 +15,7 @@ export {
   sanitizeMarkdownUrl,
 } from "./links.js";
 
-export const chatParser = unified().use(remarkParse).use(remarkGfm);
+export const chatParser = unified().use(remarkParse).use(chatGfm);
 
 type Style = {
   bold?: boolean;

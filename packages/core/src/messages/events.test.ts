@@ -230,7 +230,11 @@ describe("reduceLiveMessageBlocks", () => {
       payload: { text: "Running: ls -la", activity: true },
     });
     blocks = reduceLiveMessageBlocks(blocks, { type: "tool", name: "shell" });
-    expect(blocks).toEqual([{ kind: "steps", steps: [{ label: "Shell", count: 1 }] }]);
+    // The step shows at once; the live status stays under it as the overlay.
+    expect(blocks).toEqual([
+      { kind: "steps", steps: [{ label: "Shell", count: 1 }] },
+      { kind: "progress", text: "Running: ls -la", activity: true },
+    ]);
 
     blocks = reduceLiveMessageBlocks(blocks, {
       type: "progress",
@@ -245,6 +249,7 @@ describe("reduceLiveMessageBlocks", () => {
           { label: "Read file", count: 1 },
         ],
       },
+      { kind: "progress", text: "Reading /etc/hosts", activity: true },
     ]);
   });
 

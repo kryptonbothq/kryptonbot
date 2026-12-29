@@ -1,10 +1,11 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import { t } from "@lingui/core/macro";
+
 import type { LiveScreenTarget, ScreenApproval } from "@krypton/contracts/voice-live";
 import { buildLiveVoiceWsUrl, VOICE_LIVE_SAMPLE_RATE } from "@krypton/contracts/voice-live";
 import type { LiveVoiceLinkMessage } from "@krypton/core";
 import { bytesToBase64, LiveVoiceLink, voiceTiming } from "@krypton/core";
 import { bestEffort } from "@krypton/logging/best-effort";
+import { t } from "@lingui/core/macro";
 import { analyticsSurface } from "../platform/desktop.js";
 import { createSpaceRpc } from "../query/rpc.js";
 import { liveUtterance } from "./live-utterance.js";
@@ -54,6 +55,8 @@ interface LiveVoiceSessionHost {
     microphoneReady?: boolean;
     /** The connection is lost and the call is being taken back. */
     reconnecting?: boolean;
+    /** Where the call ends because its credits allow no more; undefined clears it. */
+    endsAt?: string;
     exchange?: { role: "user" | "bot"; text: string };
   }) => void;
   /** Live voice did not start; `reason` is the server's explanation, when it gave one. */
@@ -102,6 +105,9 @@ export function startLiveVoiceSession(host: LiveVoiceSessionHost): LiveVoiceClie
     onReconnecting: (reconnecting) => {
       if (host.isActive()) host.onUpdate({ reconnecting });
     },
+    onTimeLimit: (endsAt) => {
+      if (host.isActive()) host.onUpdate({ endsAt });
+    },
     onMicError: (microphoneError) => {
       if (host.isActive()) host.onUpdate({ microphoneError, muted: true });
     },
@@ -134,6 +140,7 @@ interface LiveVoiceClientOptions {
   onCaption?: (speaker: "user" | "bot", text: string) => void;
   onTranscript: (speaker: "user" | "bot", text: string) => void;
   onReconnecting: (reconnecting: boolean) => void;
+  onTimeLimit?: (endsAt: string | undefined) => void;
   onClosed: (reason?: {
     error?: string;
     refusal?: string;
@@ -567,6 +574,9 @@ function openLiveVoiceClient(options: LiveVoiceClientOptions): LiveVoiceClient {
         return;
       case "phase":
         options.onPhase(msg.phase);
+        return;
+      case "time_limit":
+        options.onTimeLimit?.(msg.endsAt);
         return;
       case "closed":
         // Let queued farewell audio finish playing before tearing down the AudioContext.

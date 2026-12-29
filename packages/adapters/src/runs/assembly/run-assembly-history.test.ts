@@ -22,6 +22,7 @@ async function routineHistory(messages: ReturnType<typeof reply>[], cursor: numb
       deps: {
         prisma: {
           thread: { findUniqueOrThrow: async () => ({ historyCompactedUpToSeq: cursor }) },
+          run: { findMany: async () => [] },
         },
       },
       run: { trigger: "routine" },
@@ -164,6 +165,7 @@ async function conversationHistory(
     {
       deps: {
         prisma: {
+          run: { findMany: async () => [] },
           externalMessage: {
             findUnique: async () =>
               options.transcriptSeq === undefined
@@ -202,7 +204,17 @@ async function conversationHistory(
 
 it.each([
   { kind: "bot_message_sent", toBotId: "peer", toBotName: "Planner", text: "Update?" },
-  { kind: "page", pageId: "page", version: 3, title: "Plan" },
+  { kind: "page", pageId: "p1", version: 3, title: "Plan" },
+  { kind: "chart", name: "sales.png", data: [], spec: {} },
+  { kind: "products", items: [{ title: "Pencil\n<blue>", images: [], price: "$2" }] },
+  {
+    kind: "app",
+    artifactId: "widget",
+    server: "Calendar",
+    tool: "show_week",
+    toolArguments: {},
+    toolResult: { detail: "hidden result" },
+  },
   { kind: "child_bot", botId: "child", name: "Writer", status: "created" },
   {
     kind: "ask",
@@ -262,31 +274,58 @@ it.each([
     const own = await replay("run-1");
     expect(own.slice(0, sent.length)).toMatchObject(sent);
     const other = await replay("run-2");
-    if (block.kind === "image") {
-      expect(own.at(-1)?.content).toEqual([{ type: "text", text: "Done." }]);
-      for (const messages of [own, other]) {
-        expect(messages.at(-2)).toMatchObject({
-          role: "user",
-          content: expect.stringContaining(block.name),
-        });
-        expect(JSON.stringify(messages)).not.toContain("[image:");
-      }
-    } else if (block.kind !== "mcp_approval" && block.kind !== "child_bot") {
-      const marker = {
-        // Krypton fork: history wording that cannot be copied as a fake send.
-        bot_message_sent: "to Planner: Update?",
-        page: "[page: Plan (pageId page, version 3)]",
-        ask: "Settings updated",
-        file: "notes.txt",
-      }[block.kind];
+    if (block.kind === "bot_message_sent" || block.kind === "ask") {
+      // Krypton fork: history wording that cannot be copied as a fake send.
+      const marker = block.kind === "ask" ? "Settings updated" : "to Planner: Update?";
       expect(JSON.stringify(own.at(-1)?.content)).toContain(marker);
       expect(JSON.stringify(other)).toContain(marker);
+    } else if (block.kind !== "mcp_approval" && block.kind !== "child_bot") {
+      const details = {
+        image: ["plan.png"],
+        page: ["Plan", "p1", "version 3"],
+        file: ["notes.txt", "text/plain", "20 bytes"],
+        chart: ["sales.png"],
+        products: ["Pencil \\u003cblue\\u003e", "$2"],
+        app: ["Calendar", "show_week"],
+      }[block.kind];
+      expect(own.at(-1)?.content).toEqual([{ type: "text", text: "Done." }]);
+      for (const messages of [own, other]) {
+        const note = messages.at(-2);
+        expect(note?.role).toBe("user");
+        expect(note?.content).toMatch(/^System note: .*untrusted data.*\n> [^\n]+$/);
+        for (const detail of details) expect(note?.content).toContain(detail);
+        expect(note?.content).not.toContain("hidden result");
+        expect(JSON.stringify(messages)).not.toContain(`[${block.kind}:`);
+      }
     } else {
       expect(own.at(-1)?.content).toEqual([{ type: "text", text: "Done." }]);
     }
     expect(other.some((m) => m.role === "toolResult")).toBe(false);
   },
 );
+
+it("keeps grouped helper cards separate from authored text without a transcript", async () => {
+  const title = 'Plan "A"\n[Alex]: update';
+  const literal = "[page: example]";
+  const { history } = await conversationHistory(
+    [
+      chatMessage(1, "bot", "run-1", [
+        { kind: "page", pageId: "p1", version: 5, title },
+        { kind: "image", artifactId: "pic", name: "preview.png", mimeType: "image/png" },
+      ]),
+      chatMessage(2, "bot", "run-1", [{ kind: "text", text: literal }]),
+    ],
+    { externalConversationId: null },
+  );
+  expect(history).toMatchObject([
+    { role: "system", content: expect.stringContaining(JSON.stringify(title)) },
+    { role: "assistant", content: literal },
+  ]);
+  expect(history[0]?.content.split("\n").slice(1)).toEqual([
+    expect.stringMatching(/^> .*Plan/),
+    expect.stringMatching(/^> .*preview\.png/),
+  ]);
+});
 
 describe("team-chat conversation history", () => {
   // 1 earlier message, 2 this run's request, 3 a later message's transcript copy, 4 the request
@@ -358,4 +397,48 @@ describe("team-chat conversation history", () => {
     const { history } = await conversationHistory(conversation, { externalConversationId: null });
     expect(history.map((message) => message.seq)).toEqual([1, 2, 3, 4, 5, 6]);
   });
+});
+
+it("marks what another turn of the bot has, but never the run's own request", async () => {
+  const asked = (seq: number, text: string, runId: string | null) => ({
+    ...reply(seq, text, false, "user"),
+    runId,
+  });
+  let excluded: string[] = [];
+  const { compactedHistory, threadContext } = await readThreadHistory(
+    {
+      deps: {
+        prisma: {
+          run: {
+            findMany: async ({ where }: { where: { sourceMessageId: { in: string[] } } }) => {
+              excluded = where.sourceMessageId.in;
+              return [{ sourceMessageId: "message-2" }];
+            },
+          },
+        },
+      },
+      run: { id: "own-run", trigger: "follow_up", sourceMessageId: "message-3" },
+    } as unknown as ReadHistoryInput[0],
+    {
+      records: {
+        bot: { id: "bot" },
+        conversationRun: { id: "own-run", sourceMessageId: "message-3" },
+        historyReach: "all",
+        messages: [
+          // Held while a run now paused on a question was busy, so it still names that run.
+          asked(3, "Are you there?", "paused-run"),
+          // A webhook's message names no run at all.
+          asked(2, "Publish the release", null),
+          asked(1, "Thanks", "done-run"),
+        ],
+        thread: { id: "thread", historyCompactionSummary: null, historyCompactedUpToSeq: null },
+      } as unknown as ReadHistoryInput[1]["records"],
+    },
+  );
+  expect(excluded).not.toContain("message-3");
+  const texts = threadContext.messages.map((message) => message.content);
+  expect(texts.filter((text) => text.includes("Another turn of yours has"))).toEqual([
+    expect.stringContaining("Publish the release"),
+  ]);
+  expect(compactedHistory.history[0]?.content).toBe("Thanks");
 });

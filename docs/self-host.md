@@ -886,14 +886,13 @@ monthly model credits in USD: $10, $20, $50, $100, $200, or $500. One-time top-u
 amounts. Monthly credits expire at the end of their service period; one-time top-ups do not expire.
 The hosted computer is included in both paths, and monthly credits include the own-key plan.
 
-`BYOK_MONTHLY_PRICE_CENTS` in `@krypton/contracts` sets the own-key plan's price; `null` makes it
-free and ends paid own-key subscriptions at their period end. Runs check access on the server, so a
-lapsed organization's bots and routines stop until it subscribes.
+The own-key plan's price comes from `BILLING_CONFIGURATION`
+([format](self-host-billing.md#billing-configuration)); without one it is free. Runs check access on
+the server, so a lapsed organization's bots and routines stop until it subscribes.
 
-Krypton fork: the own-key fee is off by default, because AI on your own key is unlimited on
-every plan. `BYOK_MONTHLY_PRICE_CENTS` resolves to `null` (free) unless the api and worker get
-`KRYPTON_BYOK_FEE_ENABLED=true`; with it off there is no own-key charge, paywall, free-period
-countdown or Upgrade prompt.
+Krypton fork: AI on your own key is unlimited on every Krypton plan. With Krypton plans on, billing
+runs without a `BILLING_CONFIGURATION`, so there is no own-key charge, paywall, free-period countdown
+or Upgrade prompt. Setting one sells the own-key plan.
 
 Configure the managed default model through the existing model connection settings. The default
 OpenRouter model is Luna 6; customers can choose another available model, with its usage deducted

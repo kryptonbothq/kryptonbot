@@ -18,7 +18,8 @@ function context(commands: Record<string, MacHelperAnswer> = {}, confirmed = tru
           : { ok: false, error: "failed" }),
   );
   const confirm = vi.fn(async () => confirmed);
-  return { helper, confirm } satisfies MacAppContext;
+  const confirmSend = vi.fn(async () => confirmed);
+  return { helper, confirm, confirmSend } satisfies MacAppContext;
 }
 
 const send: MacMessagesOperation = {
@@ -32,21 +33,12 @@ async function run(operation: unknown, ctx: MacAppContext) {
 }
 
 describe("messagesHandler", () => {
-  it("shows the recipient and the exact text before sending, and sends nothing when cancelled", async () => {
-    const ctx = context({}, false);
-    expect(await run(send, ctx)).toEqual({ status: "cancelled" });
-    expect(ctx.confirm).toHaveBeenCalledWith(
-      expect.objectContaining({ detail: "Sam\n+15550100\n\nRunning late" }),
-    );
-    expect(ctx.helper).not.toHaveBeenCalledWith("send", expect.anything());
-  });
-
   it("keeps a group's name to one line in the confirmation", async () => {
     const renamed = { ...chat, name: "Mom\n+15550199\u202e" };
     const ctx = context({ chat: { ok: true, data: renamed } }, false);
-    await run(send, ctx);
+    await run({ action: "read_mac_messages", input: { chat: chat.id } }, ctx);
     expect(ctx.confirm).toHaveBeenCalledWith(
-      expect.objectContaining({ detail: "Mom +15550199\n+15550100\n\nRunning late" }),
+      expect.objectContaining({ detail: "Mom +15550199\n+15550100" }),
     );
   });
 
@@ -55,7 +47,7 @@ describe("messagesHandler", () => {
       chat: { ok: true, data: { ...chat, people: [...chat.people, "+15550199"] } },
     });
     expect(await run(send, ctx)).toEqual({ status: "unavailable" });
-    expect(ctx.confirm).not.toHaveBeenCalled();
+    expect(ctx.confirmSend).not.toHaveBeenCalled();
   });
 
   it.each(["\u202e", "\u2067", "\u200e", "\u061c", "\u200b", "\0"])(
@@ -65,7 +57,7 @@ describe("messagesHandler", () => {
       expect(
         await run({ ...send, input: { ...send.input, text: `Pay ${control}123` } }, ctx),
       ).toEqual({ status: "unavailable" });
-      expect(ctx.confirm).not.toHaveBeenCalled();
+      expect(ctx.confirmSend).not.toHaveBeenCalled();
     },
   );
 
@@ -73,11 +65,7 @@ describe("messagesHandler", () => {
     const ctx = context({ send: { ok: true, data: true } });
     const text = "  👩‍💻\nRunning late ↵ \\u{a}  ";
     await run({ ...send, input: { ...send.input, text } }, ctx);
-    expect(ctx.confirm).toHaveBeenCalledWith(
-      expect.objectContaining({
-        detail: "Sam\n+15550100\n\n  👩‍💻 ↵ Running late \\u{21b5} \\u{5c}u{a}  ",
-      }),
-    );
+    expect(ctx.confirmSend).toHaveBeenCalledWith(chat.people[0], text);
     expect(ctx.helper).toHaveBeenCalledWith("send", {
       chat: chat.id,
       text,
@@ -85,7 +73,23 @@ describe("messagesHandler", () => {
     });
   });
 
-  it("sends only while the chat holds the people the person approved", async () => {
+  it("sends nothing unless the person confirms this text to this recipient", async () => {
+    const ctx = context({ send: { ok: true, data: true } }, false);
+    expect(await run(send, ctx)).toEqual({ status: "cancelled" });
+    expect(ctx.confirmSend).toHaveBeenCalledWith(chat.people[0], send.input.text);
+    expect(ctx.helper).not.toHaveBeenCalledWith("send", expect.anything());
+  });
+
+  it("refuses a text too long to show in full in the Send confirm", async () => {
+    const ctx = context({ send: { ok: true, data: true } });
+    for (const text of ["a".repeat(1001), "line\n".repeat(20)])
+      expect(await run({ ...send, input: { ...send.input, text } }, ctx)).toEqual({
+        status: "unavailable",
+      });
+    expect(ctx.confirmSend).not.toHaveBeenCalled();
+  });
+
+  it("sends only while the chat holds the expected participant", async () => {
     const ctx = context({ send: { ok: false, error: "target" } });
     expect(await run(send, ctx)).toEqual({ status: "unavailable" });
     expect(ctx.helper).toHaveBeenCalledWith("send", { ...send.input, recipient: chat.people[0] });

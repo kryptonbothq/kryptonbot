@@ -1,6 +1,6 @@
 // Modified for the Krypton fork, October 2026: application identity and runtime namespace.
 import type { Actor, MessageBlock } from "@krypton/contracts";
-import { ClientError, QUEUE_HOLDING_RUN_STATUSES } from "@krypton/core";
+import { ClientError, PERSON_PASSES_RUN_TRIGGERS, QUEUE_HOLDING_RUN_STATUSES } from "@krypton/core";
 import type { Prisma, PrismaClient, ThreadEvents } from "@krypton/db";
 import {
   appendEventInTransaction,
@@ -507,6 +507,7 @@ export async function queueMcpConnectedRun(
         botId: input.botId,
         status: { in: [...QUEUE_HOLDING_RUN_STATUSES] },
         ...HOLDS_CHAT,
+        trigger: { notIn: [...PERSON_PASSES_RUN_TRIGGERS] },
       },
       select: { id: true },
     }),

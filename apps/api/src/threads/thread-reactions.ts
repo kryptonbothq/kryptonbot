@@ -1,7 +1,12 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import type { JobPublisher } from "@krypton/adapter-kit";
 import type { Actor, MessageBlock, MessageReaction } from "@krypton/contracts";
-import { ACTIVE_RUN_STATUSES, messageReaction, QUEUE_HOLDING_RUN_STATUSES } from "@krypton/core";
+import {
+  ACTIVE_RUN_STATUSES,
+  messageReaction,
+  personPassesRun,
+  QUEUE_HOLDING_RUN_STATUSES,
+} from "@krypton/core";
 import type { Prisma, PrismaClient } from "@krypton/db";
 import {
   answerWaitingRunWithTextInTransaction,
@@ -172,7 +177,9 @@ async function startReactionTurn(
   });
   const holdingRuns = activeRuns.filter(
     (run) =>
-      QUEUE_HOLDING_RUN_STATUSES.some((status) => status === run.status) && runHoldsChat(run),
+      QUEUE_HOLDING_RUN_STATUSES.some((status) => status === run.status) &&
+      !personPassesRun(run) &&
+      runHoldsChat(run),
   );
   const active = activeRuns.find((run) => run.id === parent.runId) ?? holdingRuns[0];
   const others = holdingRuns.filter((run) => run.id !== active?.id);
@@ -230,22 +237,12 @@ async function startReactionTurn(
     select: { id: true },
   });
   if (recentReaction) return [];
-  const task = await tx.task.create({
-    data: {
-      spaceId: actor.spaceId,
-      botId,
-      threadId,
-      userId: actor.userId,
-      prompt: input.reaction,
-      status: "queued",
-    },
-  });
   const run = await tx.run.create({
     data: {
       spaceId: actor.spaceId,
       botId,
       threadId,
-      taskId: task.id,
+      prompt: input.reaction,
       userId: actor.userId,
       status: "queued",
       trigger: "reaction",

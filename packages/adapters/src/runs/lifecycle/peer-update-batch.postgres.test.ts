@@ -1,5 +1,5 @@
 // Modified for the Krypton fork, December 2026: a busy bot reads its waiting updates in one turn.
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import type { MessageBlock } from "@krypton/contracts";
 import { BOT_MESSAGE_MAX_HOPS } from "@krypton/core";
 import type { PrismaClient } from "@krypton/db";
@@ -8,6 +8,7 @@ import {
   createDb,
   createPendingSteeringRun,
   finalizeRun,
+  LocalKeyProvider,
   provisionMessagingIdentity,
   runAsSystem,
 } from "@krypton/db";
@@ -32,7 +33,11 @@ describePostgres("a busy bot's waiting updates (PostgreSQL)", () => {
   const address = `peer-updates-${randomUUID()}@krypton.test`;
 
   beforeAll(async () => {
-    db = createDb(url!);
+    // With content encryption on, as in production: a prompt write must name its task.
+    db = createDb(url!, {
+      keyProvider: new LocalKeyProvider([{ id: "peer-test", key: randomBytes(32) }]),
+      encryptContent: true,
+    });
     system = asSystem(db.prisma);
     const { userId, spaceId, botId, threadId } = await runAsSystem("peer update fixture", () =>
       provisionMessagingIdentity(db.prisma, { provider: "email", address }),
@@ -101,14 +106,11 @@ describePostgres("a busy bot's waiting updates (PostgreSQL)", () => {
           },
         })
       : null;
-    const task = await system.task.create({
-      data: { ...identity, prompt: prompt ?? `prompt of ${from}`, status: "queued" },
-    });
     const at = new Date(Date.now() - ageMs);
     return system.run.create({
       data: {
         ...identity,
-        taskId: task.id,
+        prompt: prompt ?? `prompt of ${from}`,
         trigger,
         status: running ? "running" : "queued",
         startedAt: running ? at : null,
@@ -127,11 +129,19 @@ describePostgres("a busy bot's waiting updates (PostgreSQL)", () => {
       workerId: "worker-2",
       fence: claimed.fence,
     });
-    const { prompt } = await system.task.findUniqueOrThrow({ where: { id: run.taskId } });
+    const { prompt } = await system.run.findUniqueOrThrow({
+      where: { id: run.id },
+      select: { prompt: true },
+    });
     return { joined, prompt };
   }
   const statusOf = async (run: { id: string }) =>
-    (await system.run.findUniqueOrThrow({ where: { id: run.id } })).status;
+    (
+      await system.run.findUniqueOrThrow({
+        where: { id: run.id },
+        select: { status: true },
+      })
+    ).status;
 
   it("reads every waiting update in one turn, oldest first", async () => {
     const first = await queue("ada", { ageMs: 3_000 });
@@ -300,9 +310,10 @@ describePostgres("a busy bot's waiting updates (PostgreSQL)", () => {
 
     expect(await joinWaitingPeerUpdates(deps, first, { workerId: "worker-2", fence: 99 })).toBe(0);
     expect(await statusOf(second)).toBe("queued");
-    expect((await system.task.findUniqueOrThrow({ where: { id: first.taskId } })).prompt).toBe(
-      "prompt of ada",
-    );
+    expect(
+      (await system.run.findUniqueOrThrow({ where: { id: first.id }, select: { prompt: true } }))
+        .prompt,
+    ).toBe("prompt of ada");
   });
 
   it.each(["fyi", "request"] as const)("starts a waiting %s beside ticket work", async (intent) => {

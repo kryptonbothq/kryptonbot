@@ -1,6 +1,11 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 import type { ConnectorCall, ConnectorTool } from "@krypton/adapter-kit";
 import type { batchActions } from "@krypton/core";
+import {
+  connectorKindFromToolName,
+  connectorToolRequiresApproval,
+  featuredConnectorProvidersMatch,
+} from "@krypton/core";
 import { bestEffort } from "@krypton/logging";
 import { CATALOG_LOAD, CATALOG_SEARCH } from "../../tools/lazy-tool-catalog.js";
 import type { RunContext } from "../assembly/run-context.js";
@@ -46,5 +51,26 @@ export async function connectorReads(
     !batch && (toolName === approvalName || toolName === name)
       ? connectorTool?.readOnlyVetted === true
       : batchReads?.has(toolName) === true;
-  return { toolDiscoveryRead, declaredReadOnlyFor, vettedReadFor, catalogControlRead };
+  const vettedRead = (tool: string) =>
+    vettedReadFor(tool) && !connectorToolRequiresApproval(tool, declaredReadOnlyFor(tool), true);
+  // Krypton fork hook: the webhook-run approval gate needs to know a control read apart.
+  return { toolDiscoveryRead, declaredReadOnlyFor, vettedReadFor, vettedRead, catalogControlRead };
+}
+
+// A shared connector can wrap multiple apps. Check every inner action against this run's sources.
+export function personalActionsInScope(
+  ctx: RunContext,
+  tool: ConnectorTool | undefined,
+  actions: string[],
+) {
+  if (!tool) return false;
+  if (tool.route?.connectionId && !tool.batch) return true;
+  const providers = ctx.tools.connectedPlugins.map((plugin) => plugin.provider);
+  return (
+    actions.length > 0 &&
+    actions.every((action) => {
+      const kind = connectorKindFromToolName(action, providers);
+      return providers.some((provider) => featuredConnectorProvidersMatch(provider, kind));
+    })
+  );
 }

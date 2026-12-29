@@ -1,5 +1,6 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
-import type { Routine, RoutineEmailSenders } from "@krypton/contracts";
+import type { Routine, RoutineEmailSenders, RoutineSubscription } from "@krypton/contracts";
+import { subscriptionsFromLegacyRoutine } from "@krypton/contracts";
 import {
   DAY_MS,
   isEndOfZonedDay,
@@ -28,6 +29,17 @@ export type RoutineDraft = {
 /** What a routine saved with a blank name or instruction is given. */
 export const ROUTINE_DEFAULT_NAME = "Routine";
 export const ROUTINE_DEFAULT_PROMPT = "Check in.";
+
+export function routineSubscriptionUpdate(routine: Routine, subscriptions: RoutineSubscription[]) {
+  return {
+    subscriptions,
+    expectedSubscriptions: routine.subscriptions ?? subscriptionsFromLegacyRoutine(routine),
+  };
+}
+
+export function defaultArmRunAtLocal(timezone: string): string {
+  return wallClock(new Date(Date.now() + 60 * 60 * 1000), timezone).slice(0, 16);
+}
 
 export function routineNeedsOneShotArm(
   routine: Pick<Routine, "nextRunAt" | "lastRunAt">,
