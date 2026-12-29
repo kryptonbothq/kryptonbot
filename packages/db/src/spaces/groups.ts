@@ -8,6 +8,7 @@ import { businessVisibleWhere } from "../bots/business-chats.js";
 import {
   expireComputerExecutionLeases,
   restoreBotUnderComputerQuota,
+  turnLeasesFirst,
 } from "../computers/computers.js";
 import type { Prisma, PrismaClient } from "../database/client.js";
 import { IsolationError } from "../database/scope.js";
@@ -366,7 +367,8 @@ export async function snapshotRunTeardownTargets(
     const { id, homeKey, kind, providerRef } = computer;
     targets.push({ id, homeKey, kind, providerRef, botId, runId, fence });
   };
-  for (const lease of leases) addTarget(lease.computerId, lease.botId, lease.runId, lease.fence);
+  for (const lease of turnLeasesFirst(leases))
+    addTarget(lease.computerId, lease.botId, lease.runId, lease.fence);
   return { leasedRunIds, targets };
 }
 

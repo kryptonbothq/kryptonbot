@@ -348,7 +348,7 @@ export async function gateToolCall(
     writeFilePath !== undefined &&
     (await writeReachesCommandControlFile(
       deps.sandbox,
-      await ctx.computer.get("tool", name),
+      await ctx.computer.get("tool", name, true),
       resolveBotWorkspacePath(ctx.computer.mode, ctx.bot.id, writeFilePath),
       context,
     ));

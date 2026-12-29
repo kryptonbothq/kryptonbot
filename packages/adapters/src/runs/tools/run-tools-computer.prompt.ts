@@ -7,3 +7,8 @@ export function shellNoDisplayNotice(screenTool: string): string {
 export function shellCwdMissingError(cwd: string, home: string): string {
   return `cwd ${cwd} is not an existing directory inside your home (${home}), so the command did not run. Leave cwd out to run in your home, set cwd to a directory inside it that exists, or cd to any other directory within the command.`;
 }
+
+/** Krypton fork: another run of the same bot works on the same computer at the same time. */
+export function runsBesideNotice(kinds: readonly string[]): string {
+  return `You are also working on ${kinds.join(" and ")} on this computer right now, in a separate run. Its commands and yours share the same files. Before you change, deploy, restart or delete something it may be working on, check the current state (for example with git status or ps), and never undo changes you did not make.`;
+}

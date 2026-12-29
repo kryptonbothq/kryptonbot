@@ -694,7 +694,10 @@ describe("computer stop", () => {
       expect.objectContaining({ data: expect.objectContaining({ endReason: "stopped" }) }),
     );
     expect(prisma.computerExecutionLease.updateMany).toHaveBeenCalledWith({
-      where: { computerId: "computer-1", botId: "bot-1" },
+      where: {
+        computerId: "computer-1",
+        OR: [{ botId: "bot-1" }, { botId: { startsWith: "side:bot-1:" } }],
+      },
       data: { expiresAt: new Date(0) },
     });
     expect(prisma.computerExecutionLease.deleteMany).not.toHaveBeenCalled();

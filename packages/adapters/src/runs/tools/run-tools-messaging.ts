@@ -222,7 +222,7 @@ async function sharedFiles(
   }
   let computer: Awaited<ReturnType<typeof ctx.computer.get>>;
   try {
-    computer = await ctx.computer.get("tool", call.name);
+    computer = await ctx.computer.get("tool", call.name, true);
   } catch {
     return { error: "could not reach your computer. Nothing was sent." };
   }

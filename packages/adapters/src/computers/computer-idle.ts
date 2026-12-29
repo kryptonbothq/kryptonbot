@@ -22,7 +22,9 @@ import { COMPUTER_ALLOWANCE_USED_ERROR } from "@krypton/contracts";
 import { controlAfterPause, RELEASED_CONTROL, withAbort } from "@krypton/core";
 import type { PrismaClient, ThreadEvents } from "@krypton/db";
 import {
+  computerLeaseBotId,
   createGroupRepos,
+  isSideComputerLease,
   recordComputerRunEnd,
   recordComputerRunSeen,
   runsOnComputer,
@@ -271,7 +273,7 @@ export async function stopCancelledGroupRuns(
         traceId: "stop",
         spaceId: actor.spaceId,
         userId: actor.userId,
-        botId: computer.botId,
+        botId: computerLeaseBotId(computer),
         runId: computer.runId,
         screenLeaseId: screenLeaseIdForRun(computer, computer.runId),
         cancelRunWork: true,
@@ -279,6 +281,7 @@ export async function stopCancelledGroupRuns(
       };
       const ref = toComputerRef(computer);
       await cancelComputerRunWork(deps.sandbox, ref, computer.id, computer.runId, context);
+      if (isSideComputerLease(computer)) return;
       await deps.sandbox.releaseScreen?.(ref, context).catch(() => undefined);
     }),
   );

@@ -221,6 +221,8 @@ export interface EffectState {
 export interface ScreenState {
   lastFrameId: string | undefined;
   unchangedVisualStreak: UnchangedVisualStreak;
+  /** The bot's other runs on this computer that this one was already told about. */
+  toldRunsBeside?: Set<string>;
   turn: ScreenTurn;
 }
 
@@ -333,7 +335,12 @@ export interface RunComputerContext {
   lease: ComputerExecutionLease | null;
   lazy: ReturnType<typeof lazyRunComputer>;
   /** Starts the computer on first use and copies the turn's files before each tool. */
-  get: (reason: "tool" | "takeover" | "script", tool?: string) => Promise<ComputerRef>;
+  /** `beside` marks a call that needs no screen, so it may run beside the bot's other runs. */
+  get: (
+    reason: "tool" | "takeover" | "script",
+    tool?: string,
+    beside?: boolean,
+  ) => Promise<ComputerRef>;
   /** Queue files from earlier messages; `get` copies them before the next computer tool. */
   copyEarlierFiles: (files: Array<Extract<MessageBlock, { kind: "file" | "image" }>>) => void;
   checkpoint: ReturnType<typeof createRunWorkspaceCheckpoint>;

@@ -58,6 +58,7 @@ import { addScreenProxyCapability } from "@krypton/core/node/screen-capability";
 import type { Prisma, PrismaClient } from "@krypton/db";
 import {
   botEventsVisibleWhere,
+  computerLeasesOfBot,
   expireComputerExecutionLeases,
   IsolationError,
   isRecordNotFound,
@@ -312,7 +313,7 @@ export function computerRoutes(ctx: RouterContext) {
             kind: bot.computer.kind,
             maintenanceId: null,
             executionLeases: {
-              none: { botId: { not: bot.id }, expiresAt: { gt: now } },
+              none: { NOT: computerLeasesOfBot(bot.id), expiresAt: { gt: now } },
             },
           },
           data: { state: "suspending" },
@@ -330,7 +331,7 @@ export function computerRoutes(ctx: RouterContext) {
         }
         await expireComputerExecutionLeases(deps.prisma, {
           computerId: bot.computer.id,
-          botId: bot.id,
+          ...computerLeasesOfBot(bot.id),
         });
         let stopping = false;
         try {

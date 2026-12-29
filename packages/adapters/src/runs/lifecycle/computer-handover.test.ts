@@ -125,6 +125,34 @@ describe("computer handover between tool calls", () => {
     expect(hold.computerLease).toBe(lease);
   });
 
+  it("gives up a lease beside another run after its calls, and leaves the screen alone", async () => {
+    const { hold, sandbox, prisma } = fixture({ trigger: "user" });
+    const side = { computerId: "computer-1", botId: "side:bot-1:run-1", runId: "run-1", fence: 2 };
+    hold.computerLease = null;
+    hold.computerUse.screenRelease = undefined;
+    const slow = deferred<void>();
+    const first = hold.runTool(async () => {
+      hold.computerLease = side;
+      await slow.promise;
+    });
+    await hold.runTool(async () => undefined);
+    // Another of its commands still runs.
+    expect(hold.computerLease).toBe(side);
+    slow.resolve();
+    await first;
+    expect(hold.computerLease).toBeNull();
+    expect(hold.computerUse.releaseComputer).toHaveBeenCalledOnce();
+    // The run it ran beside need not make way for it any more.
+    expect(prisma.run.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { computerUseStartedAt: null } }),
+    );
+    expect(prisma.computerExecutionLease.updateMany).toHaveBeenCalledWith({
+      where: side,
+      data: { expiresAt: new Date(0) },
+    });
+    expect(sandbox.releaseScreen).not.toHaveBeenCalled();
+  });
+
   it("never asks for a run a person started", async () => {
     const { hold, prisma } = fixture({ trigger: "user" });
     await hold.runTool(async () => undefined);

@@ -72,8 +72,9 @@ const FILE_NAME_SUFFIX = /\.(?:md|py|sh|zip|mov)$/i;
 /**
  * The sites a person named in their own words: http(s) links and bare domain names on a known
  * public suffix. Neither part of an email address names a site to fetch.
+ * Krypton fork: bare file names such as `queue.md` are not sites unless `keepFileNames` is set.
  */
-export function sitesInText(text: string): Set<string> {
+export function sitesInText(text: string, options: { keepFileNames?: boolean } = {}): Set<string> {
   const sites = new Set<string>();
   for (const [match] of text.matchAll(URL_IN_TEXT)) {
     const site = urlSite(trimEndChars(match, ".,;:!?)]}*~"));
@@ -84,7 +85,8 @@ export function sitesInText(text: string): Set<string> {
   const withoutLinksOrEmails = text.replace(URL_IN_TEXT, " ").replace(EMAIL_IN_TEXT, " ");
   for (const [match] of withoutLinksOrEmails.matchAll(DOMAIN_IN_TEXT)) {
     // A bare `queue.md`, `main.py` or `deploy.sh` is a file, not a country; a link to one still counts.
-    if (FILE_NAME_SUFFIX.test(match)) continue;
+    // Krypton fork: a safety check that must see every host a command could reach keeps them.
+    if (!options.keepFileNames && FILE_NAME_SUFFIX.test(match)) continue;
     // Internationalized names are compared in the ASCII form a fetched URL's host takes.
     const hostname = httpUrl(`http://${match}`)?.hostname;
     if (!hostname) continue;

@@ -45,7 +45,7 @@ export async function installSkillOnComputer(
   const target = (file: string) =>
     resolveBotWorkspacePath(ctx.computer.mode, ctx.bot.id, path.posix.join(folder, file));
   const fingerprint = skillFingerprint(skill);
-  const computer = await ctx.computer.get("tool", call.name);
+  const computer = await ctx.computer.get("tool", call.name, true);
   let installed: string | undefined;
   try {
     const stamp = await ctx.deps.sandbox.readFile(computer, target(STAMP_FILE), ctx.context, {

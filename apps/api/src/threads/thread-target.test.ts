@@ -1724,7 +1724,7 @@ describe("sendThreadMessage", () => {
       expect(tx.run.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({ status: "waiting_input" }),
-          data: { status: "queued" },
+          data: { status: "queued", personAnsweredAt: expect.any(Date) },
         }),
       );
       expect(tx.message.update).toHaveBeenCalledWith({
@@ -1879,7 +1879,7 @@ describe("sendThreadMessage", () => {
       expect(tx.run.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({ id: "run-waiting-2" }),
-          data: { status: "queued" },
+          data: { status: "queued", personAnsweredAt: expect.any(Date) },
         }),
       );
       expect(tx.message.update).toHaveBeenCalledWith({
@@ -2190,7 +2190,7 @@ describe("sendThreadMessage", () => {
       expect(tx.run.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
           where: expect.objectContaining({ id: "run-waiting-2" }),
-          data: { status: "queued" },
+          data: { status: "queued", personAnsweredAt: expect.any(Date) },
         }),
       );
       expect(tx.message.update).toHaveBeenCalledWith({
@@ -3397,7 +3397,7 @@ describe("sendThreadMessage", () => {
     expect(tx.run.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({ id: "run-routine", status: "waiting_input" }),
-        data: { status: "queued" },
+        data: { status: "queued", personAnsweredAt: expect.any(Date) },
       }),
     );
     expect(tx.steeringMessage.create).not.toHaveBeenCalled();
@@ -3512,7 +3512,7 @@ describe("sendThreadMessage", () => {
     expect(tx.run.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({ id: "run-webhook", status: "waiting_input" }),
-        data: { status: "queued" },
+        data: { status: "queued", personAnsweredAt: expect.any(Date) },
       }),
     );
     expect(tx.steeringMessage.create).not.toHaveBeenCalled();

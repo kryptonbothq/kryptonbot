@@ -32,6 +32,7 @@ import {
   BotCreationLockedError,
   cancelRunsInTransaction,
   clearedPrimaryBot,
+  computerLeasesOfBot,
   computerScopeKey,
   createRepos,
   createThreadMessageInTransaction,
@@ -410,7 +411,7 @@ export async function archiveBot(
     });
     // The asking run keeps its computer lease until it ends, so its heartbeat does not abort it.
     await expireComputerExecutionLeases(tx, {
-      botId: bot.id,
+      ...computerLeasesOfBot(bot.id),
       ...(options?.keepRunId ? { runId: { not: options.keepRunId } } : {}),
     });
     // Archiving ends a person's control of the bot's screen, and the recording made under it.
@@ -579,7 +580,7 @@ export async function destroyBot(
               select: { thread: { select: { id: true, historyCompactionGeneration: true } } },
             })
           : [];
-      await tx.computerExecutionLease.deleteMany({ where: { botId: bot.id } });
+      await tx.computerExecutionLease.deleteMany({ where: computerLeasesOfBot(bot.id) });
       await tx.computer.updateMany({
         where: {
           ...(dedicated ? { id: { not: dedicated.id } } : {}),

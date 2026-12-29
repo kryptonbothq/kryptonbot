@@ -405,6 +405,8 @@ async function commitAnswerRunInput(
     },
     data: {
       status: "queued",
+      // Krypton fork: they now wait for what they answered, so it goes before other background work.
+      personAnsweredAt: input.expired ? null : new Date(),
       ...(resumedTrigger !== run.trigger
         ? {
             trigger: resumedTrigger,

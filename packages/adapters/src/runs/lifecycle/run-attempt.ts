@@ -10,6 +10,7 @@ import {
   cancelRunsInTransaction,
   createPendingSteeringRun,
   databaseOutage,
+  isSideComputerLease,
   RunHistoryWriteError,
   retryWhileDatabaseUnavailable,
   runTimingFields,
@@ -387,6 +388,8 @@ export interface RunHold extends RunClaim {
   stopHeartbeatAfterCompletion: () => void;
   /** Stops renewing the computer's lease and waits out any renewal already started. */
   pauseComputerLeaseRenewal: () => Promise<void>;
+  /** Renewals already sent, so a lease can be let go without one of them reading as lost. */
+  settleComputerRenewals: () => Promise<void>;
   /** Runs one tool call, then hands the computer to a waiting person when no other call runs. */
   runTool: <T>(call: () => Promise<T>) => Promise<T>;
   /** Keeps the computer from now on, once a handover already under way has finished. */
@@ -476,6 +479,20 @@ export function holdRun(baseDeps: ExecutorDeps, claim: RunClaim): RunHold {
   const mayHandOver = () => lease.valid && !lease.completed && !handoverBlocked;
   const handOverComputer = async () => {
     const held = hold.computerLease;
+    // Held for these calls only: the next one asks again, so sleep and updates are never kept waiting.
+    if (held && isSideComputerLease(held) && mayHandOver()) {
+      handingOver = true;
+      try {
+        await computerRenewals;
+        computerUse.releaseComputer?.();
+        hold.computerLease = null;
+        // Also ends its wait, so the run it ran beside need not leave the computer to it.
+        await handOverComputerLease(deps.prisma, held, { workerId, fence });
+      } finally {
+        handingOver = false;
+      }
+      return;
+    }
     if (!held || !mayHandOver() || hold.takeover.heldForTakeover || isPersonRun(run.trigger))
       return;
     if (!(await shouldHandOverComputer(deps.prisma, held)) || !mayHandOver()) return;
@@ -578,6 +595,7 @@ export function holdRun(baseDeps: ExecutorDeps, claim: RunClaim): RunHold {
     heartbeat,
     stopHeartbeatAfterCompletion,
     pauseComputerLeaseRenewal,
+    settleComputerRenewals: () => computerRenewals,
     runTool,
     blockComputerHandover,
     secrets: runSecrets,

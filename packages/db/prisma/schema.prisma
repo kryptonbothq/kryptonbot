@@ -1807,6 +1807,8 @@ model Run {
   leaseExpiresAt       DateTime?
   // Set when the current worker claims the computer; reset on a new attempt.
   computerUseStartedAt DateTime?
+  /// Krypton fork: when a person last answered a card this run waited on; they now wait for it.
+  personAnsweredAt     DateTime?
   browserEgressRoute   String?
   browserEgressDeviceId String?
   // Original run for delegated work; authorization is recovered from its user message.

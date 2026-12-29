@@ -1290,6 +1290,9 @@ describe.skipIf(!enabled)("typed replies to waiting cards (PostgreSQL)", () => {
     });
     expect(event.metadata).toMatchObject({ decision: "always", effectKind: "send_email" });
     expect(JSON.stringify(event.metadata)).not.toContain("Private");
+    // The person now waits for this run, so it goes before other background work.
+    const answered = await system.run.findUniqueOrThrow({ where: { id: fixture.run.id } });
+    expect(answered.personAnsweredAt).toEqual(expect.any(Date));
   });
 
   it.each(["secret", "login", "approval"] as const)(

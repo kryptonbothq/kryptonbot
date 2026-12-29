@@ -656,6 +656,36 @@ describePostgres("computer stop (PostgreSQL)", () => {
     });
   });
 
+  it.each(["stop", "restart"] as const)(
+    "lets %s end a command this bot runs beside its turn, but not another bot's",
+    async (action) => {
+      const { bot, computer, sandbox, stop, restart } = await runningComputer();
+      const act = action === "stop" ? stop : restart;
+      const lease = (botId: string) =>
+        system.computerExecutionLease.create({
+          data: {
+            computerId: computer.id,
+            botId,
+            runId: randomUUID(),
+            fence: 1,
+            expiresAt: new Date(Date.now() + 60_000),
+          },
+        });
+      const other = await lease(`side:${randomUUID()}:run`);
+      expect(await act()).toBe(409);
+      expect(sandbox.stopped).not.toHaveBeenCalled();
+
+      await system.computerExecutionLease.delete({ where: { id: other.id } });
+      const own = await lease(`side:${bot.id}:run`);
+      expect(await act()).toBe(200);
+      expect(sandbox.stopped).toHaveBeenCalledOnce();
+      const ended = await system.computerExecutionLease.findUniqueOrThrow({
+        where: { id: own.id },
+      });
+      expect(ended.expiresAt.getTime()).toBe(0);
+    },
+  );
+
   it("succeeds without a second boot when this bot's live run takes the lease during the stop", async () => {
     const { id, bot, computer, thread, sandbox, restart, afterStopped } = await runningComputer();
     const run = await startRunningRun({

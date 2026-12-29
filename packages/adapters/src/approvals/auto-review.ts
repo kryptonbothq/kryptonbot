@@ -329,9 +329,14 @@ function addressesIn(text: string, shown: string): string[] | undefined {
     )
       found.add(word);
     else {
-      // `$(…).sink.example.net` leaves a word that starts with a dot.
+      // `$(…).sink.example.net` leaves a word that starts with a dot. Krypton fork: a file-like name
+      // (`setup.py`) is still a host the command could reach (Paraguay), so the reviewer sees it.
       const host = word.replace(/^\.+/, "");
-      if (host.includes(".") && host.length <= MAX_HOST_CHARS && sitesInText(host).size)
+      if (
+        host.includes(".") &&
+        host.length <= MAX_HOST_CHARS &&
+        sitesInText(host, { keepFileNames: true }).size
+      )
         names.add(host);
     }
   }

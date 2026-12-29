@@ -7,12 +7,26 @@ import type { AdapterContext, JobPublisher } from "@krypton/adapter-kit";
 import { WorkspaceTooLargeError } from "@krypton/adapter-kit";
 import { deferred } from "@krypton/core/test-async";
 import type { PrismaClient, ThreadEvents } from "@krypton/db";
-import { asSystem, createDb, Prisma, provisionMessagingIdentity, runAsSystem } from "@krypton/db";
+import {
+  asSystem,
+  computerLeaseBotId,
+  createDb,
+  isSideComputerLease,
+  Prisma,
+  provisionMessagingIdentity,
+  runAsSystem,
+} from "@krypton/db";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { FakeSandboxProvider } from "../providers/computer/fake/fake-sandbox.js";
 import { takeoverContinuePlan } from "../runs/turn/takeover-resume.js";
 import { LocalAgentHomeStore } from "../storage/home.js";
 import { currentSaveLimit } from "./computer-disk.js";
+import {
+  acquireSideComputerLease,
+  hasForeignExecutionLease,
+  heldByNobodyElse,
+  runsBesideOnComputer,
+} from "./computer-execution-lease.js";
 import { createIdleComputerSweeper, sleepComputerIfIdle } from "./computer-idle.js";
 import {
   acquireComputerExecutionLease,
@@ -1893,6 +1907,188 @@ describePostgres("Team Computer takeover recovery (PostgreSQL)", () => {
     await expect(acquireComputerExecutionLease(prisma, ticket)).resolves.toMatchObject({
       runId: ticket.runId,
     });
+  });
+
+  it("puts work a person just answered before other background work, and after their messages", async () => {
+    const { spaceId, botId, threadId, userId } = identity;
+    await prisma.run.updateMany({
+      where: { botId, status: "running" },
+      data: { status: "completed" },
+    });
+    await prisma.steeringMessage.deleteMany({ where: { botId } });
+    await prisma.computerExecutionLease.updateMany({
+      where: { computerId, botId },
+      data: { expiresAt: new Date(0) },
+    });
+    const start = async (trigger: string, personAnsweredAt?: Date) => {
+      const workerId = `worker-${randomUUID()}`;
+      const run = await prisma.run.create({
+        data: {
+          spaceId,
+          botId,
+          threadId,
+          userId,
+          prompt: "fixture",
+          status: "running",
+          trigger,
+          personAnsweredAt,
+          leaseOwner: workerId,
+          leaseFence: 1,
+          leaseExpiresAt: new Date(Date.now() + 60_000),
+        },
+      });
+      return { computerId, botId, runId: run.id, workerId, runFence: 1 };
+    };
+    type Started = Awaited<ReturnType<typeof start>>;
+    const handOver = (run: Started, lease: Parameters<typeof handOverComputerLease>[1]) =>
+      handOverComputerLease(prisma, lease, { workerId: run.workerId, fence: 1 });
+
+    const peerTurn = await start("bot_message");
+    const peerLease = await acquireComputerExecutionLease(prisma, peerTurn);
+    const answered = await start("tickets", new Date());
+    const answeredWait = waitForRunComputerLease(prisma, answered, new AbortController().signal);
+    await vi.waitFor(async () =>
+      expect(await shouldHandOverComputer(prisma, peerLease!)).toBe(true),
+    );
+    await handOver(peerTurn, peerLease!);
+    const answeredLease = await answeredWait;
+    expect(answeredLease).toMatchObject({ runId: answered.runId });
+
+    // Neither the turn that made way nor other answered work takes it back.
+    const stopWaiting = new AbortController();
+    const waits = [peerTurn, await start("tickets", new Date())].map((run) =>
+      waitForRunComputerLease(prisma, run, stopWaiting.signal).catch(() => undefined),
+    );
+    await vi.waitFor(async () =>
+      expect(
+        await prisma.run.count({
+          where: { botId, status: "running", computerUseStartedAt: { not: null } },
+        }),
+      ).toBe(3),
+    );
+    expect(await shouldHandOverComputer(prisma, answeredLease!)).toBe(false);
+    stopWaiting.abort();
+    await Promise.all(waits);
+
+    // Their next message still goes first.
+    const person = await start("user");
+    const personWait = waitForRunComputerLease(prisma, person, new AbortController().signal);
+    await vi.waitFor(async () =>
+      expect(await shouldHandOverComputer(prisma, answeredLease!)).toBe(true),
+    );
+    await handOver(answered, answeredLease!);
+    const personLease = await personWait;
+    expect(personLease).toMatchObject({ runId: person.runId });
+    await releaseComputerExecutionLease(prisma, personLease);
+  });
+
+  it("runs a waiting person's commands beside the run that holds the computer", async () => {
+    const { spaceId, botId, threadId, userId } = identity;
+    const settle = async () => {
+      await prisma.run.updateMany({
+        where: { botId, status: "running" },
+        data: { status: "completed" },
+      });
+      await prisma.computerExecutionLease.updateMany({
+        where: { computerId },
+        data: { expiresAt: new Date(0) },
+      });
+    };
+    await settle();
+    await prisma.steeringMessage.deleteMany({ where: { botId } });
+    const before = await prisma.computer.findUniqueOrThrow({ where: { id: computerId } });
+    await prisma.computer.update({
+      where: { id: computerId },
+      data: { state: "running", providerRef: before.providerRef ?? "beside", maintenanceId: null },
+    });
+    const start = async (trigger: string, personAnsweredAt?: Date) => {
+      const workerId = `worker-${randomUUID()}`;
+      const run = await prisma.run.create({
+        data: {
+          spaceId,
+          botId,
+          threadId,
+          userId,
+          prompt: "fixture",
+          status: "running",
+          trigger,
+          personAnsweredAt,
+          leaseOwner: workerId,
+          leaseFence: 1,
+          leaseExpiresAt: new Date(Date.now() + 60_000),
+        },
+      });
+      return { computerId, botId, runId: run.id, workerId, runFence: 1 };
+    };
+    const never = new AbortController().signal;
+    try {
+      const ticket = await start("tickets");
+      const ticketLease = await acquireComputerExecutionLease(prisma, ticket);
+      const person = await start("user");
+      const answered = await start("tickets", new Date());
+
+      // Both get in at once, each under a row of its own, and the ticket keeps the computer.
+      const sides = await Promise.all(
+        [person, answered].map((run) =>
+          waitForRunComputerLease(prisma, run, never, undefined, true),
+        ),
+      );
+      expect(sides.map((lease) => isSideComputerLease(lease))).toEqual([true, true]);
+      expect(sides.map((lease) => computerLeaseBotId(lease!))).toEqual([botId, botId]);
+      expect(await renewComputerExecutionLease(prisma, ticketLease)).toBe(true);
+      expect(await renewComputerExecutionLease(prisma, sides[0]!)).toBe(true);
+      expect(await shouldHandOverComputer(prisma, ticketLease!)).toBe(false);
+      const beside = await runsBesideOnComputer(prisma, ticket);
+      expect(beside.map(({ id }) => id).sort()).toEqual([person.runId, answered.runId].sort());
+      expect(await runsBesideOnComputer(prisma, person)).toContainEqual({
+        id: ticket.runId,
+        trigger: "tickets",
+      });
+
+      // Sleep, updates and resets still see the computer in use once the ticket is done.
+      await releaseComputerExecutionLease(prisma, ticketLease);
+      const free = () =>
+        prisma.computer.count({ where: { id: computerId, ...heldByNobodyElse(null) } });
+      expect(await free()).toBe(0);
+      expect(await hasForeignExecutionLease(prisma, computerId, botId)).toBe(true);
+      await Promise.all(sides.map((lease) => releaseComputerExecutionLease(prisma, lease)));
+      expect(await free()).toBe(1);
+
+      // Work nobody waits on, a stopped or updating computer, and a lost attempt get nothing.
+      expect(await acquireSideComputerLease(prisma, await start("tickets"))).toBeNull();
+      expect(await acquireSideComputerLease(prisma, await start("bot_message"))).toBeNull();
+      expect(await acquireSideComputerLease(prisma, { ...person, runFence: 2 })).toBeNull();
+      for (const data of [{ state: "suspending" }, { state: "running", maintenanceId: "update" }]) {
+        await prisma.computer.update({ where: { id: computerId }, data });
+        expect(await acquireSideComputerLease(prisma, person)).toBeNull();
+      }
+      await prisma.computer.update({ where: { id: computerId }, data: { maintenanceId: null } });
+      const again = await acquireSideComputerLease(prisma, person);
+      expect(again?.fence).toBe(sides[0]!.fence + 1);
+      expect(await renewComputerExecutionLease(prisma, sides[0]!)).toBe(false);
+
+      // Its own side lease does not keep it from recovering a start another worker abandoned.
+      await prisma.computer.update({
+        where: { id: computerId },
+        data: { state: "booting", updatedAt: new Date(Date.now() - 60 * 60_000) },
+      });
+      const turn = await acquireComputerExecutionLease(prisma, person);
+      expect(turn).toMatchObject({ botId, runId: person.runId });
+      expect(await renewComputerExecutionLease(prisma, again)).toBe(true);
+    } finally {
+      await settle();
+      await prisma.computerExecutionLease.deleteMany({
+        where: { computerId, botId: { startsWith: "side:" } },
+      });
+      await prisma.computer.update({
+        where: { id: computerId },
+        data: {
+          state: before.state,
+          providerRef: before.providerRef,
+          maintenanceId: before.maintenanceId,
+        },
+      });
+    }
   });
 
   it.each(["saving", "stopping"] as const)(

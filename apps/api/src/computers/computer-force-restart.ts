@@ -22,6 +22,7 @@ import {
   withAbort,
 } from "@krypton/core";
 import {
+  computerLeasesOfBot,
   computerServesBot,
   expireComputerExecutionLeases,
   IsolationError,
@@ -162,7 +163,7 @@ export async function restartComputer(
       // refuse instead of stopping that fresh session.
       updatedAt: previousStamp,
       executionLeases: {
-        none: { botId: { not: bot.id }, expiresAt: { gt: now } },
+        none: { NOT: computerLeasesOfBot(bot.id), expiresAt: { gt: now } },
       },
     },
     data: {
@@ -219,7 +220,7 @@ export async function restartComputer(
     }
     await expireComputerExecutionLeases(deps.prisma, {
       computerId: computer.id,
-      botId: bot.id,
+      ...computerLeasesOfBot(bot.id),
     });
     if (computer.providerRef) {
       try {

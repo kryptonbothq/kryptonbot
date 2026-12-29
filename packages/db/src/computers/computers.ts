@@ -383,6 +383,41 @@ export async function restoreBotUnderComputerQuota(
   throw new Error("Computer quota enforcement requires a Prisma transaction");
 }
 
+/**
+ * Krypton fork: a bot's runs share one screen, so they take turns, but plain commands need no screen.
+ * A run a person waits on runs those beside the run that holds the computer, under a lease row of its
+ * own. Every guard that looks for a live lease on the computer (sleep, update, reset, saving) sees it.
+ * The row names no real bot, so nothing takes it for the bot's turn on the screen.
+ */
+const SIDE_LEASE_PREFIX = "side:";
+
+export function sideComputerLeasePrefix(botId: string): string {
+  return `${SIDE_LEASE_PREFIX}${botId}:`;
+}
+
+export function isSideComputerLease(lease: { botId: string } | null | undefined): boolean {
+  return lease?.botId.startsWith(SIDE_LEASE_PREFIX) ?? false;
+}
+
+/** The bot a lease row belongs to, whichever kind of row it is. */
+export function computerLeaseBotId(lease: { botId: string }): string {
+  return isSideComputerLease(lease) ? (lease.botId.split(":")[1] ?? lease.botId) : lease.botId;
+}
+
+/** Every lease of one bot's runs: its turn on the computer and its commands beside that turn. */
+export function computerLeasesOfBot(botId: string) {
+  return {
+    OR: [{ botId }, { botId: { startsWith: sideComputerLeasePrefix(botId) } }],
+  } satisfies Prisma.ComputerExecutionLeaseWhereInput;
+}
+
+/** A run's own turn first, so teardown that keeps one lease per run still closes its screen. */
+export function turnLeasesFirst<T extends { botId: string }>(leases: readonly T[]): T[] {
+  return [...leases].sort(
+    (a, b) => Number(isSideComputerLease(a)) - Number(isSideComputerLease(b)),
+  );
+}
+
 /** Expire leases as fencing tombstones so the next acquire increments fence. */
 export async function expireComputerExecutionLeases(
   prisma: ExecutionLeaseDb,

@@ -30,6 +30,7 @@ import {
   browserSnapshotFromTool,
   redactBrowserResult,
 } from "../../browser/browser-tools.js";
+import { runsBesideOnComputer } from "../../computers/computer-execution-lease.js";
 import { BACKGROUND_WORK_LAUNCH } from "../../computers/computer-idle.js";
 import { nativeShellCommandArgv } from "../../computers/host/native-shell.js";
 import { redactShellStreams } from "../../computers/sandbox/agent-environment.js";
@@ -92,7 +93,11 @@ import { settleMsArg } from "../turn/tool-text.js";
 import { auditToolCall } from "./run-tool-audit.js";
 import type { ToolCall, ToolHandlers } from "./run-tool-gate.js";
 import { screenOpeningTool } from "./run-tool-selection.js";
-import { shellCwdMissingError, shellNoDisplayNotice } from "./run-tools-computer.prompt.js";
+import {
+  runsBesideNotice,
+  shellCwdMissingError,
+  shellNoDisplayNotice,
+} from "./run-tools-computer.prompt.js";
 
 function appendComputerCommand(ctx: RunContext, payload: ComputerCommand) {
   const { deps, run, runId, bot, thread } = ctx;
@@ -564,6 +569,36 @@ export async function captureBotScreen(
   });
 }
 
+const RUN_KINDS: Record<string, string> = {
+  user: "a chat request",
+  follow_up: "a chat request",
+  messaging: "a chat request",
+  bot_message: "a message from another bot",
+  tickets: "a ticket",
+  routine: "a scheduled task",
+};
+
+/** Krypton fork: says once per run that another of the bot's runs is using the same files. */
+async function otherRunsNotice(ctx: RunContext): Promise<string | undefined> {
+  if (ctx.computer.mode !== "team") return undefined;
+  const told = ctx.state.screen.toldRunsBeside ?? new Set<string>();
+  ctx.state.screen.toldRunsBeside = told;
+  // The command matters more than the notice about it.
+  const others = await bestEffort(
+    "look for the bot's other runs on its computer",
+    runsBesideOnComputer(ctx.deps.prisma, {
+      computerId: ctx.computer.stored.id,
+      botId: ctx.bot.id,
+      runId: ctx.runId,
+    }),
+  );
+  const fresh = (others ?? []).filter((other) => !told.has(other.id));
+  if (fresh.length === 0) return undefined;
+  for (const other of fresh) told.add(other.id);
+  const kinds = [...new Set(fresh.map(({ trigger }) => RUN_KINDS[trigger] ?? "another task"))];
+  return runsBesideNotice(kinds);
+}
+
 /** Tools that drive the bot's computer: screen, page browser and shell. */
 export const computerTools: ToolHandlers = {
   async computer_observe(ctx, call) {
@@ -688,7 +723,8 @@ export const computerTools: ToolHandlers = {
         const safe = redactShellStreams(snapshot, ctx.secrets, { withholdPartial });
         return `${safe.stdout}${safe.stderr}`;
       };
-      const computer = await ctx.computer.get("tool", name);
+      const computer = await ctx.computer.get("tool", name, true);
+      const besideNotice = await otherRunsNotice(ctx);
       const shellEnvironment =
         ctx.computer.hostEnvironment ??
         (sandboxKindCapabilities(computer.kind).nativeShell
@@ -767,7 +803,9 @@ export const computerTools: ToolHandlers = {
           stderr: observed.result.stderr,
           code: null,
           running: true,
-          notice: [SHELL_STILL_RUNNING_NOTICE, proxied.notice].filter(Boolean).join(" "),
+          notice: [SHELL_STILL_RUNNING_NOTICE, proxied.notice, besideNotice]
+            .filter(Boolean)
+            .join(" "),
         });
         if (isRunningShellCommand(returned)) observer?.onShellStillRunning?.(completion);
         return returned;
@@ -784,7 +822,7 @@ export const computerTools: ToolHandlers = {
         redacted.code && NO_DISPLAY_OUTPUT.test(`${redacted.stderr}\n${redacted.stdout}`)
           ? screenOpeningTool(ctx.tools.offered)
           : undefined;
-      const notice = [screenTool && shellNoDisplayNotice(screenTool), proxied.notice]
+      const notice = [screenTool && shellNoDisplayNotice(screenTool), proxied.notice, besideNotice]
         .filter(Boolean)
         .join(" ");
       return call.finish(notice ? { ...redacted, notice } : redacted);

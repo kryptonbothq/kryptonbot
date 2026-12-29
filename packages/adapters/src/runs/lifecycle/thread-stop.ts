@@ -7,11 +7,14 @@ import {
   appendEventInTransaction,
   cancelRunsInTransaction,
   clearEndedRunState,
+  computerLeaseBotId,
   conversationRunsWhere,
   createThreadMessageInTransaction,
   expireComputerExecutionLeases,
+  isSideComputerLease,
   THREAD_LOCK_TRANSACTION_OPTIONS,
   transientRunEventsWhere,
+  turnLeasesFirst,
 } from "@krypton/db";
 import { getLogger } from "@krypton/logging";
 import { screenLeaseIdForRun } from "../../computers/computer-execution-lease.js";
@@ -253,7 +256,7 @@ export async function finishThreadStop(
     lease: (typeof leases)[number];
   }> = [];
   const seenTargets = new Set<string>();
-  for (const lease of leases) {
+  for (const lease of turnLeasesFirst(leases)) {
     const computer = computerById.get(lease.computerId);
     if (!computer) continue;
     const key = `${computer.id}:${lease.runId}`;
@@ -261,7 +264,7 @@ export async function finishThreadStop(
     seenTargets.add(key);
     teardownTargets.push({
       computer,
-      botId: lease.botId,
+      botId: computerLeaseBotId(lease),
       runId: lease.runId,
       lease,
     });
@@ -282,6 +285,8 @@ export async function finishThreadStop(
       };
       const ref = toComputerRef(computer);
       await cancelComputerRunWork(deps.sandbox, ref, computer.id, runId, context);
+      // A run beside another never had the screen; releasing it would close the other's.
+      if (isSideComputerLease(lease)) return;
       await deps.sandbox.releaseScreen?.(ref, context).catch(() => undefined);
     }),
   );

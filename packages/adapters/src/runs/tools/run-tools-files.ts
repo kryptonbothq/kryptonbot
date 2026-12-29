@@ -92,7 +92,7 @@ function runWorkspace(ctx: RunContext, call: ToolCall): RunWorkspace {
   return {
     botId: ctx.bot.id,
     computerMode: ctx.computer.mode,
-    computer: () => ctx.computer.get("tool", call.name),
+    computer: () => ctx.computer.get("tool", call.name, true),
     markDirty: () => ctx.computer.checkpoint.markDirty(),
     context: ctx.context,
     runSecrets: ctx.secrets,
@@ -479,7 +479,7 @@ export async function writeRunFile(
   ctx.computer.checkpoint.markDirty();
   try {
     await ctx.deps.sandbox.writeFile(
-      await ctx.computer.get("tool", call.name),
+      await ctx.computer.get("tool", call.name, true),
       { path: resolveBotWorkspacePath(ctx.computer.mode, ctx.bot.id, filePath), content },
       ctx.context,
     );
@@ -742,7 +742,7 @@ export async function readWorkspaceFile(
   let bytes: Uint8Array;
   try {
     bytes = await deps.sandbox.readFile(
-      await ctx.computer.get("tool", call.name),
+      await ctx.computer.get("tool", call.name, true),
       resolveBotWorkspacePath(ctx.computer.mode, bot.id, filePath),
       context,
       { maxBytes },
@@ -769,7 +769,7 @@ export function connectorFileReader(ctx: RunContext, call: ToolCall) {
     if (ctx.computer.available === false) {
       throw new Error("no computer is configured for this bot");
     }
-    const computer = await ctx.computer.get("tool", call.name);
+    const computer = await ctx.computer.get("tool", call.name, true);
     let content: Uint8Array;
     try {
       content = await deps.sandbox.readFile(

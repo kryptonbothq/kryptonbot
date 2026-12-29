@@ -141,7 +141,7 @@ export async function chatOrComputerFile(
     return "no chat file with that artifactId";
   try {
     const bytes = await deps.sandbox.readFile(
-      await ctx.computer.get("tool", call.name),
+      await ctx.computer.get("tool", call.name, true),
       resolveBotWorkspacePath(ctx.computer.mode, bot.id, source),
       context,
       { maxBytes: PAGE_IMAGE_SOURCE_MAX_BYTES },

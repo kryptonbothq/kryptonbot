@@ -1,6 +1,6 @@
 // Modified for the Krypton fork, November 2026: application identity and runtime namespace.
 
-import type { AgentRunRequest } from "@krypton/adapter-kit";
+import type { AgentRunRequest, ComputerRef } from "@krypton/adapter-kit";
 import type { MessageBlock } from "@krypton/contracts";
 import {
   BACKGROUND_HELPER_TRIGGER,
@@ -17,13 +17,14 @@ import {
   nonOwnerChatPrivacyBlock,
 } from "@krypton/core";
 import {
+  isSideComputerLease,
   kryptonComputerProtectionForSpace, // Krypton fork hook
   mayBeChannelMessage,
   mayCreateBots,
   PrivateChatComputerOffError,
   parseComputerMode,
 } from "@krypton/db";
-import { getLogger } from "@krypton/logging";
+import { bestEffort, getLogger } from "@krypton/logging";
 import { createApprovedEffectReplayQueue } from "../../approvals/approval-effect.js";
 import { replayOutsideText, taskPromptIsOutside } from "../../approvals/review-target-sources.js";
 import { loadGroupContext } from "../../bots/group-handoff.js";
@@ -31,6 +32,7 @@ import { recordComputerDisk } from "../../computers/computer-disk.js";
 import { routineSleepNotAfter, scheduleComputerSleep } from "../../computers/computer-idle.js";
 import {
   provisionComputer,
+  releaseComputerExecutionLease,
   screenLeaseIdForRun,
   waitForRunComputerLease,
 } from "../../computers/computer-lifecycle.js";
@@ -304,11 +306,15 @@ export async function prepareRunComputer(
   let requestedAt: number;
   let provisionedAt: number;
   let recentFilesCopied = false;
+  // Krypton fork: whether the call that starts the computer may run beside the bot's other runs.
+  let startBeside = false;
   const runComputer = lazyRunComputer(
     async () => {
+      const beside = startBeside;
       if (computerOff) throw new PrivateChatComputerOffError();
       requestedAt = performance.now();
-      if (!hold.computerLease) {
+      const side = isSideComputerLease(hold.computerLease) ? hold.computerLease : null;
+      if (!hold.computerLease || (side && !beside)) {
         hold.computerLease = await waitForRunComputerLease(
           deps.prisma,
           {
@@ -320,11 +326,40 @@ export async function prepareRunComputer(
           },
           context.signal,
           deps.realtime,
+          beside,
         );
-        context.screenLeaseId = screenLeaseIdForRun(hold.computerLease, runId, hold.fence);
+        // The command that ran beside is covered by the computer's own lease from here.
+        if (side) {
+          await hold.settleComputerRenewals();
+          await bestEffort(
+            "release the lease for commands beside another run",
+            releaseComputerExecutionLease(deps.prisma, side),
+          );
+        }
+        if (!isSideComputerLease(hold.computerLease))
+          context.screenLeaseId = screenLeaseIdForRun(hold.computerLease, runId, hold.fence);
       }
       computerUse.leaseWaitMs = Math.round(performance.now() - requestedAt);
       getLogger().info("computer.requested");
+      if (isSideComputerLease(hold.computerLease)) {
+        const besideContext = {
+          ...context,
+          screenLeaseId: screenLeaseIdForRun(hold.computerLease, runId),
+        };
+        const computer = await provisionComputer(deps, storedComputer.id, besideContext, "bot");
+        provisionedAt = performance.now();
+        earlierFiles.computerStarted();
+        // Stop finds this run's commands through it once the lease is gone. It never holds the screen.
+        hold.handedOver = {
+          computer,
+          context: besideContext,
+          keepWarm: true,
+          computerId: storedComputer.id,
+        };
+        getLogger().info("computer.used_beside", { "run.id": runId, trigger: run.trigger });
+        await copyRecentFiles(computer);
+        return computer;
+      }
       const turnShutdown = deps.shutdownSignal;
       const transferShutdown = deps.checkpointShutdownSignal;
       let restoreDrainBound = false;
@@ -355,19 +390,36 @@ export async function prepareRunComputer(
         !isConversationalRun(run.trigger) && computer.started ? routineSleepNotAfter() : undefined;
       scheduleComputerSleep(deps.jobs, storedComputer.id, sleepAt);
       await prepareBrowserRouting(computer);
-      // Every start recopies earlier attachments, so they need no checkpoint.
-      // Taking the computer back after a handover must not undo edits this run made to them.
-      if (artifacts && !recentFilesCopied) {
-        await materializeRecentThreadFiles({ ...deps, artifacts }, history, historyMessages, {
-          ...recentFilesInput,
-          computer: async () => computer,
-        });
-        recentFilesCopied = true;
-      }
+      await copyRecentFiles(computer);
       return computer;
     },
     () => runAbortController?.abort(),
   );
+  // Every start recopies earlier attachments, so they need no checkpoint.
+  // Taking the computer back after a handover must not undo edits this run made to them.
+  async function copyRecentFiles(computer: ComputerRef) {
+    if (!artifacts || recentFilesCopied) return;
+    await materializeRecentThreadFiles({ ...deps, artifacts }, history, historyMessages, {
+      ...recentFilesInput,
+      computer: async () => computer,
+    });
+    recentFilesCopied = true;
+  }
+  let takingTurn: Promise<ComputerRef> | undefined;
+  /** The computer for one call. A call that needs the screen never settles for running beside. */
+  const startRunComputer = async (beside: boolean): Promise<ComputerRef> => {
+    startBeside = beside;
+    const computer = await (takingTurn ?? runComputer.get());
+    if (beside || !isSideComputerLease(hold.computerLease)) return computer;
+    takingTurn ??= (async () => {
+      runComputer.release();
+      startBeside = false;
+      return runComputer.get();
+    })().finally(() => {
+      takingTurn = undefined;
+    });
+    return takingTurn;
+  };
   computerUse.releaseComputer = runComputer.release;
   const computerKind =
     (await deps.sandbox.provisionKind?.(storedComputer.homeKey)) ?? storedComputer.kind;
@@ -406,7 +458,12 @@ export async function prepareRunComputer(
   const pendingTurnFiles: MessageBlock[][] = computerAvailable ? [turnBlocks ?? []] : [];
   let copyingTurnFiles = Promise.resolve();
   // Serialize copies before each tool, including attachments received while a boot is in flight.
-  const getRunComputer = async (reason: "tool" | "takeover" | "script", tool?: string) => {
+  const getRunComputer = async (
+    reason: "tool" | "takeover" | "script",
+    tool?: string,
+    /** The call only runs commands or moves files, so it may run beside the bot's other runs. */
+    beside = false,
+  ) => {
     if (computerUse.reason === "none") {
       computerUse.reason = reason;
       computerUse.tool = tool && BUILTIN_AGENT_TOOL_NAMES.has(tool) ? tool : undefined;
@@ -420,7 +477,7 @@ export async function prepareRunComputer(
         "computer.id": storedComputer.id,
       },
       async () => {
-        const computer = await runComputer.get();
+        const computer = await startRunComputer(beside);
         copyingTurnFiles = copyingTurnFiles
           .catch(() => undefined)
           .then(async () => {

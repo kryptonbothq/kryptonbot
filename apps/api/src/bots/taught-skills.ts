@@ -161,7 +161,7 @@ async function cancelActiveRuns(
   });
   const runIds = activeRuns.map((run) => run.id);
   await clearEndedRunState(deps.prisma, runIds);
-  await expireComputerExecutionLeases(deps.prisma, { botId, runId: { in: runIds } });
+  await expireComputerExecutionLeases(deps.prisma, { runId: { in: runIds } });
   await deps.prisma.event.deleteMany({
     where: { type: "thread.progress", runId: { in: runIds } },
   });

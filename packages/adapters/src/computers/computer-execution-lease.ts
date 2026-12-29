@@ -24,6 +24,7 @@ import {
   isUniqueViolation,
   Prisma,
   runsOnComputer,
+  sideComputerLeasePrefix,
   withTransactionRetry,
 } from "@krypton/db";
 import { bestEffort, getLogger } from "@krypton/logging";
@@ -305,23 +306,33 @@ function personAwaits(run: Prisma.Sql): Prisma.Sql {
 }
 
 /**
+ * Krypton fork: who goes first at the bot's computer. A person's own turn, then work a person just
+ * answered a card of, then everything else.
+ */
+function computerPriority(run: Prisma.Sql): Prisma.Sql {
+  return Prisma.sql`(CASE
+    WHEN ${personAwaits(run)} THEN 2
+    WHEN ${run}."personAnsweredAt" IS NOT NULL THEN 1
+    ELSE 0 END)`;
+}
+
+/**
  * Whether the run must leave the bot's computer to another run that waits for it with a person
- * behind it. A run a person waits on never does, so two of them cannot keep yielding to each other.
+ * behind it. Only a higher priority takes it, so two runs cannot keep yielding to each other.
  */
 function yieldsToPerson(
   input: { computerId: string; botId: string; runId: string },
   now: Date,
 ): Prisma.Sql {
   return Prisma.sql`(
-    NOT ${personAwaits(Prisma.sql`runs`)}
-    AND EXISTS (
+    EXISTS (
       SELECT 1 FROM runs waiting
       WHERE waiting."botId" = ${input.botId}
         AND waiting.id <> ${input.runId}
         AND waiting.status = 'running'
         AND waiting."computerUseStartedAt" IS NOT NULL
         AND waiting."leaseExpiresAt" > ${now}
-        AND ${personAwaits(Prisma.sql`waiting`)}
+        AND ${computerPriority(Prisma.sql`waiting`)} > ${computerPriority(Prisma.sql`runs`)}
         AND EXISTS (
           SELECT 1 FROM bots b
           JOIN threads t ON t.id = waiting."threadId"
@@ -494,6 +505,87 @@ export async function acquireComputerExecutionLease(
   );
 }
 
+/** How long a finished side command still counts as recent, and how long its row is kept. */
+const SIDE_LEASE_RECENT_MS = 10 * 60_000;
+
+/** Null when the run has nobody waiting on it, or the computer is not up and settled. */
+export async function acquireSideComputerLease(
+  prisma: PrismaClient,
+  input: { computerId: string; botId: string; runId: string; workerId: string; runFence: number },
+): Promise<ComputerExecutionLease | null> {
+  const now = new Date();
+  const botId = `${sideComputerLeasePrefix(input.botId)}${input.runId}`;
+  return withTransactionRetry(() =>
+    prisma.$transaction(async (tx) => {
+      // As with the bot's own lease, the caller provisions next, which waits out a sleep that began
+      // meanwhile and refuses an update or a replacement.
+      const [allowed] = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT c.id FROM computers c
+        JOIN bots b ON b."computerId" = c.id AND b.id = ${input.botId}
+        JOIN runs ON runs.id = ${input.runId} AND runs."botId" = b.id
+        WHERE c.id = ${input.computerId}
+          AND c.scope = 'team'
+          AND c.state = 'running'
+          AND c."providerRef" IS NOT NULL
+          AND c."maintenanceId" IS NULL
+          AND b."computerSwitching" = false
+          AND runs.status = 'running'
+          AND runs."leaseOwner" = ${input.workerId}
+          AND runs."leaseFence" = ${input.runFence}
+          AND runs."leaseExpiresAt" > ${now}
+          AND ${computerPriority(Prisma.sql`runs`)} > 0
+        FOR UPDATE OF runs SKIP LOCKED`;
+      if (!allowed) return null;
+      // It no longer waits, so the run holding the computer need not make way for it.
+      await tx.run.update({ where: { id: input.runId }, data: { computerUseStartedAt: null } });
+      // Rows last only as long as the notice about recent commands needs them.
+      await tx.computerExecutionLease.deleteMany({
+        where: {
+          computerId: input.computerId,
+          botId: { startsWith: sideComputerLeasePrefix(input.botId) },
+          expiresAt: { lt: now },
+          updatedAt: { lt: new Date(now.getTime() - SIDE_LEASE_RECENT_MS) },
+        },
+      });
+      const expiresAt = new Date(now.getTime() + EXECUTION_LEASE_MS);
+      const { fence } = await tx.computerExecutionLease.upsert({
+        where: { computerId_botId: { computerId: input.computerId, botId } },
+        create: { computerId: input.computerId, botId, runId: input.runId, fence: 1, expiresAt },
+        update: { expiresAt, fence: { increment: 1 } },
+        select: { fence: true },
+      });
+      return { computerId: input.computerId, botId, runId: input.runId, fence };
+    }),
+  );
+}
+
+/** The bot's other runs that use this computer now, or ran a command beside this one just before. */
+export async function runsBesideOnComputer(
+  prisma: PrismaClient,
+  input: { computerId: string; botId: string; runId: string },
+): Promise<Array<{ id: string; trigger: string }>> {
+  const now = new Date();
+  const leases = await prisma.computerExecutionLease.findMany({
+    where: {
+      computerId: input.computerId,
+      runId: { not: input.runId },
+      OR: [
+        { botId: input.botId, expiresAt: { gt: now } },
+        {
+          botId: { startsWith: sideComputerLeasePrefix(input.botId) },
+          updatedAt: { gt: new Date(now.getTime() - SIDE_LEASE_RECENT_MS) },
+        },
+      ],
+    },
+    select: { runId: true },
+  });
+  if (leases.length === 0) return [];
+  return prisma.run.findMany({
+    where: { id: { in: leases.map((lease) => lease.runId) }, status: "running" },
+    select: { id: true, trigger: true },
+  });
+}
+
 async function validateAcquiredComputerLease(
   prisma: Prisma.TransactionClient,
   lease: ComputerExecutionLease,
@@ -520,7 +612,8 @@ async function validateAcquiredComputerLease(
   const eligible = await prisma.computer.findFirst({
     where: {
       id: lease.computerId,
-      ...heldByNobodyElse({ ownerId: lease.runId, fence: lease.fence }),
+      // Not another lease of this run either: one it holds to run commands beside must not block it.
+      executionLeases: { none: { expiresAt: { gt: new Date() }, runId: { not: lease.runId } } },
     },
     select: { id: true },
   });
@@ -539,6 +632,8 @@ export async function waitForRunComputerLease(
   input: { computerId: string; botId: string; runId: string; workerId: string; runFence: number },
   signal: AbortSignal,
   realtime?: RealtimeFanout,
+  /** Krypton fork: the caller needs no screen, so it may run beside the run holding the computer. */
+  beside = false,
 ): Promise<ComputerExecutionLease | null> {
   const wake = new WakeLatch();
   // A release wakes every waiter at once and only one can win, so the rest start their
@@ -553,7 +648,7 @@ export async function waitForRunComputerLease(
     : UNSIGNALLED_COMPUTER_WAIT_MAX_MS;
   const nextWaitMs = () => Math.min(250 * 2 ** Math.min(looksSinceWake++, 7), maxWaitMs);
   try {
-    return await waitForComputerLease(prisma, input, signal, { wake, nextWaitMs });
+    return await waitForComputerLease(prisma, input, signal, { wake, nextWaitMs, beside });
   } finally {
     if (unsubscribe) await bestEffort("stop watching computer lease", unsubscribe());
   }
@@ -563,7 +658,7 @@ async function waitForComputerLease(
   prisma: PrismaClient,
   input: { computerId: string; botId: string; runId: string; workerId: string; runFence: number },
   signal: AbortSignal,
-  options: { wake: WakeLatch; nextWaitMs: () => number },
+  options: { wake: WakeLatch; nextWaitMs: () => number; beside: boolean },
 ): Promise<ComputerExecutionLease | null> {
   let marked = false;
   const outcome = await pollUntil(
@@ -575,7 +670,7 @@ async function waitForComputerLease(
           await prisma.run.updateMany({
             where: {
               id: input.runId,
-              trigger: { notIn: UNWAITED_TRIGGERS },
+              OR: [{ trigger: { notIn: UNWAITED_TRIGGERS } }, { personAnsweredAt: { not: null } }],
               status: "running",
               leaseOwner: input.workerId,
               leaseFence: input.runFence,
@@ -595,8 +690,13 @@ async function waitForComputerLease(
         ]);
         if (!bot || served === 0) return { changed: true as const };
         if (bot.computerSwitching) return undefined;
-        const lease = await acquireComputerExecutionLease(prisma, input);
-        return lease ?? (await acquireDedicatedScreenLeaseFence(prisma, input));
+        try {
+          const lease = await acquireComputerExecutionLease(prisma, input);
+          return lease ?? (await acquireDedicatedScreenLeaseFence(prisma, input));
+        } catch (error) {
+          if (!options.beside || !(error instanceof ComputerBusyError)) throw error;
+          return (await acquireSideComputerLease(prisma, input)) ?? undefined;
+        }
       } catch (error) {
         if (!(error instanceof ComputerBusyError) && !isRetryableError(error)) throw error;
         return undefined;

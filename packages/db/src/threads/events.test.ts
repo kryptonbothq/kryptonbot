@@ -1862,7 +1862,7 @@ describe("answerRunInput", () => {
     expect(tx.run.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({ status: "waiting_input" }),
-        data: { status: "queued", checkpoint: null },
+        data: { status: "queued", personAnsweredAt: expect.any(Date), checkpoint: null },
       }),
     );
     expect(tx.message.update).toHaveBeenCalledWith({
@@ -2110,7 +2110,12 @@ describe("answerRunInput", () => {
     const chosen = await answerIntro("choice-2");
     expect(chosen.run.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: { status: "queued", trigger: "user", checkpoint: null },
+        data: {
+          status: "queued",
+          personAnsweredAt: expect.any(Date),
+          trigger: "user",
+          checkpoint: null,
+        },
       }),
     );
     expect(chosen.run.update).toHaveBeenCalledWith({
@@ -2328,7 +2333,7 @@ describe("answerRunInput", () => {
       });
       expect(tx.run.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: { status: "queued", checkpoint: null },
+          data: { status: "queued", personAnsweredAt: expect.any(Date), checkpoint: null },
         }),
       );
     },
@@ -2398,7 +2403,7 @@ describe("answerRunInput", () => {
 
     expect(tx.run.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: { status: "queued", checkpoint: null },
+        data: { status: "queued", personAnsweredAt: expect.any(Date), checkpoint: null },
       }),
     );
     expect(tx.run.update).toHaveBeenCalledWith({
@@ -2597,7 +2602,7 @@ describe("answerWaitingRunWithTextInTransaction", () => {
       });
       expect(tx.run.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          data: { status: "queued" },
+          data: { status: "queued", personAnsweredAt: expect.any(Date) },
         }),
       );
     },
@@ -4417,7 +4422,7 @@ describe("answerRunInput approvals", () => {
           OR: expect.any(Array),
           status: "waiting_input",
         },
-        data: { status: "queued" },
+        data: { status: "queued", personAnsweredAt: expect.any(Date) },
       });
       const request = {
         runId: "run-1",
